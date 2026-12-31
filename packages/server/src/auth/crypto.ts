@@ -26,12 +26,27 @@ export const decryptSecret = (key: Buffer, stored: Buffer): string => {
 
 const RECOVERY_CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
-/** Generates recovery codes like `k7mqp-2xwtr`, with 50 bits of entropy each. */
+const RECOVERY_CODE_LENGTH = 10;
+// The largest multiple of the alphabet's length that fits in a byte. Bytes at or above it are
+// discarded, because `byte % 31` would otherwise favour the first 8 characters.
+const UNBIASED_LIMIT = 256 - (256 % RECOVERY_CODE_ALPHABET.length);
+
+const randomCharacters = (length: number): string => {
+  let characters = '';
+  while (characters.length < length) {
+    for (const byte of randomBytes(length)) {
+      if (byte < UNBIASED_LIMIT && characters.length < length) {
+        characters += RECOVERY_CODE_ALPHABET.charAt(byte % RECOVERY_CODE_ALPHABET.length);
+      }
+    }
+  }
+  return characters;
+};
+
+/** Generates recovery codes like `k7mqp-2xwtr`, with about 49.5 bits of entropy each. */
 export const generateRecoveryCodes = (count: number): Array<string> =>
   Array.from({ length: count }, () => {
-    const characters = Array.from(randomBytes(10), (byte) =>
-      RECOVERY_CODE_ALPHABET.charAt(byte % RECOVERY_CODE_ALPHABET.length),
-    ).join('');
+    const characters = randomCharacters(RECOVERY_CODE_LENGTH);
     return `${characters.slice(0, 5)}-${characters.slice(5)}`;
   });
 

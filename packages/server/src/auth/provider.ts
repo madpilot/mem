@@ -1,5 +1,5 @@
-import Provider, { errors } from 'oidc-provider';
-import type { ClientMetadata, Configuration } from 'oidc-provider';
+import Provider, { errors, interactionPolicy } from 'oidc-provider';
+import type { ClientMetadata, Configuration, KoaContextWithOIDC } from 'oidc-provider';
 import type { Kysely } from 'kysely';
 import type { ServerConfig } from '../config.js';
 import type { Database } from '../db/schema.js';
@@ -35,6 +35,86 @@ export const STATIC_CLIENTS: Array<ClientMetadata> = [
     token_endpoint_auth_method: 'none',
   },
 ];
+
+const FIRST_PARTY_IDS = new Set(STATIC_CLIENTS.map((client) => client.client_id));
+
+/** Whether a client is one of mem's own, rather than one that registered itself. */
+export const isFirstParty = (clientId: string): boolean => FIRST_PARTY_IDS.has(clientId);
+
+const normaliseName = (name: string): string => name.toLowerCase().replace(/\s+/g, ' ').trim();
+
+const RESERVED_NAMES = new Set(
+  STATIC_CLIENTS.map((client) => normaliseName(client.client_name ?? '')),
+);
+
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', '[::1]', 'localhost']);
+
+const REGISTRABLE_GRANT_TYPES = new Set(['authorization_code', 'refresh_token']);
+
+const isAllowedRedirect = (uri: string): boolean => {
+  const url = URL.parse(uri);
+  if (url === null) {
+    return false;
+  }
+  return (
+    url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname))
+  );
+};
+
+/**
+ * Narrows what a dynamically registered client may ask for: public clients using the
+ * authorization code flow, redirecting to https or loopback, and not posing as one of mem's own.
+ * oidc-provider runs this only for registration requests.
+ */
+const validateRegistration = (
+  ctx: KoaContextWithOIDC | undefined,
+  key: string,
+  _value: unknown,
+  metadata: ClientMetadata,
+): void => {
+  if (ctx === undefined || key !== 'client_name') {
+    return;
+  }
+  const refuse = (description: string) => {
+    throw new errors.InvalidClientMetadata(description);
+  };
+  if (!(metadata.grant_types ?? []).every((grant) => REGISTRABLE_GRANT_TYPES.has(grant))) {
+    refuse('only the authorization_code and refresh_token grants can be registered');
+  }
+  if (!(metadata.response_types ?? []).every((type) => type === 'code')) {
+    refuse('only the code response type can be registered');
+  }
+  if (metadata.token_endpoint_auth_method !== 'none') {
+    refuse('only public clients can register; set token_endpoint_auth_method to none');
+  }
+  if (!(metadata.redirect_uris ?? []).every(isAllowedRedirect)) {
+    refuse('redirect_uris must use https, or http on a loopback address');
+  }
+  if (RESERVED_NAMES.has(normaliseName(metadata.client_name ?? ''))) {
+    refuse('client_name is reserved for one of mem’s own apps');
+  }
+};
+
+// Sessions last 14 days, so without this an app that registered itself could get a grant with one
+// click on a link someone was sent. Requiring a sign-in within the same authorization makes that
+// click show the sign-in page. A time window would still allow one click soon after signing in.
+const signInForThirdParties = new interactionPolicy.Check(
+  'third_party_reauth',
+  'Apps that registered themselves need a fresh sign-in',
+  (ctx) => {
+    const clientId = ctx.oidc.client?.clientId;
+    if (clientId === undefined || isFirstParty(clientId)) {
+      return interactionPolicy.Check.NO_NEED_TO_PROMPT;
+    }
+    return ctx.oidc.result?.login === undefined;
+  },
+);
+
+const interactionPolicyWithReauth = () => {
+  const policy = interactionPolicy.base();
+  policy.get('login')?.checks.add(signInForThirdParties);
+  return policy;
+};
 
 /** The resource indicator, and access token audience, for the REST API. */
 export const apiResource = (publicUrl: URL): string => new URL('/v1', publicUrl).href;
@@ -95,6 +175,11 @@ export const createProvider = ({ db, config }: ProviderDependencies): Provider =
     },
     interactions: {
       url: (_ctx, interaction) => `/interaction/${interaction.uid}`,
+      policy: interactionPolicyWithReauth(),
+    },
+    extraClientMetadata: {
+      properties: ['client_name'],
+      validator: validateRegistration,
     },
     features: {
       devInteractions: { enabled: false },
@@ -144,6 +229,6 @@ export const createProvider = ({ db, config }: ProviderDependencies): Provider =
   };
 
   const provider = new Provider(config.publicUrl.origin, configuration);
-  provider.proxy = config.trustProxy;
+  provider.proxy = config.trustProxy > 0;
   return provider;
 };

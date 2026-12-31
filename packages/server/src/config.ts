@@ -8,8 +8,11 @@ export type ServerConfig = {
   publicUrl: URL;
   host: string;
   port: number;
-  /** Trust `X-Forwarded-*` headers. Set it only behind a proxy that overwrites them. */
-  trustProxy: boolean;
+  /**
+   * How many proxies sit in front of the server. The client address is read this many entries from
+   * the right of `X-Forwarded-For`, which the client can't forge. 0 ignores the header.
+   */
+  trustProxy: number;
   /** Keys that sign cookies. The first signs new cookies; the rest still verify old ones. */
   cookieKeys: Array<string>;
   /** Private keys that sign ID tokens. */
@@ -32,7 +35,7 @@ const TOTP_KEY_BYTES = 32;
  *
  * - `MEM_PUBLIC_URL` (required; https unless the host is loopback)
  * - `MEM_HOST` (default `0.0.0.0`) and `MEM_PORT` (default 3000)
- * - `MEM_TRUST_PROXY` (`true` behind nginx-proxy)
+ * - `MEM_TRUST_PROXY`: the number of proxies in front of the server (default 0; 1 behind nginx-proxy)
  * - `MEM_COOKIE_KEYS_FILE`: one key per line
  * - `MEM_JWKS_FILE`: a JSON Web Key Set of private signing keys
  * - `MEM_TOTP_KEY_FILE`: 32 random bytes, base64-encoded
@@ -43,12 +46,23 @@ export const loadServerConfig = (env: Environment, readSecret: ReadSecret): Serv
     publicUrl: publicUrl(required(env, 'MEM_PUBLIC_URL')),
     host: env.MEM_HOST ?? '0.0.0.0',
     port: Number(env.MEM_PORT ?? '3000'),
-    trustProxy: env.MEM_TRUST_PROXY === 'true',
+    trustProxy: proxyHops(env.MEM_TRUST_PROXY ?? '0'),
     cookieKeys: cookieKeys(readSecret(required(env, 'MEM_COOKIE_KEYS_FILE'))),
     jwks: jwks(readSecret(required(env, 'MEM_JWKS_FILE'))),
     totpKey: totpKey(readSecret(required(env, 'MEM_TOTP_KEY_FILE'))),
     database: loadDatabaseConfig(env, readSecret),
   };
+};
+
+// A boolean isn't accepted. Trusting every hop takes the left-most X-Forwarded-For entry, and
+// nginx-proxy appends to that header, so the client would choose its own address.
+const proxyHops = (value: string): number => {
+  if (!/^\d+$/.test(value)) {
+    throw new ServerConfigError(
+      'MEM_TRUST_PROXY must be the number of proxies in front of the server, such as 1',
+    );
+  }
+  return Number(value);
 };
 
 const required = (env: Environment, name: string): string => {

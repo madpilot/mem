@@ -235,6 +235,24 @@ describe('signing in', () => {
 
       expect(await auditCount(AuditEventType.LoginFailed)).toBe(before + 1);
     });
+
+    it('leaves the code unspent, so a guessed password cannot burn it', async () => {
+      const code = server.nextTotpCode();
+      await attempt('wrong password', code);
+
+      const response = await attempt(OWNER_PASSWORD, code);
+
+      expect(response.statusCode).toBe(303);
+    });
+
+    it('leaves a recovery code unspent', async () => {
+      const [, recoveryCode = ''] = server.recoveryCodes;
+      await attempt('wrong password', recoveryCode);
+
+      const response = await attempt(OWNER_PASSWORD, recoveryCode);
+
+      expect(response.statusCode).toBe(303);
+    });
   });
 
   describe('with the wrong code', () => {
@@ -281,6 +299,20 @@ describe('signing in', () => {
   describe('when the form is posted from another site', () => {
     it('refuses it', async () => {
       const response = await attempt(OWNER_PASSWORD, server.nextTotpCode(), 'https://evil.example');
+
+      expect(response.statusCode).toBe(403);
+    });
+  });
+
+  describe('when the form is posted from another site to a percent-encoded path', () => {
+    it('still refuses it', async () => {
+      const encoded = interaction.replace('/interaction/', '/%69nteraction/');
+
+      const response = await session.postForm(
+        `${encoded}/login`,
+        { password: OWNER_PASSWORD, code: server.nextTotpCode() },
+        'https://evil.example',
+      );
 
       expect(response.statusCode).toBe(403);
     });
@@ -357,22 +389,128 @@ describe('the device authorization flow', () => {
 });
 
 describe('dynamic client registration', () => {
-  it('registers a public client', async () => {
-    const response = await browser().request({
+  const THIRD_PARTY_REDIRECT = 'https://client.example/callback';
+
+  const register = (metadata: Record<string, unknown>) =>
+    browser().request({
       method: 'POST',
       url: '/oauth/reg',
       headers: { 'content-type': 'application/json' },
       payload: {
         client_name: 'An MCP client',
-        redirect_uris: ['https://client.example/callback'],
+        redirect_uris: [THIRD_PARTY_REDIRECT],
         grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],
         token_endpoint_auth_method: 'none',
+        ...metadata,
       },
     });
 
+  it('registers a public client', async () => {
+    const response = await register({});
+
     expect(response.statusCode).toBe(201);
     expect(response.json<{ client_id: unknown }>().client_id).toEqual(expect.any(String));
+  });
+
+  it.each([
+    [
+      'the device grant',
+      { grant_types: ['urn:ietf:params:oauth:grant-type:device_code'] },
+      'invalid_client_metadata',
+    ],
+    [
+      'a plain http redirect',
+      { redirect_uris: ['http://client.example/callback'] },
+      'invalid_redirect_uri',
+    ],
+    [
+      'a custom scheme redirect',
+      { application_type: 'native', redirect_uris: ['com.example.app:/callback'] },
+      'invalid_redirect_uri',
+    ],
+    [
+      'a client secret',
+      { token_endpoint_auth_method: 'client_secret_basic' },
+      'invalid_client_metadata',
+    ],
+    ["one of mem's own names", { client_name: 'mem desktop' }, 'invalid_client_metadata'],
+    [
+      "one of mem's own names in another case",
+      { client_name: 'MEM   Desktop' },
+      'invalid_client_metadata',
+    ],
+  ])('refuses a registration asking for %s', async (_case, metadata, error) => {
+    const response = await register(metadata);
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json<{ error: string }>().error).toBe(error);
+  });
+
+  describe('once registered', () => {
+    let clientId: string;
+
+    beforeAll(async () => {
+      clientId = (await register({})).json<{ client_id: string }>().client_id;
+    });
+
+    const thirdPartyUrl = () => {
+      const params = new URLSearchParams({
+        client_id: clientId,
+        response_type: 'code',
+        redirect_uri: THIRD_PARTY_REDIRECT,
+        scope: 'tasks:read',
+        code_challenge: pkce().challenge,
+        code_challenge_method: 'S256',
+      });
+      return `/oauth/auth?${params.toString()}`;
+    };
+
+    const expiresAt = async () =>
+      (
+        await database.app
+          .selectFrom('oidcPayloads')
+          .select('expiresAt')
+          .where('type', '=', 'Client')
+          .where('id', '=', clientId)
+          .executeTakeFirstOrThrow()
+      ).expiresAt;
+
+    it('asks for a sign-in even when the browser is already signed in', async () => {
+      const session = browser();
+      const first = location(await session.get(authorizationUrl(pkce())));
+      const consent = location(await session.get(await signIn(session, first)));
+      await session.get(location(await session.postForm(`${consent}/confirm`, {})));
+
+      const interaction = location(await session.get(thirdPartyUrl()));
+      const page = await session.get(interaction);
+
+      expect(page.body).toContain('name="password"');
+    });
+
+    it('labels it unverified and names the site it sends you to', async () => {
+      const session = browser();
+      const interaction = location(await session.get(thirdPartyUrl()));
+      const consent = await session.get(
+        location(await session.get(await signIn(session, interaction))),
+      );
+
+      expect(consent.body).toContain('An MCP client (unverified app)');
+      expect(consent.body).toContain('<strong>client.example</strong>');
+    });
+
+    it('lapses unless it is granted access, and is kept once it is', async () => {
+      const lapsesAt = await expiresAt();
+      const session = browser();
+      const interaction = location(await session.get(thirdPartyUrl()));
+      const consent = location(await session.get(await signIn(session, interaction)));
+
+      const approved = await session.postForm(`${consent}/confirm`, {});
+
+      expect(lapsesAt).toBeInstanceOf(Date);
+      expect(approved.statusCode).toBe(303);
+      expect(await expiresAt()).toBeNull();
+    });
   });
 });
 

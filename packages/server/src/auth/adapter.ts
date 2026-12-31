@@ -2,6 +2,20 @@ import type { Kysely } from 'kysely';
 import type { Adapter, AdapterConstructor, AdapterPayload } from 'oidc-provider';
 import type { Database } from '../db/schema.js';
 
+// Anyone can register a client, and oidc-provider stores registrations without an expiry. Until a
+// client is granted access, it lapses after this long, so unused registrations can't pile up.
+const UNGRANTED_CLIENT_TTL_SECONDS = 24 * 60 * 60;
+
+/** Keeps a registered client for good, once someone has granted it access. */
+export const keepClient = async (db: Kysely<Database>, clientId: string): Promise<void> => {
+  await db
+    .updateTable('oidcPayloads')
+    .set({ expiresAt: null })
+    .where('type', '=', 'Client')
+    .where('id', '=', clientId)
+    .execute();
+};
+
 type Row = {
   payload: AdapterPayload;
   expiresAt: Date | null;
@@ -18,7 +32,8 @@ export const postgresAdapter = (db: Kysely<Database>): AdapterConstructor =>
     constructor(private readonly type: string) {}
 
     async upsert(id: string, payload: AdapterPayload, expiresIn: number): Promise<void> {
-      const expiresAt = expiresIn > 0 ? new Date(Date.now() + expiresIn * 1000) : null;
+      const ttl = this.type === 'Client' ? UNGRANTED_CLIENT_TTL_SECONDS : expiresIn;
+      const expiresAt = ttl > 0 ? new Date(Date.now() + ttl * 1000) : null;
       const values = {
         payload: JSON.stringify(payload),
         grantId: payload.grantId ?? null,

@@ -48,7 +48,27 @@ describe('loadServerConfig', () => {
     });
 
     it("doesn't trust proxy headers unless told to", () => {
-      expect(subject().trustProxy).toBe(false);
+      expect(subject().trustProxy).toBe(0);
+    });
+  });
+
+  describe('behind one proxy', () => {
+    beforeEach(() => {
+      env.MEM_TRUST_PROXY = '1';
+    });
+
+    it('trusts one hop', () => {
+      expect(subject().trustProxy).toBe(1);
+    });
+  });
+
+  describe('when told to trust every proxy', () => {
+    beforeEach(() => {
+      env.MEM_TRUST_PROXY = 'true';
+    });
+
+    it('refuses it, because the client could then choose its own address', () => {
+      expect(subject).toThrow(ServerConfigError);
     });
   });
 

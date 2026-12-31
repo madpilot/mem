@@ -1,4 +1,5 @@
 import { hash } from '@node-rs/argon2';
+import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
 import type { Database } from '../db/schema.js';
 import { AuditEventType, recordAuditEvent } from './audit.js';
@@ -6,12 +7,19 @@ import { encryptSecret, generateRecoveryCodes, hashRecoveryCode } from './crypto
 
 const RECOVERY_CODE_COUNT = 10;
 const MINIMUM_PASSWORD_LENGTH = 12;
+// An arbitrary key for pg_advisory_xact_lock, unique to bootstrapping.
+const OWNER_BOOTSTRAP_LOCK = 7_301_001;
 
 export type OwnerDetails = {
   displayName: string;
   password: string;
   /** A base32 TOTP secret the owner has already confirmed in their authenticator app. */
   totpSecret: string;
+  /**
+   * The TOTP time step of the code used to confirm the secret, if one was. It's recorded as used,
+   * so the same code can't then sign in.
+   */
+  confirmedStep?: number;
 };
 
 export type BootstrappedOwner = {
@@ -44,8 +52,9 @@ export const bootstrapOwner = async (
   const recoveryCodes = generateRecoveryCodes(RECOVERY_CODE_COUNT);
 
   const userId = await db.transaction().execute(async (trx) => {
-    // Serialises concurrent bootstraps, so two can't both see an empty table.
-    await trx.selectFrom('users').select('id').forUpdate().execute();
+    // Serialises concurrent bootstraps, so two can't both see an empty table. A row lock can't do
+    // this: on an empty table, FOR UPDATE locks nothing.
+    await sql`SELECT pg_advisory_xact_lock(${OWNER_BOOTSTRAP_LOCK})`.execute(trx);
     const existing = await trx.selectFrom('users').select('id').executeTakeFirst();
     if (existing !== undefined) {
       throw new OwnerBootstrapError('An owner already exists');
@@ -68,7 +77,7 @@ export const bootstrapOwner = async (
         userId: user.id,
         secretEncrypted: encryptSecret(totpKey, owner.totpSecret),
         confirmedAt: new Date(),
-        lastUsedStep: null,
+        lastUsedStep: owner.confirmedStep ?? null,
       })
       .execute();
 

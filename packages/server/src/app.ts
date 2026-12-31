@@ -30,7 +30,8 @@ const SECURITY_HEADERS: Record<string, string> = {
   'Content-Security-Policy':
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; " +
     "object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
-  'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
+  // No preload: joining the browsers' preload list is the operator's decision, not mem's.
+  'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
@@ -48,7 +49,9 @@ export const buildApp = async ({
   clock = () => new Date(),
   logger = false,
 }: AppDependencies): Promise<App> => {
-  const app = Fastify({ trustProxy: config.trustProxy, logger });
+  // What Fastify does with a hop count, which its types don't accept: trust the nearest n hops.
+  const trustProxy = (_address: string, hop: number) => hop < config.trustProxy;
+  const app = Fastify({ trustProxy, logger });
   await app.register(middie);
   await app.register(formbody);
 

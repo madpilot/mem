@@ -49,6 +49,18 @@ exception: it uses the device authorization grant.
 | Web | BFF: the server runs the flow | Encrypted in `web_sessions` |
 | MCP clients | Dynamic client registration, then authorization code with PKCE | Held by the MCP client |
 
+Dynamic client registration is open, because MCP clients can't be registered ahead of time. So
+anyone can register a client, and the rules below limit what one can do:
+
+- A registered client must be public (`token_endpoint_auth_method: none`), use only the
+  `authorization_code` and `refresh_token` grants, and redirect to `https` or to `http` on a
+  loopback address.
+- It can't take the name of one of mem's own clients, compared without case or extra spaces.
+- Its consent page labels it an unverified app and names the host it redirects to.
+- It needs a sign-in within the same authorization, even when the browser already has a session.
+  Otherwise one click on a link someone was sent would grant it access.
+- It expires 24 hours after registration unless it's granted access. Its first grant keeps it.
+
 ### Tokens
 
 - Access tokens last 15 minutes and are bound to the API audience (`<origin>/v1`). They're opaque,
@@ -56,6 +68,11 @@ exception: it uses the device authorization grant.
 - Refresh tokens rotate on every use. Reusing a spent refresh token revokes the whole grant.
   `oidc-provider` does this itself when `rotateRefreshToken` is on, and
   `packages/server/test/auth.test.ts` checks it.
+- `oidc-provider` reads a refresh token or authorization code and marks it used in two separate
+  adapter calls, not one atomic step. Two requests sent at the same moment with the same token can
+  both succeed. The window is milliseconds and needs the token itself, so it's accepted. Making
+  `find` claim the row would break the reuse detection above, which relies on reading a spent
+  token.
 - A refresh token expires after 90 days without use. Each rotation issues a fresh token, so active
   clients stay signed in.
 - A grant lasts a year, so after a year each client signs in again, however active it is.
@@ -83,7 +100,7 @@ exception: it uses the device authorization grant.
 - The session cookie is HttpOnly, `Secure` and `SameSite=Strict`, with the `__Host-` prefix.
 - The content security policy is strict: `default-src 'self'`, no inline scripts, no `eval`, and
   `frame-ancestors 'none'`.
-- Other headers: HSTS with preload, `X-Content-Type-Options: nosniff`,
+- Other headers: HSTS (without `preload`, which is the operator's choice), `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: same-origin`, and a restrictive `Permissions-Policy`.
 - CORS is closed. The web app is same-origin, and native clients don't need CORS.
 

@@ -2,9 +2,11 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Kysely } from 'kysely';
 import type Provider from 'oidc-provider';
 import type { Database } from '../db/schema.js';
+import { keepClient } from './adapter.js';
 import { AuditEventType, recordAuditEvent } from './audit.js';
 import type { RequestOrigin } from './audit.js';
 import { LoginOutcome, SecondFactor, verifyLogin } from './login.js';
+import { isFirstParty } from './provider.js';
 import { isApiScope } from './scopes.js';
 import type { Scope } from './scopes.js';
 import { consentPage, errorPage, loginPage } from './views.js';
@@ -55,6 +57,15 @@ const isScopeMap = (value: unknown): value is Record<string, Array<string>> =>
   value !== null &&
   Object.values(value).every((scopes) => isStringArray(scopes));
 
+// Where an app that registered itself will send the browser, so the owner can see whose site it is.
+const thirdPartyRedirectHost = (params: Record<string, unknown>): string | undefined => {
+  const { client_id: clientId, redirect_uri: redirectUri } = params;
+  if (typeof clientId !== 'string' || isFirstParty(clientId) || typeof redirectUri !== 'string') {
+    return undefined;
+  }
+  return URL.parse(redirectUri)?.host;
+};
+
 const sendHtml = (reply: FastifyReply, status: number, html: string) =>
   reply.code(status).type('text/html; charset=utf-8').send(html);
 
@@ -74,7 +85,11 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
 
   const clientName = async (clientId: unknown): Promise<string> => {
     const client = typeof clientId === 'string' ? await provider.Client.find(clientId) : undefined;
-    return client?.clientName ?? client?.clientId ?? 'An app';
+    const name = client?.clientName ?? client?.clientId ?? 'An app';
+    // An app that registered itself chose its own name, so the pages say so.
+    return client !== undefined && isFirstParty(client.clientId)
+      ? name
+      : `${name} (unverified app)`;
   };
 
   // Sign-in and consent forms only make sense from mem's own pages. Checking Origin stops another
@@ -92,16 +107,20 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
     reply: FastifyReply,
     result: Parameters<Provider['interactionResult']>[2],
   ) => {
+    // Merged so a consent result keeps the login from earlier in the same authorization, which the
+    // check for apps that registered themselves looks for.
     const redirectTo = await provider.interactionResult(request.raw, reply.raw, result, {
-      mergeWithLastSubmission: false,
+      mergeWithLastSubmission: true,
     });
     return reply.redirect(redirectTo, 303);
   };
 
   app.addHook('preHandler', async (request, reply) => {
+    // The matched route, not request.url: the router decodes the path, so /%69nteraction/... would
+    // reach these handlers while slipping past a check on the raw URL.
     if (
       request.method === 'POST' &&
-      request.url.startsWith('/interaction/') &&
+      (request.routeOptions.url ?? '').startsWith('/interaction/') &&
       !fromOwnOrigin(request)
     ) {
       await sendHtml(reply, 403, errorPage('This form must be sent from mem.'));
@@ -134,7 +153,12 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
       return sendHtml(
         reply,
         200,
-        consentPage({ uid: interaction.uid, clientName: name, scopes: [...scopes] }),
+        consentPage({
+          uid: interaction.uid,
+          clientName: name,
+          scopes: [...scopes],
+          redirectHost: thirdPartyRedirectHost(interaction.params),
+        }),
       );
     },
   );
@@ -221,6 +245,9 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
         }
       }
       const grantId = await grant.save();
+      if (!isFirstParty(clientId)) {
+        await keepClient(db, clientId);
+      }
 
       await recordAuditEvent(db, {
         type: AuditEventType.GrantCreated,

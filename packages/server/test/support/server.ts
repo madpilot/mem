@@ -41,7 +41,7 @@ export const startServer = async (database: TestDatabase): Promise<TestServer> =
     publicUrl: new URL(ORIGIN),
     host: '127.0.0.1',
     port: 3000,
-    trustProxy: false,
+    trustProxy: 0,
     cookieKeys: [randomBytes(32).toString('hex')],
     jwks: { keys: [signingKey()] },
     totpKey: randomBytes(32),

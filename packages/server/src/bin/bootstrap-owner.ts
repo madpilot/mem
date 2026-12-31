@@ -46,7 +46,8 @@ try {
   console.log(`  ${totp.toString()}\n`);
   console.log(`Or enter the secret by hand: ${totpSecret}\n`);
   const code = await ask('Enter the 6-digit code it shows: ');
-  if (matchingStep(totp, code.trim(), new Date()) === undefined) {
+  const confirmedStep = matchingStep(totp, code.trim(), new Date());
+  if (confirmedStep === undefined) {
     throw new Error('That code does not match. Nothing was created; run this again.');
   }
 
@@ -54,6 +55,7 @@ try {
     displayName,
     password,
     totpSecret,
+    confirmedStep,
   });
 
   console.log('\nYour account is ready. These recovery codes each work once, in place of an');

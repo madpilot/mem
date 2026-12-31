@@ -14,6 +14,7 @@ button { margin-top: 1.25rem; width: 100%; padding: 0.7rem; font-size: 1rem; bor
   border-radius: 0.375rem; background: #b45309; color: #fff; cursor: pointer; }
 button.secondary { background: none; color: #57534e; }
 .error { color: #b91c1c; }
+.warning { padding: 0.75rem; border-radius: 0.375rem; background: #fef3c7; color: #78350f; }
 code { font-size: 1.5rem; letter-spacing: 0.1em; }
 `;
 
@@ -72,12 +73,25 @@ export type ConsentPageOptions = {
   uid: string;
   clientName: string;
   scopes: Array<Scope>;
+  /** Set for an app that registered itself: the host it will send the browser to. */
+  redirectHost?: string | undefined;
 };
 
-export const consentPage = ({ uid, clientName, scopes }: ConsentPageOptions): string =>
+const thirdPartyWarning = (redirectHost: string | undefined): string =>
+  redirectHost === undefined
+    ? ''
+    : `<p class="warning">mem didn’t make this app. If you allow access, you’ll be sent to <strong>${escapeHtml(redirectHost)}</strong>. Only allow it if you started this sign-in and you trust that site.</p>`;
+
+export const consentPage = ({
+  uid,
+  clientName,
+  scopes,
+  redirectHost,
+}: ConsentPageOptions): string =>
   page(
     'Allow access',
     `<h1>Allow access?</h1>
+${thirdPartyWarning(redirectHost)}
 <p><strong>${escapeHtml(clientName)}</strong> is asking to:</p>
 <ul>
 ${scopes.map((scope) => `<li>${escapeHtml(SCOPE_DESCRIPTIONS[scope])}</li>`).join('\n')}
