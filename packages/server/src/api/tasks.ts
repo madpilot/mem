@@ -300,6 +300,7 @@ export class TaskService {
           'rawInput' in body
             ? await this.parseRaw(trx, userId, body)
             : await this.structured(trx, userId, body);
+        await this.lockLiveCategory(trx, userId, draft.categoryId);
         const stamp = this.hlc.tick();
         const fieldClocks: FieldClocks = {};
         for (const field of draft.clocked) {
@@ -366,7 +367,7 @@ export class TaskService {
       }
       const categoryId = patch.categoryId ?? current.categoryId;
       if (categoryId !== current.categoryId) {
-        await this.assertLiveCategory(trx, userId, categoryId);
+        await this.lockLiveCategory(trx, userId, categoryId);
         changes.categoryId = categoryId;
         changed.add('categoryId');
       }
@@ -580,7 +581,6 @@ export class TaskService {
       assertValidPosition(body.position);
     }
     const categoryId = body.categoryId ?? (await this.inboxId(trx, userId));
-    await this.assertLiveCategory(trx, userId, categoryId);
     return {
       title: body.title,
       notes: body.notes ?? null,
@@ -642,17 +642,20 @@ export class TaskService {
     return inbox.id;
   }
 
-  private async assertLiveCategory(
-    executor: Executor,
+  // Locked FOR SHARE until the transaction ends: deleting a category locks it FOR UPDATE and then
+  // checks for open tasks, so a task created at the same moment can't end up in a deleted category.
+  private async lockLiveCategory(
+    trx: Transaction<Database>,
     userId: string,
     categoryId: string,
   ): Promise<void> {
-    const category = await executor
+    const category = await trx
       .selectFrom('categories')
       .select('id')
       .where('userId', '=', userId)
       .where('id', '=', categoryId)
       .where('deletedAt', 'is', null)
+      .forShare()
       .executeTakeFirst();
     if (category === undefined) {
       throw UNKNOWN_CATEGORY;
