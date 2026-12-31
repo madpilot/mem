@@ -1,0 +1,103 @@
+# Overview
+
+## Goals
+
+- Capture a task in one line of natural text from any device, including the Watch and Siri.
+- Show one consistent Today list on every surface: apps, widget, complication, CLI and MCP.
+- Fire alarms reliably on the iPhone, including priority alarms that break through silent mode
+  and Focus, without a network connection.
+- Expose the whole system through one REST API that an OpenAPI document defines, so every client
+  is generated from the same contract.
+- Run safely on the public internet on hardware you control.
+
+## Non-goals
+
+- More than one user. The schema carries `user_id` on every row so that multi-user support stays
+  possible, but there is no sign-up, sharing or collaboration.
+- Recurring tasks. The `tasks.recurrence` column is reserved so that adding them later is not a
+  breaking API change.
+- Tags or labels. A task belongs to exactly one category.
+- Web Push. The web app is for viewing and editing only.
+- Offline support on the web, desktop or CLI clients.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Apple["Apple devices (offline-first)"]
+    iOS["iOS app"]
+    Widget["Widget"]
+    Intents["Siri / App Intents"]
+    Watch["watchOS app + complications"]
+    Store[("App Group store")]
+    iOS --- Store
+    Widget --- Store
+    Intents --- Store
+    Watch --- WStore[("Watch store")]
+  end
+
+  subgraph Online["Online-only clients"]
+    Web["Web app (React)"]
+    Desktop["Electron (macOS, Linux)"]
+    CLI["CLI"]
+    MCPClient["MCP clients"]
+  end
+
+  subgraph Host["App host (Docker)"]
+    Proxy["nginx-proxy (TLS)"]
+    Server["Server: REST /v1, BFF, OAuth, /mcp"]
+    Proxy --> Server
+  end
+
+  DB[("Postgres (separate host)")]
+  APNs["APNs"]
+
+  iOS -->|"/v1/changes"| Proxy
+  Watch -->|"/v1/changes"| Proxy
+  Watch -.->|"WatchConnectivity fallback"| iOS
+  Web -->|"session cookie"| Proxy
+  Desktop --> Proxy
+  CLI --> Proxy
+  MCPClient -->|"/mcp"| Proxy
+  Server -->|"TLS verify-full"| DB
+  Server -->|"silent push"| APNs
+  APNs -.-> iOS
+  APNs -.-> Watch
+```
+
+The server is the source of truth. Apple clients keep a full local copy and sync through a change
+feed, because the widget, complication, Siri, alarms and geofences all run on-device, often with
+no network. The other clients are online-only and call the API directly.
+
+## Technology choices
+
+| Area | Choice | Rejected alternative and why |
+| --- | --- | --- |
+| Server language | TypeScript on Node | — Shares generated types with web, CLI, Electron and MCP. |
+| Database | Postgres on a separate host | SQLite: simpler, but you already run Postgres. |
+| Query layer | Kysely | An ORM: hides SQL the sync engine needs to control. |
+| API contract | Spec-first OpenAPI | Code-first: the spec drifts towards whatever the server happens to do. |
+| Apple clients | Native SwiftUI, iOS 26 and watchOS 26 | React Native or Flutter: widgets, complications, App Intents, Focus filters, geofencing and AlarmKit all need native code anyway. |
+| Desktop | Electron wrapping the web app | Tauri: smaller, but Electron was preferred. Native macOS: a second UI codebase. |
+| Web | React SPA behind a backend-for-frontend (BFF) | Tokens in the browser: exposed to XSS. |
+| Auth | Built-in OAuth 2.1 authorization server (`oidc-provider`) | External IdP: another service to run and integrate, for one user. |
+| Parser | One TypeScript implementation | A Swift port: two parsers drift. |
+
+## Platforms
+
+| Platform | Client | Offline | Alarms |
+| --- | --- | --- | --- |
+| iPhone | SwiftUI app, widget, App Intents | Yes | Local notifications and AlarmKit |
+| Apple Watch | SwiftUI app, complications | Yes | Mirrors iPhone notifications |
+| macOS, Linux | Electron | No | Local notifications while running |
+| Browser | React SPA | No | None |
+| Terminal | CLI | No | None |
+| AI assistants | Remote MCP server | No | None |
+
+## Delivery phases
+
+1. OpenAPI document, server, parser and CLI. The CLI is the cheapest way to exercise the API.
+2. iOS app with sync, notifications and the widget.
+3. Watch app and complications, Siri, Focus filters, location reminders and AlarmKit.
+4. Web app and Electron desktop app.
+5. MCP server.

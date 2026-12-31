@@ -1,0 +1,89 @@
+# API
+
+## Contract
+
+`packages/api-spec/openapi.yaml` is the contract. Write it by hand, then generate from it:
+
+- The TypeScript client (`packages/client-ts`), used by the web app, Electron, the CLI and MCP.
+- The Swift client, using swift-openapi-generator, in the Apple Swift package.
+- Request and response validators on the server.
+
+A server response that doesn't validate against the document fails the contract tests in CI.
+
+## Conventions
+
+- Every path starts with `/v1`. Additive changes, such as new optional fields or new endpoints,
+  stay in `/v1`. Breaking changes go to `/v2`, and `/v1` keeps running until every client has
+  moved, because old iOS builds stay installed.
+- Request bodies reject unknown fields (`additionalProperties: false`).
+- Errors use `application/problem+json` (RFC 9457).
+- Timestamps are RFC 3339 instants. Floating values use separate `date` (`YYYY-MM-DD`) and `time`
+  (`HH:MM`) fields, matching the [date shapes](domain.md#dates).
+- Every endpoint that depends on "today" requires a `tz` query parameter holding an IANA time
+  zone name, such as `Australia/Melbourne`. Requests without it fail with `400`.
+- IDs are UUIDv7. List responses also return each task's shortest unique prefix, for the CLI.
+- Lists are paginated with an opaque `cursor` and `limit`.
+
+## Endpoints
+
+### Categories
+
+| Method and path | Scope | Purpose |
+| --- | --- | --- |
+| `GET /v1/categories` | `tasks:read` | The whole tree, in tree order |
+| `POST /v1/categories` | `categories:write` | Create a category |
+| `PATCH /v1/categories/{id}` | `categories:write` | Rename, move or reorder |
+| `DELETE /v1/categories/{id}` | `categories:write` | Delete. See [open questions](open-questions.md). |
+
+### Tasks
+
+| Method and path | Scope | Purpose |
+| --- | --- | --- |
+| `GET /v1/today?tz=` | `tasks:read` | The Today list, sorted |
+| `GET /v1/tasks` | `tasks:read` | Filter by `category`, `status` (`open` or `completed`) and `q` (text search) |
+| `GET /v1/tasks/{id}` | `tasks:read` | One task with its alarms |
+| `POST /v1/tasks` | `tasks:write` | Create from structured fields, or from `rawInput`, `inputAt` and `inputTz` for deferred parsing |
+| `PATCH /v1/tasks/{id}` | `tasks:write` | Update fields, including `position` |
+| `POST /v1/tasks/{id}/complete` | `tasks:write` | Mark complete |
+| `POST /v1/tasks/{id}/reopen` | `tasks:write` | Undo completion |
+| `DELETE /v1/tasks/{id}` | `tasks:write` | Delete, leaving a tombstone |
+
+### Alarms and places
+
+| Method and path | Scope | Purpose |
+| --- | --- | --- |
+| `POST /v1/tasks/{id}/alarms` | `tasks:write` | Add an alarm |
+| `PATCH /v1/alarms/{id}` | `tasks:write` | Update an alarm |
+| `POST /v1/alarms/{id}/snooze` | `tasks:write` | Set `snoozed_until` |
+| `DELETE /v1/alarms/{id}` | `tasks:write` | Delete an alarm |
+| `GET /v1/places` | `tasks:read` | List places |
+| `POST /v1/places`, `PATCH /v1/places/{id}`, `DELETE /v1/places/{id}` | `tasks:write` | Manage places |
+
+### Sync
+
+| Method and path | Scope | Purpose |
+| --- | --- | --- |
+| `GET /v1/changes?since=&limit=` | `tasks:read` | Rows changed after a cursor. Returns `410 Gone` if the cursor is older than the tombstone purge horizon. |
+| `POST /v1/changes` | `tasks:write` | Apply a batch of field-level writes from an offline client |
+| `POST /v1/devices` | `tasks:read` | Register an APNs token for silent sync pushes |
+| `DELETE /v1/devices/{id}` | `tasks:read` | Unregister a device |
+
+See [Sync](sync.md) for the payloads and merge rules.
+
+### Account
+
+| Method and path | Scope | Purpose |
+| --- | --- | --- |
+| `GET /v1/account/grants` | `account:admin` | List active OAuth grants per client |
+| `DELETE /v1/account/grants/{id}` | `account:admin` | Revoke a grant |
+| `GET /v1/account/audit` | `account:admin` | Read the audit log |
+
+### Outside `/v1`
+
+These aren't in the OpenAPI document:
+
+- OAuth and discovery, served by `oidc-provider`: `/.well-known/oauth-authorization-server`,
+  `/.well-known/openid-configuration`, `/.well-known/oauth-protected-resource`, and `/oauth/*`.
+- Login UI and the BFF session endpoints for the web app: `/auth/*`.
+- The MCP endpoint: `/mcp`.
+- Liveness and readiness: `/healthz` and `/readyz`.

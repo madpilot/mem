@@ -1,0 +1,117 @@
+# Security
+
+The server is exposed to the public internet. It stores one person's tasks, which can include
+personal information, and it accepts writes from AI assistants through MCP.
+
+## Threat model
+
+| Threat | Main defences |
+| --- | --- |
+| Credential stuffing and brute force | Passkey-first login, rate limits, lockout |
+| Stolen refresh token | Rotation with reuse detection, idle expiry, per-grant revocation |
+| XSS stealing tokens from the web app | BFF: no tokens in the browser, strict CSP |
+| CSRF | `SameSite=Strict` cookies, plus an origin check on state-changing requests |
+| Prompt injection through task text, via MCP | Read-only MCP by default, no delete tool, explicit write consent |
+| Database traffic intercepted between hosts | TLS with `verify-full` and a pinned CA |
+| Container compromise | Non-root, read-only filesystem, runtime database role without DDL |
+| Malicious or compromised dependency | Pinned lockfile, Renovate, `npm audit` in CI |
+
+## Authorization server
+
+The server includes an OAuth 2.1 authorization server built on `oidc-provider`. It isn't hand-rolled.
+
+Rejected: an external IdP such as Authentik, Keycloak or Pocket ID. It's another service to run,
+patch and integrate, for one user, and the server would still need to serve the MCP discovery
+metadata itself.
+
+### Login
+
+- There's one account. Sign-up is disabled.
+- The owner is created by a bootstrap command run inside the container. The command prints
+  recovery codes once.
+- The primary login is a passkey (WebAuthn).
+- The recovery login is a password (argon2id) plus a TOTP code. A recovery code can replace the TOTP
+  code once.
+- Each successful login, failed login, new grant and revocation is written to `audit_events`.
+
+### Flows
+
+Every client is a public client using the authorization code flow with PKCE (S256). The CLI is the
+exception: it uses the device authorization grant.
+
+| Client | Flow | Token storage |
+| --- | --- | --- |
+| iOS | `ASWebAuthenticationSession` | App Group keychain |
+| Watch | Refresh token handed over by the phone through WatchConnectivity | Watch keychain |
+| Electron | System browser, loopback redirect | `safeStorage` |
+| CLI | Device authorization grant | OS keychain, or a `0600` file |
+| Web | BFF: the server runs the flow | Encrypted in `web_sessions` |
+| MCP clients | Dynamic client registration, then authorization code with PKCE | Held by the MCP client |
+
+### Tokens
+
+- Access tokens last 15 minutes and are bound to the API audience.
+- Refresh tokens rotate on every use. Reusing a spent refresh token revokes the whole grant.
+  Confirm that `oidc-provider` does this with the chosen settings. If it doesn't, add it in the
+  adapter.
+- A refresh token expires after 90 days without use.
+- The account settings page lists active grants per client and can revoke them.
+
+### Scopes
+
+| Scope | Allows | Granted to |
+| --- | --- | --- |
+| `tasks:read` | Reading tasks, categories, alarms, places and the change feed | All clients |
+| `tasks:write` | Creating, updating, completing and deleting tasks, alarms and places | Native apps, CLI, web, and MCP when requested |
+| `categories:write` | Creating, renaming, moving and deleting categories | Native apps, CLI, web, and MCP when requested |
+| `account:admin` | Managing grants and reading the audit log | Web BFF session only |
+
+## Web app
+
+- The BFF holds the access and refresh tokens, encrypted, in `web_sessions`. The browser never sees
+  them.
+- The session cookie is HttpOnly, `Secure` and `SameSite=Strict`, with the `__Host-` prefix.
+- The content security policy is strict: `default-src 'self'`, no inline scripts, no `eval`, and
+  `frame-ancestors 'none'`.
+- Other headers: HSTS with preload, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: same-origin`, and a restrictive `Permissions-Policy`.
+- CORS is closed. The web app is same-origin, and native clients don't need CORS.
+
+## API
+
+- Every request body is validated against the OpenAPI schema, and unknown fields are rejected.
+- Auth endpoints are rate limited per IP and per account, with exponential backoff and a temporary
+  lockout after repeated failures.
+- Other endpoints have a per-grant rate limit.
+- Error responses don't reveal whether an account, client or ID exists.
+
+## Database
+
+Postgres runs on a separate host, so the connection crosses a network.
+
+- The host is configurable.
+- The connection requires TLS with `sslmode=verify-full` and a pinned CA certificate.
+- The connection string and password come from Docker secrets, not environment files.
+- There are two roles:
+  - **Migration role**: owns the schema and can run DDL. Used only by the one-shot `migrate`
+    container.
+  - **Runtime role**: DML on the application schema only, with no DDL and no superuser.
+- `pg_hba.conf` on the database host accepts only the app host's IP.
+- Backups are nightly, encrypted `pg_dump`s, run from the database host, not the app container.
+
+## Deployment
+
+- Docker image behind `nginx-proxy`, which terminates TLS.
+- The server trusts `X-Forwarded-*` headers only from the proxy's network.
+- The container runs as a non-root user with a read-only root filesystem. Writable scratch space is
+  a `tmpfs`.
+- Secrets come from Docker secrets: the database credentials, the cookie and token signing keys,
+  the TOTP encryption key and the APNs key.
+- The image is built from a pinned base, with a minimal runtime stage.
+
+## Supply chain
+
+- The pnpm lockfile is committed and CI installs with `--frozen-lockfile`.
+- Renovate opens dependency update PRs.
+- `npm audit` (through `pnpm audit`) runs in CI and fails on high or critical advisories.
+- The Swift package pins exact dependency versions.
