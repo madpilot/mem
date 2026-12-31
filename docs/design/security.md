@@ -157,6 +157,9 @@ anyone can register a client, and the rules below limit what one can do:
     out.
 - Other endpoints have a per-grant rate limit of 300 requests a minute. Past it, they answer `429`
   with `Retry-After`.
+- Requests to `/v1` with a missing or invalid token are limited to 30 a minute per client
+  network. The grant limit can't count them, and each still costs a token lookup. Past the limit,
+  that network's requests answer `429` before any lookup, even with a valid token.
 - API access tokens are opaque. Each request looks the token up, checks it was issued for the
   `/v1` resource, and checks its grant still exists, so revoking a grant takes effect at once.
 - Error responses don't reveal whether an account, client or ID exists.

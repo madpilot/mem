@@ -24,6 +24,10 @@ correctly.
 
 The server keeps its own HLC node and advances it on every write it receives.
 
+A stamp more than a minute ahead of the server's clock is refused. Accepted, it would make that
+write impossible to overwrite until the clock caught up, and it would drag every later server
+stamp forward with it. The server's own clock ignores any such stamp it finds already stored.
+
 ## Pull
 
 `GET /v1/changes?since=<cursor>&limit=<n>` returns every row in `categories`, `tasks`, `alarms`,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HybridClock } from './hlc.js';
+import { HybridClock, MAX_DRIFT_MS } from './hlc.js';
 
 const NOW = new Date('2026-12-31T00:00:00.000Z');
 const STAMP = /^\d{16}-[0-9a-f]{4}-[0-9a-z]{4,32}$/;
@@ -22,11 +22,25 @@ describe('HybridClock', () => {
 
   describe('when it has seen a stamp from a device whose clock runs ahead', () => {
     it('issues a later stamp', () => {
-      const ahead = `${String(NOW.getTime() + 60_000).padStart(16, '0')}-0003-iphone`;
+      const ahead = `${String(NOW.getTime() + MAX_DRIFT_MS).padStart(16, '0')}-0003-iphone`;
 
       const stamp = clock().tick([ahead]);
 
       expect(stamp > ahead).toBe(true);
+    });
+  });
+
+  describe('when it has seen a stamp from further in the future than clocks drift', () => {
+    it.each([
+      [
+        'just past the limit',
+        `${String(NOW.getTime() + MAX_DRIFT_MS + 1).padStart(16, '0')}-0000-iphone`,
+      ],
+      ['beyond what a number holds exactly', '9999999999999999-ffff-iphone'],
+    ])('ignores one %s', (_case, ahead) => {
+      const stamp = clock().tick([ahead]);
+
+      expect(stamp).toBe(`${String(NOW.getTime()).padStart(16, '0')}-0000-server`);
     });
   });
 

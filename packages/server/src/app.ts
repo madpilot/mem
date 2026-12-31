@@ -24,6 +24,8 @@ export type RateLimits = LockoutLimits & {
   authRequestsPerMinute: number;
   /** API requests each grant may make in a minute. */
   apiRequestsPerMinutePerGrant: number;
+  /** API requests with a missing or invalid token each client network may make in a minute. */
+  apiAuthFailuresPerMinute: number;
 };
 
 export const DEFAULT_RATE_LIMITS: RateLimits = {
@@ -31,6 +33,8 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
   authRequestsPerMinute: 60,
   // Generous for a person; it stops a runaway script or a leaked token from flooding the server.
   apiRequestsPerMinutePerGrant: 300,
+  // A client refreshes when its token expires, so it sees a 401 every 15 minutes at most.
+  apiAuthFailuresPerMinute: 30,
   failuresBeforeLockout: 5,
   firstLockoutSeconds: 60,
   maxLockoutSeconds: 60 * 60,
@@ -185,6 +189,7 @@ export const buildApp = async ({
     resource,
     resourceMetadataUrl: `${config.publicUrl.origin}/.well-known/oauth-protected-resource/v1`,
     requestsPerMinutePerGrant: limits.apiRequestsPerMinutePerGrant,
+    authFailuresPerMinute: limits.apiAuthFailuresPerMinute,
   });
 
   registerInteractions(app, {

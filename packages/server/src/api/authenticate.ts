@@ -1,5 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type Provider from 'oidc-provider';
+import { clientNetwork } from '../auth/network.js';
 import type { RequestLimiter } from '../auth/request-limiter.js';
 import { ApiError } from './problem.js';
 
@@ -19,7 +20,17 @@ export type AuthenticatorOptions = {
   resourceMetadataUrl: string;
   /** Counts requests per grant. */
   limiter: RequestLimiter;
+  /**
+   * Counts requests that fail authentication, per client network. The grant limit can't cover
+   * them, and each still costs a token lookup.
+   */
+  failureLimiter: RequestLimiter;
 };
+
+const tooManyRequests = (seconds: number): ApiError =>
+  new ApiError(429, 'Too many requests. Slow down and try again shortly.', {
+    'retry-after': String(seconds),
+  });
 
 const BEARER = /^Bearer\s+([A-Za-z0-9._~+/-]+=*)$/i;
 
@@ -34,9 +45,15 @@ export class Authenticator {
 
   /** An `onRequest` hook for API routes. */
   authenticate = async (request: FastifyRequest): Promise<void> => {
+    const network = clientNetwork(request.ip);
+    const blocked = this.options.failureLimiter.waitFor(network);
+    if (blocked > 0) {
+      throw tooManyRequests(blocked);
+    }
+
     const header = request.headers.authorization;
     if (header === undefined) {
-      throw this.unauthorized('Send an access token in the Authorization header.');
+      throw this.failed(network, 'Send an access token in the Authorization header.');
     }
     const value = BEARER.exec(header)?.[1];
     const token =
@@ -44,17 +61,15 @@ export class Authenticator {
     const audience = token?.aud;
     const audiences = typeof audience === 'string' ? [audience] : (audience ?? []);
     if (token === undefined || !audiences.includes(this.options.resource)) {
-      throw this.unauthorized('The access token is invalid or has expired.', 'invalid_token');
+      throw this.failed(network, 'The access token is invalid or has expired.', 'invalid_token');
     }
     if ((await this.options.provider.Grant.find(token.grantId)) === undefined) {
-      throw this.unauthorized('The access token has been revoked.', 'invalid_token');
+      throw this.failed(network, 'The access token has been revoked.', 'invalid_token');
     }
 
     const wait = this.options.limiter.hit(token.grantId);
     if (wait > 0) {
-      throw new ApiError(429, 'Too many requests. Slow down and try again shortly.', {
-        'retry-after': String(wait),
-      });
+      throw tooManyRequests(wait);
     }
 
     this.principals.set(request, {
@@ -92,6 +107,11 @@ export class Authenticator {
         throw new Error('Session sign-in is not available.');
       },
     };
+  }
+
+  private failed(network: string, detail: string, error?: string): ApiError {
+    this.options.failureLimiter.hit(network);
+    return this.unauthorized(detail, error);
   }
 
   private unauthorized(detail: string, error?: string): ApiError {

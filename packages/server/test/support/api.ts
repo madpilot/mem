@@ -14,11 +14,10 @@ export type ApiRequest = {
  * contract, so every behaviour test is also a contract test.
  */
 export class ApiClient {
-  private readonly ip = randomIp();
-
   constructor(
     private readonly app: FastifyInstance,
     private readonly accessToken: string | null,
+    private readonly ip: string = randomIp(),
   ) {}
 
   async call(operationId: string, request: ApiRequest): Promise<LightMyRequestResponse> {

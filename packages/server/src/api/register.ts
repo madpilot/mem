@@ -19,6 +19,7 @@ export type ApiDependencies = {
   resource: string;
   resourceMetadataUrl: string;
   requestsPerMinutePerGrant: number;
+  authFailuresPerMinute: number;
 };
 
 /** The OpenAPI document. Routes, request validation and security requirements all come from it. */
@@ -34,6 +35,7 @@ export const registerApi = async (app: FastifyInstance, deps: ApiDependencies): 
     resource: deps.resource,
     resourceMetadataUrl: deps.resourceMetadataUrl,
     limiter: new RequestLimiter(deps.requestsPerMinutePerGrant, deps.clock),
+    failureLimiter: new RequestLimiter(deps.authFailuresPerMinute, deps.clock),
   });
   const hlc = new HybridClock(SERVER_NODE, deps.clock);
   const categories = new CategoryService(deps.db, authenticator, hlc);

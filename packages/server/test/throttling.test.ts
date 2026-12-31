@@ -14,6 +14,7 @@ import { enrolmentOptions, FakeAuthenticator } from './support/webauthn.js';
 const LIMITS: RateLimits = {
   authRequestsPerMinute: 20,
   apiRequestsPerMinutePerGrant: 5,
+  apiAuthFailuresPerMinute: 4,
   failuresBeforeLockout: 3,
   firstLockoutSeconds: 300,
   maxLockoutSeconds: 3600,
@@ -355,6 +356,44 @@ describe('API requests', () => {
     await flood(busy);
 
     const response = await listCategories(quiet);
+
+    expect(response.statusCode).toBe(200);
+  });
+});
+
+describe('API requests that fail authentication', () => {
+  const listCategories = (client: ApiClient) =>
+    client.call('listCategories', { method: 'GET', url: '/v1/categories' });
+
+  let ip: string;
+
+  beforeEach(async () => {
+    ip = randomIp();
+    for (let request = 0; request < LIMITS.apiAuthFailuresPerMinute; request += 1) {
+      await listCategories(new ApiClient(server.app, 'not-a-token', ip));
+    }
+  });
+
+  it('refuses the address once it passes the limit, even with a valid token', async () => {
+    const token = (await issueTokens(server, 'tasks:read')).accessToken;
+
+    const response = await listCategories(new ApiClient(server.app, token, ip));
+
+    expect(response.statusCode).toBe(429);
+    expect(Number(response.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
+  it('leaves other addresses alone', async () => {
+    const response = await listCategories(new ApiClient(server.app, 'not-a-token'));
+
+    expect(response.statusCode).toBe(401);
+  });
+
+  it('allows the address again in the next minute', async () => {
+    server.clock.advance(60);
+    const token = (await issueTokens(server, 'tasks:read')).accessToken;
+
+    const response = await listCategories(new ApiClient(server.app, token, ip));
 
     expect(response.statusCode).toBe(200);
   });

@@ -2,6 +2,9 @@ import type { Clock } from '../auth/interactions.js';
 
 const MAX_COUNTER = 0xffff;
 
+/** How far ahead of the server's wall clock an observed stamp may be and still count. */
+export const MAX_DRIFT_MS = 60 * 1000;
+
 /** The parts of an HLC stamp: `<16-digit ms>-<4-hex counter>-<node>`. */
 type Stamp = {
   ms: number;
@@ -36,12 +39,19 @@ export class HybridClock {
     private readonly clock: Clock,
   ) {}
 
-  /** Issues a stamp later than the wall clock, every earlier stamp, and each of `observed`. */
+  /**
+   * Issues a stamp later than the wall clock, every earlier stamp, and each of `observed` that's no
+   * more than `MAX_DRIFT_MS` ahead of the wall clock.
+   */
   tick(observed: Iterable<string> = []): string {
-    let latest = later(this.last, { ms: this.clock().getTime(), counter: -1 });
+    const now = this.clock().getTime();
+    let latest = later(this.last, { ms: now, counter: -1 });
     for (const stamp of observed) {
       const parsed = parse(stamp);
-      if (parsed !== undefined) {
+      // A stamp far in the future would drag every later stamp there with it, and one past 2^53 ms
+      // can't even be held exactly. It's ignored rather than clamped: sync refuses such stamps
+      // from devices, so only a bug could have stored one.
+      if (parsed !== undefined && parsed.ms <= now + MAX_DRIFT_MS) {
         latest = later(latest, parsed);
       }
     }
