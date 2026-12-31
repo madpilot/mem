@@ -37,6 +37,17 @@ cursor and a `hasMore` flag.
 If the cursor is older than the tombstone purge horizon (30 days), the server returns `410 Gone`.
 The client then discards its store and does a full resync from cursor `0`.
 
+The server purges tombstones older than 30 days every hour, and records each user's highest purged
+`seq` in `sync_horizons`. A pull from a nonzero cursor below it answers `410`, because the device
+may have missed a delete. The check runs after the rows are read: a purge that commits first is
+caught by the check, and one that commits later can only remove rows the pull already returned.
+A row something still refers to, such as a deleted task with a recently deleted alarm, waits
+until that row is purged too.
+
+A device that has been offline longer than 30 days pulls before it pushes. Its queued writes may
+refer to purged rows, which the server would refuse, so on `410` it drops the queue along with the
+store.
+
 ## Push
 
 `POST /v1/changes` takes a batch of operations:

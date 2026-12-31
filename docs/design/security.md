@@ -203,7 +203,9 @@ Postgres runs on a separate host, so the connection crosses a network.
   a `tmpfs`.
 - Secrets come from Docker secrets: the database credentials, the cookie and token signing keys,
   the TOTP encryption key and the APNs key.
-- The image is built from a pinned base, with a minimal runtime stage.
+- The image is built from a base pinned by digest, with a runtime stage that has no npm. Every
+  Linux capability is dropped and `no-new-privileges` is set. [Deploying mem](../deployment.md)
+  walks through it, using the files in [`deploy`](../../deploy).
 
 ## Supply chain
 

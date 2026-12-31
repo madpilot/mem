@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/coverage
+.dev
+.git
+.github
+apple
+docs
+*.log
+.env
+.env.*

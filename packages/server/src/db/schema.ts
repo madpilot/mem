@@ -222,6 +222,12 @@ export type OidcPayloadsTable = {
   consumedAt: Timestamp | null;
 };
 
+export type SyncHorizonsTable = {
+  userId: string;
+  /** A `bigint`, which node-postgres reads as a string. */
+  purgedSeq: ColumnType<string, string, string>;
+};
+
 /** Every table in the `mem` schema. */
 export type Database = {
   users: UsersTable;
@@ -238,4 +244,5 @@ export type Database = {
   pushDevices: PushDevicesTable;
   auditEvents: AuditEventsTable;
   oidcPayloads: OidcPayloadsTable;
+  syncHorizons: SyncHorizonsTable;
 };

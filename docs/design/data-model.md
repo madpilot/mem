@@ -171,6 +171,12 @@ Postgres enums or `text` with check constraints both work for `kind`, `relative_
 `location_trigger`. Use check constraints, because adding a value to a Postgres enum can't be
 done inside a transaction on older versions and makes migrations awkward.
 
+### Sync bookkeeping
+
+`sync_horizons` holds one row per user: `user_id` and `purged_seq`, the highest `seq` of any
+tombstone the hourly purge has deleted. A pull from a nonzero cursor below it answers `410 Gone`.
+See [Sync](sync.md#pull).
+
 ### What isn't stored on the server
 
 - Which iOS Focus is linked to which focus profile. iOS stores that link on each device, and
