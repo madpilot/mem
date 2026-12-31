@@ -13,6 +13,7 @@ import { isFirstParty } from './provider.js';
 import { isApiScope } from './scopes.js';
 import type { Scope } from './scopes.js';
 import { consentPage, errorPage, loginPage, passkeyEnrolmentPage } from './views.js';
+import type { RecentPasskey } from './views.js';
 
 /** Returns the current time. Tests replace it to step through TOTP windows. */
 export type Clock = () => Date;
@@ -93,6 +94,8 @@ const LOGIN_FAILED = 'The password or code is incorrect.';
 const PASSKEY_FAILED = 'That passkey could not be used to sign in.';
 const PASSKEY_NOT_ADDED = 'The passkey could not be added. Try again, or choose Not now.';
 const DEFAULT_PASSKEY_NAME = 'Passkey';
+
+const PASSKEY_NOTICE_MS = 14 * 24 * 60 * 60 * 1000;
 
 const originOf = (request: FastifyRequest): RequestOrigin => ({
   ip: request.ip,
@@ -180,6 +183,11 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
     return interaction?.prompt.name === 'login' ? interaction : undefined;
   };
 
+  const recentPasskeys = async (): Promise<Array<RecentPasskey>> => {
+    const since = clock().getTime() - PASSKEY_NOTICE_MS;
+    return (await passkeys.list()).filter((passkey) => passkey.createdAt.getTime() > since);
+  };
+
   const clientIdOf = (params: Record<string, unknown>): string | null =>
     typeof params.client_id === 'string' ? params.client_id : null;
 
@@ -206,7 +214,15 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
 
       const name = await clientName(interaction.params.client_id);
       if (interaction.prompt.name === 'login') {
-        return sendHtml(reply, 200, loginPage({ uid: interaction.uid, clientName: name }));
+        return sendHtml(
+          reply,
+          200,
+          loginPage({
+            uid: interaction.uid,
+            clientName: name,
+            recentPasskeys: await recentPasskeys(),
+          }),
+        );
       }
 
       const missing = interaction.prompt.details.missingResourceScopes;
@@ -226,6 +242,7 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
           clientName: name,
           scopes: [...scopes],
           redirectHost: thirdPartyRedirectHost(interaction.params),
+          recentPasskeys: await recentPasskeys(),
         }),
       );
     },
@@ -261,6 +278,7 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
             uid: interaction.uid,
             clientName: await clientName(clientId),
             error: LOGIN_FAILED,
+            recentPasskeys: await recentPasskeys(),
           }),
         );
       }
@@ -304,18 +322,25 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
         return sendError(reply, 400, EXPIRED);
       }
 
-      const name = request.body.name.trim();
+      const trimmed = request.body.name.trim();
+      const name = trimmed === '' ? DEFAULT_PASSKEY_NAME : trimmed;
       const result = await passkeys.finishRegistration({
         interactionUid: interaction.uid,
         now: clock(),
         response: request.body.credential,
-        name: name === '' ? DEFAULT_PASSKEY_NAME : name,
+        name,
       });
       if (result.outcome === PasskeyOutcome.Expired) {
         return sendError(reply, 400, EXPIRED);
       }
       if (result.outcome === PasskeyOutcome.Failed) {
-        request.log.warn({ reason: result.reason }, 'passkey registration failed');
+        await recordAuditEvent(db, {
+          type: AuditEventType.PasskeyRegistrationFailed,
+          userId: result.userId,
+          clientId: clientIdOf(interaction.params),
+          ...originOf(request),
+          details: { reason: result.reason },
+        });
         // The challenge is spent, so offer the page again with a fresh one.
         await passkeys.startRegistration(
           { interactionUid: interaction.uid, now: clock() },
@@ -329,7 +354,7 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
         userId: result.userId,
         clientId: clientIdOf(interaction.params),
         ...originOf(request),
-        details: { passkeyId: result.passkeyId },
+        details: { passkeyId: result.passkeyId, name, ...result.authenticator },
       });
       const redirectTo = await resultUrl(request, reply, {
         login: { accountId: result.userId },
@@ -382,6 +407,13 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
         response: request.body,
       });
       if (result.outcome === PasskeyOutcome.Expired) {
+        await recordAuditEvent(db, {
+          type: AuditEventType.LoginFailed,
+          userId: null,
+          clientId,
+          ...originOf(request),
+          details: { method: LoginMethod.Passkey, reason: 'Challenge missing or expired' },
+        });
         return sendError(reply, 400, EXPIRED);
       }
       if (result.outcome === PasskeyOutcome.Failed) {

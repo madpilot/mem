@@ -34,8 +34,23 @@ export enum PasskeyOutcome {
   Expired = 'expired',
 }
 
+/** What the authenticator says about itself, recorded so an unfamiliar one stands out. */
+export type AuthenticatorDetails = {
+  /** Identifies the authenticator model; all zeros when it doesn't say. */
+  aaguid: string;
+  /** Whether the passkey can be synced to other devices. */
+  deviceType: string;
+  /** Whether the passkey is currently backed up, such as to a cloud keychain. */
+  backedUp: boolean;
+};
+
 export type RegistrationResult =
-  | { outcome: PasskeyOutcome.Succeeded; userId: string; passkeyId: string }
+  | {
+      outcome: PasskeyOutcome.Succeeded;
+      userId: string;
+      passkeyId: string;
+      authenticator: AuthenticatorDetails;
+    }
   | { outcome: PasskeyOutcome.Failed; userId: string; reason: string }
   | { outcome: PasskeyOutcome.Expired };
 
@@ -58,7 +73,20 @@ export type Authentication = ChallengeScope & {
   response: AuthenticationResponseJSON;
 };
 
+/** A stored passkey, as listed to the owner. */
+export type PasskeySummary = {
+  id: string;
+  name: string;
+  createdAt: Date;
+  lastUsedAt: Date | null;
+};
+
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
+
+const UNIQUE_VIOLATION = '23505';
+
+const isUniqueViolation = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === UNIQUE_VIOLATION;
 
 const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -80,6 +108,24 @@ export class Passkeys {
       .where('userId', '=', userId)
       .executeTakeFirstOrThrow();
     return Number(count);
+  }
+
+  /** Every passkey, newest first. */
+  list(): Promise<Array<PasskeySummary>> {
+    return this.db
+      .selectFrom('passkeys')
+      .select(['id', 'name', 'createdAt', 'lastUsedAt'])
+      .orderBy('createdAt', 'desc')
+      .execute();
+  }
+
+  /** Removes a passkey, returning it, or `undefined` when there's no such passkey. */
+  remove(id: string): Promise<PasskeySummary | undefined> {
+    return this.db
+      .deleteFrom('passkeys')
+      .where('id', '=', id)
+      .returning(['id', 'name', 'createdAt', 'lastUsedAt'])
+      .executeTakeFirst();
   }
 
   /**
@@ -141,7 +187,8 @@ export class Passkeys {
       return { outcome: PasskeyOutcome.Failed, userId, reason: 'Registration not verified' };
     }
 
-    const { credential } = verification.registrationInfo;
+    const { aaguid, credential, credentialBackedUp, credentialDeviceType } =
+      verification.registrationInfo;
     const passkey = await this.db
       .insertInto('passkeys')
       .values({
@@ -151,10 +198,29 @@ export class Passkeys {
         signCount: credential.counter,
         transports: credential.transports ?? [],
         name: registration.name,
+        createdAt: registration.now,
       })
       .returning('id')
-      .executeTakeFirstOrThrow();
-    return { outcome: PasskeyOutcome.Succeeded, userId, passkeyId: passkey.id };
+      .executeTakeFirstOrThrow()
+      .catch((error: unknown) => {
+        if (isUniqueViolation(error)) {
+          return undefined;
+        }
+        throw error;
+      });
+    if (passkey === undefined) {
+      return { outcome: PasskeyOutcome.Failed, userId, reason: 'Passkey already registered' };
+    }
+    return {
+      outcome: PasskeyOutcome.Succeeded,
+      userId,
+      passkeyId: passkey.id,
+      authenticator: {
+        aaguid,
+        deviceType: credentialDeviceType,
+        backedUp: credentialBackedUp,
+      },
+    };
   }
 
   /** Spends an enrolment challenge without registering, returning who was enrolling. */
@@ -186,6 +252,19 @@ export class Passkeys {
       .executeTakeFirst();
     if (passkey === undefined) {
       return { outcome: PasskeyOutcome.Failed, userId: null, reason: 'Unknown credential' };
+    }
+    // The user handle is the user ID the passkey was created with. With one account it can't
+    // name anyone else, but a mismatch means the credential isn't the one stored.
+    const { userHandle } = authentication.response.response;
+    if (
+      userHandle !== undefined &&
+      Buffer.from(userHandle, 'base64url').toString() !== passkey.userId
+    ) {
+      return {
+        outcome: PasskeyOutcome.Failed,
+        userId: passkey.userId,
+        reason: 'Wrong user handle',
+      };
     }
 
     const verification = await verifyAuthenticationResponse({

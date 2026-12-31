@@ -40,6 +40,8 @@ const uint16 = (value: number): Buffer => {
 export type CeremonyOverrides = {
   /** The origin the browser reports. Defaults to the authenticator's own. */
   origin?: string;
+  /** The user handle an assertion carries. Defaults to the one the credential was created with. */
+  userHandle?: string;
 };
 
 /**
@@ -51,6 +53,7 @@ export class FakeAuthenticator {
   private readonly privateKey: KeyObject;
   private readonly publicKey: KeyObject;
   private counter = 0;
+  private userHandle: string | undefined;
 
   constructor(
     private readonly origin: string,
@@ -65,6 +68,7 @@ export class FakeAuthenticator {
     options: PublicKeyCredentialCreationOptionsJSON,
     overrides: CeremonyOverrides = {},
   ): RegistrationResponseJSON {
+    this.userHandle = options.user.id;
     const clientDataJSON = this.clientData('webauthn.create', options.challenge, overrides);
     const authData = Buffer.concat([
       this.authenticatorDataHeader(USER_PRESENT + USER_VERIFIED + ATTESTED_CREDENTIAL_DATA),
@@ -107,6 +111,7 @@ export class FakeAuthenticator {
       this.privateKey,
     );
 
+    const userHandle = overrides.userHandle ?? this.userHandle;
     return {
       id: this.credentialId.toString('base64url'),
       rawId: this.credentialId.toString('base64url'),
@@ -115,6 +120,7 @@ export class FakeAuthenticator {
         clientDataJSON: clientDataJSON.toString('base64url'),
         authenticatorData: authenticatorData.toString('base64url'),
         signature: signature.toString('base64url'),
+        ...(userHandle === undefined ? {} : { userHandle }),
       },
       clientExtensionResults: {},
     };

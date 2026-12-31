@@ -8,6 +8,8 @@ export enum AuditEventType {
   RecoveryCodeUsed = 'recovery_code.used',
   GrantCreated = 'grant.created',
   PasskeyRegistered = 'passkey.registered',
+  PasskeyRegistrationFailed = 'passkey.registration_failed',
+  PasskeyRemoved = 'passkey.removed',
 }
 
 /** How someone signed in, recorded on login events. */

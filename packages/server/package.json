@@ -9,7 +9,8 @@
     "test": "vitest run",
     "migrate": "pnpm build && node --env-file=../../.dev/migrator.env dist/bin/migrate.js",
     "start": "pnpm build && node --env-file=../../.dev/app.env dist/bin/serve.js",
-    "bootstrap-owner": "pnpm build && node --env-file=../../.dev/app.env dist/bin/bootstrap-owner.js"
+    "bootstrap-owner": "pnpm build && node --env-file=../../.dev/app.env dist/bin/bootstrap-owner.js",
+    "passkeys": "pnpm build && node --env-file=../../.dev/app.env dist/bin/passkeys.js"
   },
   "dependencies": {
     "@fastify/formbody": "9.0.2",
