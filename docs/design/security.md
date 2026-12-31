@@ -51,11 +51,20 @@ exception: it uses the device authorization grant.
 
 ### Tokens
 
-- Access tokens last 15 minutes and are bound to the API audience.
+- Access tokens last 15 minutes and are bound to the API audience (`<origin>/v1`). They're opaque,
+  not JWTs, so revoking a grant takes effect on the next request.
 - Refresh tokens rotate on every use. Reusing a spent refresh token revokes the whole grant.
-  Confirm that `oidc-provider` does this with the chosen settings. If it doesn't, add it in the
-  adapter.
-- A refresh token expires after 90 days without use.
+  `oidc-provider` does this itself when `rotateRefreshToken` is on, and
+  `packages/server/test/auth.test.ts` checks it.
+- A refresh token expires after 90 days without use. Each rotation issues a fresh token, so active
+  clients stay signed in.
+- A grant lasts a year, so after a year each client signs in again, however active it is.
+- Clients don't need to request `offline_access`: every client allowed the refresh grant gets a
+  refresh token.
+- Every login needs both factors. A TOTP code is accepted once: a code replayed within its window
+  is refused.
+- First-party clients are registered statically in `packages/server/src/auth/provider.ts`. The iOS
+  client is added in phase 2, once the app's bundle ID and redirect URI exist.
 - The account settings page lists active grants per client and can revoke them.
 
 ### Scopes

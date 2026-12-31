@@ -30,6 +30,20 @@ for name in postgres_password migrator_password app_password; do
     openssl rand -hex 24 > "$secrets/$name"
   fi
 done
+if [[ ! -f "$secrets/cookie_keys" ]]; then
+  openssl rand -hex 32 > "$secrets/cookie_keys"
+fi
+if [[ ! -f "$secrets/totp_key" ]]; then
+  openssl rand -base64 32 > "$secrets/totp_key"
+fi
+if [[ ! -f "$secrets/jwks.json" ]]; then
+  node --input-type=module -e "
+    import { generateKeyPairSync, randomUUID } from 'node:crypto';
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const key = { ...privateKey.export({ format: 'jwk' }), kid: randomUUID(), use: 'sig', alg: 'RS256' };
+    console.log(JSON.stringify({ keys: [key] }));
+  " > "$secrets/jwks.json"
+fi
 chmod 600 "$certs"/*.key "$secrets"/*
 
 write_env() {
@@ -46,5 +60,13 @@ ENV
 }
 write_env migrator mem_migrator "$secrets/migrator_password"
 write_env app mem_app "$secrets/app_password"
+cat >> "$dev/app.env" <<ENV
+MEM_PUBLIC_URL=http://localhost:3000
+MEM_HOST=127.0.0.1
+MEM_PORT=3000
+MEM_COOKIE_KEYS_FILE=$secrets/cookie_keys
+MEM_JWKS_FILE=$secrets/jwks.json
+MEM_TOTP_KEY_FILE=$secrets/totp_key
+ENV
 
 echo "Development certificates and secrets are in $dev"
