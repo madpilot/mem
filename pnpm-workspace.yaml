@@ -4,3 +4,11 @@ packages:
 # Refuse dependency versions published less than a day ago. Most malicious releases are found and
 # pulled within hours, so this keeps them out of the lockfile.
 minimumReleaseAge: 1440
+
+saveExact: true
+
+peerDependencyRules:
+  allowedVersions:
+    # openapi-typescript only uses TypeScript to print the generated file, and its output works with
+    # TypeScript 6. CI fails if regenerating changes the committed output.
+    openapi-typescript>typescript: '6'

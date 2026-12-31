@@ -2,7 +2,7 @@
 
 ## Contract
 
-`packages/api-spec/openapi.yaml` is the contract. Write it by hand, then generate from it:
+[`packages/api-spec/openapi.yaml`](../../packages/api-spec/openapi.yaml) is the contract. Write it by hand, then generate from it:
 
 - The TypeScript client (`packages/client-ts`), used by the web app, Electron, the CLI and MCP.
 - The Swift client, using swift-openapi-generator, in the Apple Swift package.
@@ -23,6 +23,17 @@ A server response that doesn't validate against the document fails the contract 
   zone name, such as `Australia/Melbourne`. Requests without it fail with `400`.
 - IDs are UUIDv7. List responses also return each task's shortest unique prefix, for the CLI.
 - Lists are paginated with an opaque `cursor` and `limit`.
+- Task paths (`/v1/tasks/{id}` and below) accept a full UUID or a unique prefix of at least 6
+  characters. An ambiguous prefix returns `409`. Other paths take full UUIDs only.
+- Do dates, deadlines and absolute alarm times are tagged unions on `kind`: `floatingDate`,
+  `floatingDateTime` or `instant`. Absolute alarms accept only the last two, because an alarm needs
+  a time.
+- Alarms can't change what triggers them. `PATCH /v1/alarms/{id}` changes `isPriority` or clears a
+  snooze. To change the trigger, delete the alarm and create a new one.
+- Until [#1](https://github.com/madpilot/mem/issues/1) is decided, deleting the Inbox, or a
+  category with open tasks or child categories, returns `409`.
+- Sequence numbers and cursors are strings, so clients never round a `bigint` through a
+  JavaScript number.
 
 ## Endpoints
 
