@@ -7,9 +7,13 @@ let package = Package(
     products: [
         .library(name: "MemKit", targets: ["MemKit"])
     ],
+    dependencies: [
+        .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1")
+    ],
     targets: [
         .target(
             name: "MemKit",
+            dependencies: [.product(name: "GRDB", package: "GRDB.swift")],
             resources: [.copy("Resources/generated/parser.js")]
         ),
         .testTarget(name: "MemKitTests", dependencies: ["MemKit"]),

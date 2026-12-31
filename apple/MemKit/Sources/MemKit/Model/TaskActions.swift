@@ -1,0 +1,86 @@
+import Foundation
+
+/// The writes the apps make. Each is a field write on the store, queued for the next sync.
+extension MemStore {
+    public func categories() throws -> [CategoryItem] {
+        try rows(.category).compactMap(CategoryItem.init(row:))
+    }
+
+    public func tasks() throws -> [TaskItem] {
+        try rows(.task).compactMap(TaskItem.init(row:))
+    }
+
+    public func today(now: Date = Date(), timeZone: TimeZone = .current) throws -> [TodayEntry] {
+        Today.entries(
+            tasks: try tasks(), categories: try categories(), now: now, timeZone: timeZone)
+    }
+
+    /// Adds a task the parser has already read. Returns its ID.
+    @discardableResult
+    public func addTask(_ draft: TaskDraft, id: String = UUID().uuidString.lowercased()) throws
+        -> String
+    {
+        var fields: [String: JSONValue] = [
+            "title": .string(draft.title),
+            "priority": .number(Double(draft.priority)),
+            "doDate": try draft.doDate.map(JSONValue.init(encoding:)) ?? .null,
+            "deadline": try draft.deadline.map(JSONValue.init(encoding:)) ?? .null,
+        ]
+        // Without a match the server files it in the Inbox. Naming the Inbox here shows it there
+        // straight away, before the first sync.
+        let inboxId = try categories().first(where: \.isInbox)?.id
+        if let categoryId = draft.categoryId ?? inboxId {
+            fields["categoryId"] = .string(categoryId)
+        }
+        try write(.task, id: id, fields: fields)
+        return id
+    }
+
+    /// Adds a task as raw text for the server to parse, where the parser can't run.
+    @discardableResult
+    public func addUnparsedTask(
+        _ text: String,
+        enteredAt: Date,
+        timeZone: TimeZone,
+        id: String = UUID().uuidString.lowercased()
+    ) throws -> String {
+        try write(
+            .task,
+            id: id,
+            fields: [
+                "rawInput": .string(text),
+                "inputAt": .string(
+                    enteredAt.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))),
+                "inputTz": .string(timeZone.identifier),
+                "needsParse": .bool(true),
+            ]
+        )
+        return id
+    }
+
+    public func complete(taskId: String, at date: Date = Date()) throws {
+        try write(
+            .task,
+            id: taskId,
+            fields: [
+                "completedAt": .string(
+                    date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+            ]
+        )
+    }
+
+    public func reopen(taskId: String) throws {
+        try write(.task, id: taskId, fields: ["completedAt": .null])
+    }
+
+    public func delete(_ entity: Entity, id: String, at date: Date = Date()) throws {
+        try write(
+            entity,
+            id: id,
+            fields: [
+                "deletedAt": .string(
+                    date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+            ]
+        )
+    }
+}
