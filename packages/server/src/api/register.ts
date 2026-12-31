@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import websocket from '@fastify/websocket';
 import type { FastifyInstance } from 'fastify';
 import openapiGlue from 'fastify-openapi-glue';
 import type { Kysely } from 'kysely';
@@ -12,7 +13,10 @@ import { AlarmService } from './alarms.js';
 import { CategoryService } from './categories.js';
 import { FocusProfileService } from './focus-profiles.js';
 import { PlaceService } from './places.js';
+import type { ChangeFeed } from '../sync/change-listener.js';
 import { SyncService } from '../sync/service.js';
+import { ChangeStream, STREAM_PATH } from '../sync/stream.js';
+import type { StreamOptions } from '../sync/stream.js';
 import { TaskService } from './tasks.js';
 import { sendProblem } from './problem.js';
 
@@ -25,6 +29,8 @@ export type ApiDependencies = {
   resourceMetadataUrl: string;
   requestsPerMinutePerGrant: number;
   authFailuresPerMinute: number;
+  changes: ChangeFeed;
+  stream: StreamOptions;
 };
 
 /** The OpenAPI document. Routes, request validation and security requirements all come from it. */
@@ -49,6 +55,7 @@ export const registerApi = async (app: FastifyInstance, deps: ApiDependencies): 
   const places = new PlaceService(deps.db, authenticator, hlc, deps.clock);
   const focusProfiles = new FocusProfileService(deps.db, authenticator, hlc, deps.clock);
   const sync = new SyncService(deps.db, authenticator, hlc, deps.clock);
+  const stream = new ChangeStream(deps.db, authenticator, deps.changes, deps.stream);
 
   // Operations not listed here answer 501 until their slice lands.
   const serviceHandlers = {
@@ -78,11 +85,23 @@ export const registerApi = async (app: FastifyInstance, deps: ApiDependencies): 
     deleteFocusProfile: focusProfiles.deleteFocusProfile.bind(focusProfiles),
     pullChanges: sync.pullChanges.bind(sync),
     pushChanges: sync.pushChanges.bind(sync),
+    streamChanges: stream.refuseHttp.bind(stream),
   };
 
   await app.register(async (api) => {
-    api.addHook('onRequest', authenticator.authenticate);
     api.setErrorHandler(sendProblem);
+    // The glue can't mark a route as a WebSocket, so this does as it's added. It must come before
+    // the websocket plugin's own onRoute hook, which reads wsHandler.
+    api.addHook('onRoute', (route) => {
+      if (route.url === STREAM_PATH) {
+        route.wsHandler = stream.open.bind(stream);
+      }
+    });
+    // Clients never send data on the stream, so a large frame is only ever an attack.
+    await api.register(websocket, { options: { maxPayload: 1024 } });
+    // After the websocket plugin: its onRequest hook marks upgrade requests, and only a marked
+    // request has its socket closed when authentication refuses it.
+    api.addHook('onRequest', authenticator.authenticate);
     await api.register(openapiGlue, {
       specification: OPENAPI_DOCUMENT,
       serviceHandlers,

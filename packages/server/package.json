@@ -16,6 +16,7 @@
   "dependencies": {
     "@fastify/formbody": "9.0.2",
     "@fastify/middie": "9.4.1",
+    "@fastify/websocket": "11.3.8",
     "@mem/api-spec": "workspace:*",
     "@mem/parser": "workspace:*",
     "@node-rs/argon2": "2.2.2",
@@ -34,11 +35,13 @@
     "@types/node": "22.20.8",
     "@types/oidc-provider": "9.16.1",
     "@types/pg": "8.23.1",
+    "@types/ws": "8.18.2",
     "ajv": "8.21.0",
     "ajv-formats": "3.0.1",
     "openapi-typescript": "7.13.0",
     "testcontainers": "12.2.4",
     "vitest": "5.1.2",
+    "ws": "8.23.4",
     "yaml": "2.9.1"
   }
 }

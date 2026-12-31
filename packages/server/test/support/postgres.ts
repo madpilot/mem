@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import type { Kysely } from 'kysely';
 import { TlsMode } from '../../src/db/config.js';
+import type { DatabaseConfig } from '../../src/db/config.js';
 import { createDatabase } from '../../src/db/connect.js';
 import { migrateToLatest } from '../../src/db/migrate.js';
 import type { Database } from '../../src/db/schema.js';
@@ -13,6 +14,8 @@ const ROLES_SQL = fileURLToPath(new URL('../../db/roles.sql', import.meta.url));
 export type TestDatabase = {
   /** Connected as the runtime role, as the server is. */
   app: Kysely<Database>;
+  /** How to connect as the runtime role, for connections outside the pool. */
+  appConfig: DatabaseConfig;
   /** Connected as the migration role. */
   migrator: Kysely<Database>;
   stop: () => Promise<void>;
@@ -46,22 +49,23 @@ export const startDatabase = async (): Promise<TestDatabase> => {
     throw new Error(`roles.sql failed: ${roles.output}`);
   }
 
-  const connect = (user: string, password: string): Kysely<Database> =>
-    createDatabase({
-      host: container.getHost(),
-      port: container.getPort(),
-      database: 'mem',
-      user,
-      password,
-      tls: { mode: TlsMode.Disable },
-    });
+  const configFor = (user: string, password: string): DatabaseConfig => ({
+    host: container.getHost(),
+    port: container.getPort(),
+    database: 'mem',
+    user,
+    password,
+    tls: { mode: TlsMode.Disable },
+  });
 
-  const migrator = connect('mem_migrator', 'migrator');
+  const migrator = createDatabase(configFor('mem_migrator', 'migrator'));
   await migrateToLatest(migrator);
-  const app = connect('mem_app', 'app');
+  const appConfig = configFor('mem_app', 'app');
+  const app = createDatabase(appConfig);
 
   return {
     app,
+    appConfig,
     migrator,
     stop: async () => {
       await app.destroy();

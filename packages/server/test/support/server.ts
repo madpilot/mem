@@ -6,6 +6,10 @@ import { bootstrapOwner } from '../../src/auth/owner.js';
 import { generateTotpSecret, totpFor } from '../../src/auth/totp.js';
 import type { ServerConfig } from '../../src/config.js';
 import { TlsMode } from '../../src/db/config.js';
+import { connectionConfig } from '../../src/db/connect.js';
+import { PostgresChangeListener } from '../../src/sync/change-listener.js';
+import { DEFAULT_STREAM_OPTIONS } from '../../src/sync/stream.js';
+import type { StreamOptions } from '../../src/sync/stream.js';
 import type { TestDatabase } from './postgres.js';
 
 export const ORIGIN = 'http://localhost:3000';
@@ -43,6 +47,7 @@ const signingKey = (): JWK => {
 export const startServer = async (
   database: TestDatabase,
   limits: RateLimits = DEFAULT_RATE_LIMITS,
+  stream: StreamOptions = DEFAULT_STREAM_OPTIONS,
 ): Promise<TestServer> => {
   const config: ServerConfig = {
     publicUrl: new URL(ORIGIN),
@@ -70,7 +75,21 @@ export const startServer = async (
   });
 
   const clock = new FakeClock();
-  const app = await buildApp({ db: database.app, config, clock: clock.now, limits });
+  // Tests cut the listener's connection on purpose. One that drops by accident shows up as a
+  // missing stream message instead.
+  const changes = new PostgresChangeListener(connectionConfig(database.appConfig), () => undefined);
+  await changes.start();
+  const app = await buildApp({
+    db: database.app,
+    config,
+    changes,
+    stream,
+    clock: clock.now,
+    limits,
+  });
+  app.app.addHook('onClose', async () => {
+    await changes.stop();
+  });
   const totp = totpFor(totpSecret, 'Owner');
 
   return {
