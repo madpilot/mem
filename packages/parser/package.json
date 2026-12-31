@@ -17,12 +17,14 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "generate": "esbuild src/jsc.ts --bundle --format=iife --target=es2022 --legal-comments=none --outfile=../../apple/MemKit/Sources/MemKit/Resources/generated/parser.js"
   },
   "dependencies": {
     "chrono-node": "2.10.4"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "vitest": "5.1.2"
   }
 }

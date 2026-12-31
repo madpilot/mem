@@ -10,3 +10,7 @@ coverage/
 
 # Production secrets made by deploy/generate-secrets.sh
 deploy/secrets/
+
+# SwiftPM
+.build/
+.swiftpm/
