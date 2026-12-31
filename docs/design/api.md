@@ -70,6 +70,10 @@ A server response that doesn't validate against the document fails the contract 
 | `GET /v1/places` | `tasks:read` | List places |
 | `POST /v1/places`, `PATCH /v1/places/{id}`, `DELETE /v1/places/{id}` | `tasks:write` | Manage places |
 
+Places are listed by name, ignoring case. Deleting a place deletes the location alarms that use it,
+and deleting a task deletes its alarms. A location alarm must name a live place, or it's refused
+with `400`.
+
 ### Focus profiles
 
 | Method and path | Scope | Purpose |
@@ -78,6 +82,10 @@ A server response that doesn't validate against the document fails the contract 
 | `POST /v1/focus-profiles` | `categories:write` | Create a profile |
 | `PATCH /v1/focus-profiles/{id}` | `categories:write` | Rename, change hidden categories or the notify setting |
 | `DELETE /v1/focus-profiles/{id}` | `categories:write` | Delete a profile. A Focus linked to it stops hiding anything. |
+
+Profiles are listed by name, ignoring case. `hiddenCategoryIds` must name live categories when it's
+written, or the write is refused with `400`. A category deleted later stays in the list, and
+clients ignore it.
 
 `GET /v1/tasks` lists open tasks by priority, then position. Completed tasks come most recently
 completed first, which suits the Logbook. Neither list is in category tree order; only Today is.

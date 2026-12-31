@@ -266,6 +266,15 @@ describe('updating a task', () => {
     expect(updated).toMatchObject({ title: 'New title', priority: 3, position: task.position });
   });
 
+  it('clears the notes', async () => {
+    const withNotes = await createTask({ notes: faker.lorem.sentence() });
+
+    const response = await update(withNotes.id, { notes: null });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json<Task>().notes).toBeNull();
+  });
+
   it('moves it to the end of its new priority group', async () => {
     const other = await createTask({ priority: 1 });
 

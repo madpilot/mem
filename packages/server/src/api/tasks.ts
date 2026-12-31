@@ -152,6 +152,37 @@ const isCompletedCursor = (value: unknown): value is CompletedCursor =>
   'id' in value &&
   typeof value.id === 'string';
 
+/** Finds a live task by full ID or by a unique prefix of at least 6 characters. */
+export const findTask = async (
+  executor: Executor,
+  userId: string,
+  ref: string,
+  forUpdate = false,
+): Promise<TaskRow> => {
+  let query = executor
+    .selectFrom('tasks')
+    .selectAll()
+    .where('userId', '=', userId)
+    .where('deletedAt', 'is', null)
+    .limit(2);
+  query =
+    ref.length === FULL_ID_LENGTH
+      ? query.where('id', '=', ref)
+      : query.where(sql<string>`id::text`, 'like', `${ref}%`);
+  if (forUpdate) {
+    query = query.forUpdate();
+  }
+  const rows = await query.execute();
+  const [row] = rows;
+  if (row === undefined) {
+    throw notFound('task');
+  }
+  if (rows.length > 1) {
+    throw conflict('More than one task starts with that ID. Use more characters.');
+  }
+  return row;
+};
+
 /** The task endpoints and the Today list. */
 export class TaskService {
   private timeZones: Promise<Set<string>> | undefined;
@@ -285,7 +316,7 @@ export class TaskService {
 
   async getTask(request: FastifyRequest<{ Params: RefParams }>) {
     const { userId } = this.auth.principalOf(request);
-    const row = await this.resolve(this.db, userId, request.params.id);
+    const row = await findTask(this.db, userId, request.params.id);
     return this.presentOne(this.db, userId, row);
   }
 
@@ -353,7 +384,7 @@ export class TaskService {
     }
 
     return this.db.transaction().execute(async (trx) => {
-      const current = await this.resolve(trx, userId, request.params.id, true);
+      const current = await findTask(trx, userId, request.params.id, true);
       const changed = new Set<ClockedField>();
       const changes: Updateable<TasksTable> = {};
 
@@ -410,7 +441,7 @@ export class TaskService {
   async completeTask(request: FastifyRequest<{ Params: RefParams }>) {
     const { userId } = this.auth.principalOf(request);
     return this.db.transaction().execute(async (trx) => {
-      const current = await this.resolve(trx, userId, request.params.id, true);
+      const current = await findTask(trx, userId, request.params.id, true);
       if (current.completedAt !== null) {
         return this.presentOne(trx, userId, current);
       }
@@ -427,7 +458,7 @@ export class TaskService {
   async reopenTask(request: FastifyRequest<{ Params: RefParams }>) {
     const { userId } = this.auth.principalOf(request);
     return this.db.transaction().execute(async (trx) => {
-      const current = await this.resolve(trx, userId, request.params.id, true);
+      const current = await findTask(trx, userId, request.params.id, true);
       if (current.completedAt === null) {
         return this.presentOne(trx, userId, current);
       }
@@ -438,7 +469,7 @@ export class TaskService {
   async deleteTask(request: FastifyRequest<{ Params: RefParams }>, reply: FastifyReply) {
     const { userId } = this.auth.principalOf(request);
     await this.db.transaction().execute(async (trx) => {
-      const current = await this.resolve(trx, userId, request.params.id, true);
+      const current = await findTask(trx, userId, request.params.id, true);
       const deletedAt = this.clock();
       await trx
         .updateTable('tasks')
@@ -481,37 +512,6 @@ export class TaskService {
       .returningAll()
       .executeTakeFirstOrThrow();
     return this.presentOne(trx, userId, row);
-  }
-
-  /** Finds a live task by full ID or by a unique prefix of at least 6 characters. */
-  private async resolve(
-    executor: Executor,
-    userId: string,
-    ref: string,
-    forUpdate = false,
-  ): Promise<TaskRow> {
-    let query = executor
-      .selectFrom('tasks')
-      .selectAll()
-      .where('userId', '=', userId)
-      .where('deletedAt', 'is', null)
-      .limit(2);
-    query =
-      ref.length === FULL_ID_LENGTH
-        ? query.where('id', '=', ref)
-        : query.where(sql<string>`id::text`, 'like', `${ref}%`);
-    if (forUpdate) {
-      query = query.forUpdate();
-    }
-    const rows = await query.execute();
-    const [row] = rows;
-    if (row === undefined) {
-      throw notFound('task');
-    }
-    if (rows.length > 1) {
-      throw conflict('More than one task starts with that ID. Use more characters.');
-    }
-    return row;
   }
 
   private async presentOne(executor: Executor, userId: string, row: TaskRow): Promise<Task> {
