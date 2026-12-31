@@ -17,6 +17,8 @@ peerDependencyRules:
 # their install scripts stay off.
 allowBuilds:
   cpu-features: false
+  # Its install script only checks the platform binary that an optional dependency already brings.
+  esbuild: false
   protobufjs: false
   ssh2: false
 

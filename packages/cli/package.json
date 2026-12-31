@@ -1,0 +1,32 @@
+{
+  "name": "@madpilot/mem",
+  "version": "1.0.0",
+  "description": "Command-line client for mem, a self-hosted todo list.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "mem": "dist/mem.js",
+    "todo": "dist/mem.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "build": "esbuild src/bin.ts --bundle --platform=node --target=node26 --format=esm --external:@napi-rs/keyring --outfile=dist/mem.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@napi-rs/keyring": "2.1.3"
+  },
+  "devDependencies": {
+    "@faker-js/faker": "10.6.0",
+    "@mem/client-ts": "workspace:*",
+    "@types/node": "22.20.8",
+    "esbuild": "0.28.2",
+    "vitest": "5.1.2"
+  }
+}

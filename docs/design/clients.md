@@ -128,6 +128,14 @@ WatchConnectivity, and the Watch reads the profile's hidden categories from its 
 - Signs in with the OAuth device authorization grant, so it works over SSH.
 - Stores tokens in the OS keychain where one is available. Otherwise it uses a file with mode
   `0600`.
+- Refreshes the access token under a lock file shared by every `mem` process. Refresh tokens
+  rotate, and reusing a spent one revokes the grant, so two commands run at once must not both
+  refresh.
+- `mem add` sends the raw text with the current time and time zone, and the server parses it, so
+  the CLI and the server can't disagree about what the text means.
+- `mem snooze` snoozes every time-based alarm on the task. Location alarms have no time to move.
+- Bundled with esbuild into one file, so the workspace's private API client doesn't have to be
+  published. Its only runtime dependency is the keychain binding.
 - No interactive TUI in v1.
 
 ## MCP
