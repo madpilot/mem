@@ -15,6 +15,7 @@ button { margin-top: 1.25rem; width: 100%; padding: 0.7rem; font-size: 1rem; bor
 button.secondary { background: none; color: #57534e; }
 .error { color: #b91c1c; }
 .warning { padding: 0.75rem; border-radius: 0.375rem; background: #fef3c7; color: #78350f; }
+.divider { margin: 1.5rem 0 0; text-align: center; color: #78716c; }
 code { font-size: 1.5rem; letter-spacing: 0.1em; }
 `;
 
@@ -57,6 +58,9 @@ export const loginPage = ({ uid, clientName, error }: LoginPageOptions): string 
     `<h1>Sign in to mem</h1>
 <p>${escapeHtml(clientName)} wants to sign in.</p>
 ${errorLine(error)}
+<p class="error" role="alert" id="passkey-error" hidden></p>
+<button type="button" id="passkey-sign-in" data-uid="${escapeHtml(uid)}">Sign in with a passkey</button>
+<p class="divider">or use your password</p>
 <form method="post" action="/interaction/${escapeHtml(uid)}/login">
 <label for="password">Password</label>
 <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
@@ -66,7 +70,30 @@ ${errorLine(error)}
 </form>
 <form method="post" action="/interaction/${escapeHtml(uid)}/abort">
 <button type="submit" class="secondary">Cancel</button>
-</form>`,
+</form>
+<script src="/assets/passkeys.js" defer></script>`,
+  );
+
+export type PasskeyEnrolmentPageOptions = {
+  uid: string;
+  /** The `PublicKeyCredentialCreationOptionsJSON` to pass to the browser. */
+  options: unknown;
+};
+
+/** Offered after a password sign-in while the account has no passkey. */
+export const passkeyEnrolmentPage = ({ uid, options }: PasskeyEnrolmentPageOptions): string =>
+  page(
+    'Add a passkey',
+    `<h1>Add a passkey?</h1>
+<p>Next time, sign in with your fingerprint, face or device PIN instead of your password and code.</p>
+<p class="error" role="alert" id="passkey-error" hidden></p>
+<label for="passkey-name">Name this passkey</label>
+<input id="passkey-name" type="text" maxlength="64" placeholder="My laptop">
+<button type="button" id="passkey-register" data-uid="${escapeHtml(uid)}" data-options="${escapeHtml(JSON.stringify(options))}">Add passkey</button>
+<form method="post" action="/interaction/${escapeHtml(uid)}/passkey/skip">
+<button type="submit" class="secondary">Not now</button>
+</form>
+<script src="/assets/passkeys.js" defer></script>`,
   );
 
 export type ConsentPageOptions = {

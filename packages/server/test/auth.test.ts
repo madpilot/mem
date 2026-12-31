@@ -62,13 +62,13 @@ const authorizationUrl = (challenge: Pkce | undefined, scope = 'tasks:read tasks
   return `/oauth/auth?${params.toString()}`;
 };
 
-/** Signs in on the interaction page, returning the interaction's resume URL. */
+/**
+ * Signs in with a password on the interaction page and declines the passkey offer, returning the
+ * interaction's resume URL.
+ */
 const signIn = async (session: Browser, interaction: string, code = server.nextTotpCode()) => {
-  const response = await session.postForm(`${interaction}/login`, {
-    password: OWNER_PASSWORD,
-    code,
-  });
-  return location(response);
+  await session.postForm(`${interaction}/login`, { password: OWNER_PASSWORD, code });
+  return location(await session.postForm(`${interaction}/passkey/skip`, {}));
 };
 
 /** Runs the whole authorization code flow and returns the code sent to the redirect URI. */
@@ -242,7 +242,7 @@ describe('signing in', () => {
 
       const response = await attempt(OWNER_PASSWORD, code);
 
-      expect(response.statusCode).toBe(303);
+      expect(response.statusCode).toBe(200);
     });
 
     it('leaves a recovery code unspent', async () => {
@@ -251,7 +251,7 @@ describe('signing in', () => {
 
       const response = await attempt(OWNER_PASSWORD, recoveryCode);
 
-      expect(response.statusCode).toBe(303);
+      expect(response.statusCode).toBe(200);
     });
   });
 
@@ -291,7 +291,7 @@ describe('signing in', () => {
         code: recoveryCode,
       });
 
-      expect(first.statusCode).toBe(303);
+      expect(first.statusCode).toBe(200);
       expect(second.statusCode).toBe(401);
     });
   });

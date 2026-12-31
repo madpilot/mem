@@ -7,6 +7,13 @@ export enum AuditEventType {
   LoginFailed = 'login.failed',
   RecoveryCodeUsed = 'recovery_code.used',
   GrantCreated = 'grant.created',
+  PasskeyRegistered = 'passkey.registered',
+}
+
+/** How someone signed in, recorded on login events. */
+export enum LoginMethod {
+  Password = 'password',
+  Passkey = 'passkey',
 }
 
 /** Where a request came from, for the audit log. */

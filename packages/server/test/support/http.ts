@@ -71,6 +71,16 @@ export class Browser {
     });
   }
 
+  /** Posts JSON, as the passkey script does. */
+  postJson(url: string, body: unknown) {
+    return this.request({
+      method: 'POST',
+      url: this.path(url),
+      headers: { 'content-type': 'application/json', origin: this.origin },
+      payload: JSON.stringify(body),
+    });
+  }
+
   /** Turns an absolute URL on the app's origin into a path for inject. */
   path(url: string): string {
     const parsed = new URL(url, this.origin);

@@ -30,7 +30,15 @@ metadata itself.
 - There's one account. Sign-up is disabled.
 - The owner is created by a bootstrap command run inside the container. The command prints
   recovery codes once.
-- The primary login is a passkey (WebAuthn).
+- The primary login is a passkey (WebAuthn). Passkeys are discoverable credentials with user
+  verification required, so sign-in asks for no username and the passkey counts as both factors.
+  The relying party ID is the hostname of `MEM_PUBLIC_URL`. Changing that hostname orphans every
+  passkey, and sign-in falls back to the recovery login.
+- After a recovery login, while the account has no passkey, the server offers to add one. The offer
+  can be declined each time.
+- Each WebAuthn challenge is stored against the sign-in's `oidc-provider` interaction, lasts five
+  minutes and is deleted when it's answered, so an assertion can't be replayed. Only the browser
+  holding the interaction cookie can answer it.
 - The recovery login is a password (argon2id) plus a TOTP code. A recovery code can replace the TOTP
   code once.
 - Each successful login, failed login, new grant and revocation is written to `audit_events`.

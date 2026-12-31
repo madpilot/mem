@@ -140,7 +140,7 @@ export type PasskeysTable = {
   userId: string;
   credentialId: Buffer;
   publicKey: Buffer;
-  signCount: Generated<BigIntString>;
+  signCount: ColumnType<string, string | number | bigint | undefined, string | number | bigint>;
   transports: Generated<Array<string>>;
   name: string;
   createdAt: CreatedAt;
@@ -152,6 +152,21 @@ export type TotpSecretsTable = {
   secretEncrypted: Buffer;
   confirmedAt: Timestamp | null;
   lastUsedStep: BigIntString | null;
+};
+
+export enum ChallengePurpose {
+  Register = 'register',
+  Authenticate = 'authenticate',
+}
+
+export type WebauthnChallengesTable = {
+  id: Generated<string>;
+  interactionUid: string;
+  purpose: ChallengePurpose;
+  challenge: string;
+  /** Who is enrolling. Set for registration; unknown when signing in. */
+  userId: string | null;
+  expiresAt: Timestamp;
 };
 
 export type RecoveryCodesTable = {
@@ -217,6 +232,7 @@ export type Database = {
   focusProfiles: FocusProfilesTable;
   passkeys: PasskeysTable;
   totpSecrets: TotpSecretsTable;
+  webauthnChallenges: WebauthnChallengesTable;
   recoveryCodes: RecoveryCodesTable;
   webSessions: WebSessionsTable;
   pushDevices: PushDevicesTable;

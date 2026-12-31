@@ -185,6 +185,7 @@ tables belong to the application.
 erDiagram
   users ||--o{ passkeys : registers
   users ||--o| totp_secrets : has
+  users ||--o{ webauthn_challenges : enrols
   users ||--o{ recovery_codes : has
   users ||--o{ web_sessions : has
   users ||--o{ push_devices : has
@@ -213,6 +214,16 @@ erDiagram
     uuid user_id PK
     bytea secret_encrypted
     timestamptz confirmed_at
+    bigint last_used_step "blocks replay within a window"
+  }
+
+  webauthn_challenges {
+    uuid id PK
+    text interaction_uid UK "with purpose"
+    text purpose "register or authenticate"
+    text challenge
+    uuid user_id FK "set when registering"
+    timestamptz expires_at
   }
 
   recovery_codes {
@@ -272,5 +283,9 @@ erDiagram
 `payload`. Index `grant_id`, `user_code` and `uid` so that revoking a grant, finding a device code
 and resuming an interaction are each one indexed lookup. A scheduled job deletes rows past
 `expires_at`.
+
+`webauthn_challenges` holds a challenge between the browser asking for passkey options and
+answering them. Answering deletes the row. The same scheduled job deletes rows past `expires_at`,
+left by sign-ins that were abandoned.
 
 Revoking a grant deletes its `oidc_payloads` rows and its `push_devices` rows in one transaction.
