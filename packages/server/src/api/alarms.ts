@@ -4,6 +4,7 @@ import pg from 'pg';
 import type { Clock } from '../auth/interactions.js';
 import { AlarmAnchor, AlarmKind, LocationTrigger } from '../db/schema.js';
 import type { AlarmsTable, Database } from '../db/schema.js';
+import { lockUserWrites } from '../db/user-lock.js';
 import { stampFields } from '../sync/field-clocks.js';
 import type { HybridClock } from '../sync/hlc.js';
 import { toAlarm } from './alarm-view.js';
@@ -64,6 +65,7 @@ export class AlarmService {
     const row = await this.db
       .transaction()
       .execute(async (trx) => {
+        await lockUserWrites(trx, userId);
         // Locked so a task deleted at the same moment can't keep a live alarm: deleting a task
         // tombstones its alarms.
         const task = await findTask(trx, userId, request.params.id, true);
@@ -95,6 +97,7 @@ export class AlarmService {
     const patch = request.body;
 
     return this.db.transaction().execute(async (trx) => {
+      await lockUserWrites(trx, userId);
       const current = await this.liveAlarm(trx, userId, request.params.id);
       const changes: Updateable<AlarmsTable> = {};
       const changed: Array<string> = [];
@@ -116,6 +119,7 @@ export class AlarmService {
     const until = new Date(request.body.until);
 
     return this.db.transaction().execute(async (trx) => {
+      await lockUserWrites(trx, userId);
       const current = await this.liveAlarm(trx, userId, request.params.id);
       return this.write(trx, userId, current, { snoozedUntil: until }, ['snoozedUntil']);
     });
@@ -124,6 +128,7 @@ export class AlarmService {
   async deleteAlarm(request: FastifyRequest<{ Params: IdParams }>, reply: FastifyReply) {
     const { userId } = this.auth.principalOf(request);
     await this.db.transaction().execute(async (trx) => {
+      await lockUserWrites(trx, userId);
       const current = await this.liveAlarm(trx, userId, request.params.id);
       await trx
         .updateTable('alarms')

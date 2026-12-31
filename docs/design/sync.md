@@ -75,6 +75,32 @@ cursor. A create is an operation on an ID the server hasn't seen.
 6. **Cycle conflicts.** If two offline moves would create a cycle in the category tree, the server
    applies the earlier one and rejects the move in the later one, leaving that category where it
    was.
+7. **Writes into deleted rows.** A task written into a category another device deleted moves to
+   the Inbox. A category whose parent was deleted moves to the top level. An alarm added to a
+   deleted task or place is stored already deleted, so the device that added it learns it's gone.
+8. **Deletes the REST API refuses.** Deleting the Inbox, or a category with live children or open
+   tasks, is refused, as it is over REST, until issue #1 decides what such a delete should do.
+9. **Server overrides are stamped.** Whenever the server keeps or picks a value other than the one
+   sent (a rename, a refused move or delete, a parsed field), it stamps that field with its own
+   clock. The device takes the server's value on its next pull instead of keeping its own.
+
+An operation that names a field without a stamp, a row of the wrong kind, or an alarm trigger that
+differs from the stored one fails the whole batch with `400`. An alarm's trigger can't change; a
+device deletes the alarm and adds a new one. Operations on categories or focus profiles need the
+`categories:write` scope, as they do over REST.
+
+### Commit order
+
+Every write to a synced table takes a per-user advisory lock before touching any row, and holds it
+until commit. `seq` comes from one global sequence, so without the lock a write could draw a lower
+`seq` than another but commit after it. A device that pulled in between would move its cursor past
+the late row and never see it. Serialising a user's writes makes their `seq` order the commit
+order. It also stops two concurrent category moves from making a cycle. The row trigger that
+assigns `seq` takes the same lock, so a write that forgets to can't break the guarantee.
+
+The push response's cursor is the `seq` of the last row it returns. Rows other devices wrote
+before the push may sit below it, so a device keeps pulling from its own cursor rather than
+jumping to this one.
 
 Fractional `position` values make concurrent reorders safe. Two devices moving different tasks
 touch different rows. Two devices inserting at the same spot produce close but distinct keys, so

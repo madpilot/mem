@@ -12,6 +12,7 @@ import { AlarmService } from './alarms.js';
 import { CategoryService } from './categories.js';
 import { FocusProfileService } from './focus-profiles.js';
 import { PlaceService } from './places.js';
+import { SyncService } from '../sync/service.js';
 import { TaskService } from './tasks.js';
 import { sendProblem } from './problem.js';
 
@@ -47,6 +48,7 @@ export const registerApi = async (app: FastifyInstance, deps: ApiDependencies): 
   const alarms = new AlarmService(deps.db, authenticator, hlc, deps.clock);
   const places = new PlaceService(deps.db, authenticator, hlc, deps.clock);
   const focusProfiles = new FocusProfileService(deps.db, authenticator, hlc, deps.clock);
+  const sync = new SyncService(deps.db, authenticator, hlc, deps.clock);
 
   // Operations not listed here answer 501 until their slice lands.
   const serviceHandlers = {
@@ -74,6 +76,8 @@ export const registerApi = async (app: FastifyInstance, deps: ApiDependencies): 
     createFocusProfile: focusProfiles.createFocusProfile.bind(focusProfiles),
     updateFocusProfile: focusProfiles.updateFocusProfile.bind(focusProfiles),
     deleteFocusProfile: focusProfiles.deleteFocusProfile.bind(focusProfiles),
+    pullChanges: sync.pullChanges.bind(sync),
+    pushChanges: sync.pushChanges.bind(sync),
   };
 
   await app.register(async (api) => {

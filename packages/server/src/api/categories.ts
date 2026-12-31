@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 import type { Kysely, Selectable, Transaction } from 'kysely';
 import pg from 'pg';
 import type { CategoriesTable, Database, FieldClocks } from '../db/schema.js';
+import { lockUserWrites } from '../db/user-lock.js';
 import type { HybridClock } from '../sync/hlc.js';
 import type { Authenticator } from './authenticate.js';
 import type { components } from './generated/schema.js';
@@ -24,7 +25,7 @@ const CATEGORY_COLUMNS = [
   'updatedAt',
 ] as const;
 
-const toCategory = (row: Pick<CategoryRow, (typeof CATEGORY_COLUMNS)[number]>) =>
+export const toCategory = (row: Pick<CategoryRow, (typeof CATEGORY_COLUMNS)[number]>) =>
   ({
     id: row.id,
     name: row.name,
@@ -85,17 +86,6 @@ const assertValidPosition = (position: string): void => {
   }
 };
 
-// Keeps advisory locks taken here apart from any other use of the two-key form.
-const CATEGORY_TREE_LOCK = 7_301_002;
-
-// Every write to a user's categories takes this first. Locking rows instead, a move of A under B
-// racing a move of B under A each lock one row and wait on the other, and Postgres aborts one as
-// a deadlock: a 500 instead of the 409 the cycle check gives. One user's writes are rare enough
-// that running them one at a time costs nothing.
-const lockTree = async (trx: Transaction<Database>, userId: string): Promise<void> => {
-  await sql`SELECT pg_advisory_xact_lock(${CATEGORY_TREE_LOCK}, hashtext(${userId}))`.execute(trx);
-};
-
 /** The categories endpoints. */
 export class CategoryService {
   constructor(
@@ -128,7 +118,7 @@ export class CategoryService {
     const row = await this.db
       .transaction()
       .execute(async (trx) => {
-        await lockTree(trx, userId);
+        await lockUserWrites(trx, userId);
         await this.assertNameFree(trx, userId, name, null);
         if (parentId !== null) {
           await this.liveCategory(trx, userId, parentId, badRequest('parentId is not a category.'));
@@ -173,7 +163,7 @@ export class CategoryService {
     const row = await this.db
       .transaction()
       .execute(async (trx) => {
-        await lockTree(trx, userId);
+        await lockUserWrites(trx, userId);
         const current = await this.liveCategory(trx, userId, id, notFound('category'));
         const changes: Partial<Pick<CategoryRow, 'name' | 'parentId' | 'position'>> = {};
 
@@ -230,7 +220,7 @@ export class CategoryService {
     const { id } = request.params;
 
     await this.db.transaction().execute(async (trx) => {
-      await lockTree(trx, userId);
+      await lockUserWrites(trx, userId);
       const current = await this.liveCategory(trx, userId, id, notFound('category'));
       if (current.isInbox) {
         throw conflict("The Inbox can't be deleted.");

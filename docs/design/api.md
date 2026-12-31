@@ -103,7 +103,7 @@ adding recurrence later doesn't change the shape of the API.
 | --- | --- | --- |
 | `GET /v1/changes?since=&limit=` | `tasks:read` | Rows changed after a cursor. Returns `410 Gone` if the cursor is older than the tombstone purge horizon. |
 | `GET /v1/changes/stream` | `tasks:read` | WebSocket upgrade. Sends `{ "type": "changed", "seq": n }` after each committed write. |
-| `POST /v1/changes` | `tasks:write` | Apply a batch of field-level writes from an offline client |
+| `POST /v1/changes` | `tasks:write` | Apply a batch of field-level writes from an offline client. Operations on categories or focus profiles also need `categories:write`. |
 | `POST /v1/devices` | `tasks:read` | Register an APNs token for silent sync pushes |
 | `DELETE /v1/devices/{id}` | `tasks:read` | Unregister a device |
 
