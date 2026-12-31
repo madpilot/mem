@@ -70,6 +70,9 @@ importers:
       '@mem/api-spec':
         specifier: workspace:*
         version: link:../api-spec
+      '@mem/parser':
+        specifier: workspace:*
+        version: link:../parser
       '@node-rs/argon2':
         specifier: 2.2.2
         version: 2.2.2

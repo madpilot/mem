@@ -622,7 +622,7 @@ export interface components {
             /** @description Defaults to the Inbox. */
             categoryId?: components["schemas"]["Uuid"];
             /** @default 3 */
-            priority: components["schemas"]["Priority"];
+            priority?: components["schemas"]["Priority"];
             /** @description Defaults to the end of its category and priority. */
             position?: components["schemas"]["Position"];
             doDate?: components["schemas"]["TaskDate"];
@@ -704,7 +704,7 @@ export interface components {
             kind: "absolute";
             at: components["schemas"]["AlarmTime"];
             /** @default false */
-            isPriority: boolean;
+            isPriority?: boolean;
         };
         RelativeAlarmCreate: {
             id?: components["schemas"]["Uuid"];
@@ -716,7 +716,7 @@ export interface components {
             anchor: components["schemas"]["AlarmAnchor"];
             offsetMinutes: components["schemas"]["OffsetMinutes"];
             /** @default false */
-            isPriority: boolean;
+            isPriority?: boolean;
         };
         LocationAlarmCreate: {
             id?: components["schemas"]["Uuid"];
@@ -728,7 +728,7 @@ export interface components {
             placeId: components["schemas"]["Uuid"];
             trigger: components["schemas"]["LocationTrigger"];
             /** @default false */
-            isPriority: boolean;
+            isPriority?: boolean;
         };
         AlarmCreate: components["schemas"]["AbsoluteAlarmCreate"] | components["schemas"]["RelativeAlarmCreate"] | components["schemas"]["LocationAlarmCreate"];
         AlarmPatch: {
@@ -792,7 +792,7 @@ export interface components {
             name: components["schemas"]["FocusProfileName"];
             hiddenCategoryIds?: components["schemas"]["HiddenCategoryIds"];
             /** @default false */
-            notifyOnActivate: boolean;
+            notifyOnActivate?: boolean;
         };
         FocusProfilePatch: {
             name?: components["schemas"]["FocusProfileName"];
@@ -1197,6 +1197,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -1349,6 +1350,7 @@ export interface operations {
                     "application/json": components["schemas"]["Task"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -1378,6 +1380,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -1445,6 +1448,7 @@ export interface operations {
                     "application/json": components["schemas"]["Task"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -1476,6 +1480,7 @@ export interface operations {
                     "application/json": components["schemas"]["Task"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -1537,6 +1542,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -1675,6 +1681,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -1782,6 +1789,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -1944,6 +1952,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -1991,6 +2000,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
