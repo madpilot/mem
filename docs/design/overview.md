@@ -82,6 +82,12 @@ no network. The other clients are online-only and call the API directly.
 | Web | React SPA behind a backend-for-frontend (BFF) | Tokens in the browser: exposed to XSS. |
 | Auth | Built-in OAuth 2.1 authorization server (`oidc-provider`) | External IdP: another service to run and integrate, for one user. |
 | Parser | One TypeScript implementation | A Swift port: two parsers drift. |
+| Runtime | Node 26, pinned in `.node-version` | — Current Active LTS. |
+| HTTP framework | Fastify with `fastify-openapi-glue` | Hono: lighter, but weaker spec-first tooling. Routes and validation come straight from `openapi.yaml`. |
+| TypeScript client | `openapi-typescript` and `openapi-fetch` | Full code generation (orval, openapi-generator): far more generated code to review. |
+| Tests | Vitest, Fishery, `@faker-js/faker`, Testcontainers | Jest: needs a transform for native ESM TypeScript. |
+| Lint and format | ESLint with strict `typescript-eslint`, and Prettier | Biome: faster, but can't enforce all the TypeScript conventions. |
+| Local database | Compose with a local CA and TLS on | Plain TCP locally: leaves the `verify-full` path untested until deployment. |
 
 ## Platforms
 

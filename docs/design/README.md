@@ -1,6 +1,6 @@
 # Design documents
 
-These documents describe the design of a self-hosted, multi-platform todo list application. The
+These documents describe the design of mem, a self-hosted, multi-platform todo list application. The
 application has one server and several clients that talk to it through a REST API, which an
 OpenAPI document defines.
 
