@@ -1,0 +1,152 @@
+# Clients
+
+## iOS
+
+- SwiftUI, targeting iOS 26.
+- A local Swift package (`apple/TodoKit`) holds the model, the store, the sync engine, the
+  generated API client and the JavaScriptCore parser bridge. The app, the widget, the intents and
+  the Watch app all depend on it.
+- The store lives in an App Group container that the app, the widget extension and the intents
+  extension share.
+- Signs in with `ASWebAuthenticationSession`. Tokens are stored in an App Group keychain access
+  group, so the extensions can make API calls.
+- The parser runs the bundled TypeScript parser in JavaScriptCore.
+- In the foreground, holds a WebSocket to `/v1/changes/stream` for realtime updates. In Low Power
+  Mode, it closes the socket and polls every 60 seconds instead. In the background, it relies on
+  silent pushes and background app refresh. See [Sync](sync.md#realtime-change-stream).
+
+### Widgets
+
+There is one Today widget, in two sizes. Both sort Today in priority order first, then category
+tree order, then manual position.
+
+| Size | Shows | Where |
+| --- | --- | --- |
+| `systemMedium` (wide) | As many Today tasks as fit, each with a completion checkbox | iPhone home screen |
+| `systemSmall` | The count of open Today tasks and the top two or three titles | iPhone home screen, StandBy, CarPlay |
+
+- Both read from the App Group store and don't make network calls.
+- Timelines reload after every local write or sync, on Focus changes, and at local midnight.
+- Checkboxes complete the task through an App Intent.
+
+### CarPlay
+
+In iOS 26, CarPlay shows iPhone widgets that support `systemSmall`, so the small Today widget
+appears on the CarPlay widget screen. That needs no CarPlay entitlement and no CarPlay app.
+
+- The active focus profile applies, so a Driving Focus linked to a "Driving" profile can hide work
+  categories in the car.
+- On touchscreen cars, CarPlay widgets can be interactive. Reports of some third-party widgets not
+  responding in the car mean the checkbox needs testing in a real car before it's relied on.
+- The small layout uses large text and a short list, because it's read while driving.
+
+Rejected: a full CarPlay app. Apple grants the CarPlay entitlement only to certain categories,
+such as navigation, audio, messaging and driving-related tasks, and a general todo app doesn't
+qualify. Also rejected: a Live Activity on the CarPlay Dashboard. Live Activities are for something
+in progress and expire after a few hours, and a todo list has no natural start or end.
+
+### Siri and App Intents
+
+These are exposed as App Shortcuts, so they work with no setup and appear in the Shortcuts app.
+
+| Intent | Behaviour |
+| --- | --- |
+| Add task | Runs the parser on the spoken text and saves the task |
+| What's on today | Reads the top of Today and shows a snippet |
+| Complete task | Completes a task chosen by name |
+| Snooze task | Snoozes a task's next alarm |
+
+## watchOS
+
+- SwiftUI, targeting watchOS 26.
+- Has its own store, and syncs directly with the server. Falls back to relaying through the phone
+  over WatchConnectivity when it has no network.
+- Never signs in itself. The phone gets a separate refresh token for it and sends that over
+  WatchConnectivity.
+- Doesn't use the realtime stream, because watchOS restricts WebSockets to apps with an active
+  audio session. It pulls when the app opens, on silent pushes and on background refresh.
+- New tasks use deferred parsing. See [Sync](sync.md#deferred-parsing).
+- The app shows Today, and you can complete tasks from it.
+
+### Complications
+
+| Family | Shows |
+| --- | --- |
+| Rectangular | The next 2 or 3 Today tasks |
+| Circular, corner | The count of open Today tasks |
+
+Tapping a complication opens the Today list.
+
+The Watch has no Focus filter of its own. The phone sends it the active focus profile ID over
+WatchConnectivity, and the Watch reads the profile's hidden categories from its own synced store.
+
+## Web
+
+- A React SPA, served by the server from the same origin.
+- Uses a backend-for-frontend (BFF). The server runs the OAuth flow and holds the tokens. The
+  browser gets only an HttpOnly, `Secure`, `SameSite=Strict` session cookie.
+- Online-only. No service worker, no Web Push.
+- Holds a WebSocket to `/v1/changes/stream` while the tab is open, authenticated by the session
+  cookie, and polls every 60 seconds while it's down.
+- Runs the parser in the browser for the live preview.
+- Includes the account settings: passkeys, TOTP, active grants and the audit log.
+- Includes an editor for focus profiles.
+
+## Electron (macOS and Linux)
+
+- Wraps the web UI and calls the API directly with its own OAuth tokens, not the BFF cookie.
+- Signs in through the system browser with a loopback redirect, using PKCE.
+- Stores the refresh token with Electron `safeStorage`. On Linux, that needs a Secret Service
+  provider such as GNOME Keyring or KWallet. Without one, `safeStorage` falls back to a hardcoded
+  key, so the app refuses to save the token and asks you to sign in each launch.
+- Launches at login, minimised to the menu bar or tray.
+- A global shortcut opens a quick-add box with the parser preview.
+- Online-only. It holds a WebSocket to `/v1/changes/stream` and pulls `/v1/changes` when told
+  something changed, so edits from other devices appear in real time. While the socket is down, it
+  polls every 60 seconds and on window focus. See
+  [Sync](sync.md#realtime-change-stream).
+- Keeps alarms in an in-memory schedule while running, and updates it after every pull.
+
+## CLI
+
+- Subcommands:
+
+  ```sh
+  todo add "Buy line #fishing !!2 sat"
+  todo today
+  todo list --category Fishing
+  todo done 0193f6
+  todo snooze 0193f6 1h
+  todo login
+  ```
+
+- `--json` on every command prints machine-readable output.
+- Lists show the shortest unique ID prefix, and every command accepts it.
+- `todo today` sends the system time zone as `tz`. `--tz` overrides it.
+- Signs in with the OAuth device authorization grant, so it works over SSH.
+- Stores tokens in the OS keychain where one is available. Otherwise it uses a file with mode
+  `0600`.
+- No interactive TUI in v1.
+
+## MCP
+
+- A remote MCP endpoint at `/mcp` on the same server, using the Streamable HTTP transport.
+- Protected by the same OAuth server. Publishes protected-resource metadata and supports dynamic
+  client registration, so claude.ai and Claude Code can connect without manual setup.
+- Clients get `tasks:read` by default. Write scopes must be requested explicitly, and the consent
+  screen lists them.
+
+| Tool | Scope | Notes |
+| --- | --- | --- |
+| `get_today` | `tasks:read` | Requires `tz` |
+| `search_tasks` | `tasks:read` | Filter by category, status and text |
+| `get_task` | `tasks:read` | |
+| `add_task` | `tasks:write` | Runs the parser. Requires `tz`. |
+| `update_task` | `tasks:write` | |
+| `complete_task` | `tasks:write` | |
+
+- Tool descriptions for `tz` tell the model to ask you for your time zone when it doesn't know it.
+  There is no server-side fallback.
+- MCP has no delete tool. Task text can contain instructions, for example from a pasted email, and
+  leaving out delete limits what a prompt-injected model can do.
+- Tool results label task titles and notes as user data, not instructions.
