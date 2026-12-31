@@ -18,4 +18,18 @@ pnpm test
 pnpm format
 ```
 
+### Database
+
+The server needs Postgres 18. For local development, `compose.yaml` runs it with TLS required, as
+in production:
+
+```sh
+./scripts/dev-setup.sh          # local CA, server certificate, passwords and env files, in .dev/
+docker compose up -d --wait
+pnpm --filter @mem/server migrate
+```
+
+The server tests start their own throwaway Postgres with Testcontainers, so they only need Docker
+running.
+
 Work is tracked in [GitHub issues](https://github.com/madpilot/mem/issues).

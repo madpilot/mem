@@ -12,3 +12,10 @@ peerDependencyRules:
     # openapi-typescript only uses TypeScript to print the generated file, and its output works with
     # TypeScript 6. CI fails if regenerating changes the committed output.
     openapi-typescript>typescript: '6'
+
+# Optional native speed-ups that Testcontainers' Docker client pulls in. It works without them, so
+# their install scripts stay off.
+allowBuilds:
+  cpu-features: false
+  protobufjs: false
+  ssh2: false

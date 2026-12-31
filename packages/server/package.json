@@ -1,0 +1,24 @@
+{
+  "name": "@mem/server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "migrate": "pnpm build && node --env-file=../../.dev/migrator.env dist/bin/migrate.js"
+  },
+  "dependencies": {
+    "kysely": "0.29.10",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@faker-js/faker": "10.6.0",
+    "@testcontainers/postgresql": "12.2.4",
+    "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
+    "testcontainers": "12.2.4",
+    "vitest": "5.1.2"
+  }
+}
