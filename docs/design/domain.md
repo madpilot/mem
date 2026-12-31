@@ -117,6 +117,21 @@ time zone and the list of category names.
 Recognised tokens are removed from the title. Clients show a live preview of what the parser
 matched, and you can undo any single match before saving.
 
+Further rules:
+
+- Relative minutes and hours ("in 15 minutes", "in 1 hour 30 minutes") produce an instant.
+  Relative days and weeks ("in 3 days", "next week") produce a floating date.
+- A time that has already passed today means tomorrow. A weekday that is today means today.
+- One `at` or `on` directly before the do date is removed with it, so "Lunch at noon" becomes
+  "Lunch".
+- The first date that isn't a deadline becomes the do date. Later dates stay in the title.
+- `#` only starts a category at the start of a word, so `alice#work` is left alone.
+- Category and priority tokens are matched before dates, so a category such as "Friday plans" is
+  never read as a date.
+- Undoing a match re-runs the parser with that kind of match skipped, which leaves its token in the
+  title.
+- If only tokens were typed, the title is empty, and clients refuse to save.
+
 There is one implementation, in TypeScript, built on chrono-node:
 
 - The server, web app, Electron app, CLI and MCP import it directly.
@@ -134,4 +149,4 @@ There is one implementation, in TypeScript, built on chrono-node:
 | `Draft spec #work tomorrow 9am by fri` | Draft spec | Work | 3 | Tomorrow 09:00 (floating) | Friday (floating) |
 | `Email #nope` | Email #nope | Inbox | 3 | — | — |
 
-These examples seed the shared fixture corpus. See [Testing and delivery](testing-and-delivery.md).
+These examples seed the shared fixture corpus in [`packages/parser/fixtures/parser.json`](../../packages/parser/fixtures/parser.json). See [Testing and delivery](testing-and-delivery.md).

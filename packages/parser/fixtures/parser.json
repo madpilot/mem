@@ -1,0 +1,246 @@
+{
+  "description": "Shared parser fixtures. Every parser host (TypeScript, and Swift through JavaScriptCore) must produce `expected` for each case. A case's `input` overrides `defaults`. The default `now` is Thursday 31 December 2026, 10:00 in Melbourne.",
+  "defaults": {
+    "now": "2026-12-30T23:00:00.000Z",
+    "tz": "Australia/Melbourne",
+    "categories": [
+      { "id": "cat-fishing", "name": "Fishing" },
+      { "id": "cat-fishing-trips", "name": "Fishing Trips" },
+      { "id": "cat-friday", "name": "Friday plans" },
+      { "id": "cat-work", "name": "Work" }
+    ]
+  },
+  "cases": [
+    {
+      "name": "category, priority and a weekday",
+      "input": { "text": "Buy line #fishing !!2 sat" },
+      "expected": {
+        "title": "Buy line",
+        "categoryId": "cat-fishing",
+        "priority": 2,
+        "doDate": { "kind": "floatingDate", "date": "2027-01-02" },
+        "deadline": null
+      }
+    },
+    {
+      "name": "relative minutes become an instant",
+      "input": { "text": "Call bank in 15 minutes" },
+      "expected": {
+        "title": "Call bank",
+        "categoryId": null,
+        "priority": 3,
+        "doDate": { "kind": "instant", "instant": "2026-12-30T23:15:00.000Z" },
+        "deadline": null
+      }
+    },
+    {
+      "name": "relative hours become an instant",
+      "input": { "text": "Review in 2 hours" },
+      "expected": {
+        "title": "Review",
+        "categoryId": null,
+        "priority": 3,
+        "doDate": { "kind": "instant", "instant": "2026-12-31T01:00:00.000Z" },
+        "deadline": null
+      }
+    },
+    {
+      "name": "compound relative time",
+      "input": { "text": "Reply to email in 1 hour 30 minutes" },
+      "expected": {
+        "title": "Reply to email",
+        "categoryId": null,
+        "priority": 3,
+        "doDate": { "kind": "instant", "instant": "2026-12-31T00:30:00.000Z" },
+        "deadline": null
+      }
+    },
+    {
+      "name": "relative days stay a floating date",
+      "input": { "text": "Call mum in 3 days" },
+      "expected": {
+        "title": "Call mum",
+        "categoryId": null,
+        "priority": 3,
+        "doDate": { "kind": "floatingDate", "date": "2027-01-03" },
+        "deadline": null
+      }
+    },
+    {
+      "name": "next week",
+      "input": { "text": "Book flights next week" },
+      "expected": {
+        "title": "Book flights",
+        "categoryId": null,
+        "priority": 3,
+        "doDate": { "kind": "floatingDate", "date": "2027-01-07" },
+        "deadline": null
+      }
+    },
+    {
+      "name": "deadline with due",
+      "input": { "text": "Tax return due 31 oct !!1" },
+      "expected": {
+        "title": "Tax return",
+        "categoryId": null,
+        "priority": 1,
+        "doDate": null,
+        "deadline": { "kind": "floatingDate", "date": "2027-10-31" }
+      }
+    },
+    {
+      "name": "deadline with by and a time",
+      "input": { "text": "Pay rent by 5pm thursday" },
+      "expected": {
+        "title": "Pay rent",
+        "categoryId": null,
+        "priority": 3,
+        "doDate": null,
+        "deadline": { "kind": "floatingDateTime", "date": "2026-12-31", "time": "17:00" }
+      }
+    },
+    {
+      "name": "do date and deadline together",
+      "input": { "text": "Draft spec #work tomorrow 9am by fri" },
+      "expected": {
+        "title": "Draft spec",
+        "categoryId": "cat-work",
+        "priority": 3,
+        "doDate": { "kind": "floatingDateTime", "date": "2027-01-01", "time": "09:00" },
+        "deadline": { "kind": "floatingDate", "date": "2027-01-01" }
+      }
+    },
+    {
+      "name": "a time already past today moves to tomorrow",
+      "input": { "text": "Stand-up 9am" },
+      "expected": {
+        "title": "Stand-up",
+        "categoryId": null,
+        "priority": 3,
+        "doDate": { "kind": "floatingDateTime", "date": "2027-01-01", "time": "09:00" },
+        "deadline": null
+      }
+    },
+    {
+      "name": "a connector before the do date is removed",
+      "input": { "text": "Lunch at noon" },
+      "expected": {
+        "title": "Lunch",
+        "categoryId": null,
+        "priority": 3,
+        "doDate": { "kind": "floatingDateTime", "date": "2026-12-31", "time": "12:00" },
+        "deadline": null
+      }
+    },
+    {
+      "name": "unknown category stays in the title",
+      "input": { "text": "Email #nope" },
+      "expected": {
+        "title": "Email #nope",
+        "categoryId": null,
+        "priority": 3,
+        "doDate": null,
+        "deadline": null
+      }
+    },
+    {
+      "name": "longest category name wins",
+      "input": { "text": "Pack rods #fishing trips" },
+      "expected": {
+        "title": "Pack rods",
+        "categoryId": "cat-fishing-trips",
+        "priority": 3,
+        "doDate": null,
+        "deadline": null
+      }
+    },
+    {
+      "name": "category match ignores case",
+      "input": { "text": "Pack rods #FISHING" },
+      "expected": {
+        "title": "Pack rods",
+        "categoryId": "cat-fishing",
+        "priority": 3,
+        "doDate": null,
+        "deadline": null
+      }
+    },
+    {
+      "name": "a category name isn't read as a date",
+      "input": { "text": "Book restaurant #friday plans" },
+      "expected": {
+        "title": "Book restaurant",
+        "categoryId": "cat-friday",
+        "priority": 3,
+        "doDate": null,
+        "deadline": null
+      }
+    },
+    {
+      "name": "a hash inside a word isn't a category",
+      "input": { "text": "Email alice#work" },
+      "expected": {
+        "title": "Email alice#work",
+        "categoryId": null,
+        "priority": 3,
+        "doDate": null,
+        "deadline": null
+      }
+    },
+    {
+      "name": "tokens before the title",
+      "input": { "text": "#work !!1 Plan Q1" },
+      "expected": {
+        "title": "Plan Q1",
+        "categoryId": "cat-work",
+        "priority": 1,
+        "doDate": null,
+        "deadline": null
+      }
+    },
+    {
+      "name": "out-of-range priority stays in the title",
+      "input": { "text": "Buy milk !!5" },
+      "expected": {
+        "title": "Buy milk !!5",
+        "categoryId": null,
+        "priority": 3,
+        "doDate": null,
+        "deadline": null
+      }
+    },
+    {
+      "name": "plain text",
+      "input": { "text": "Water plants" },
+      "expected": {
+        "title": "Water plants",
+        "categoryId": null,
+        "priority": 3,
+        "doDate": null,
+        "deadline": null
+      }
+    },
+    {
+      "name": "only tokens leaves an empty title",
+      "input": { "text": "!!2 #work" },
+      "expected": {
+        "title": "",
+        "categoryId": "cat-work",
+        "priority": 2,
+        "doDate": null,
+        "deadline": null
+      }
+    },
+    {
+      "name": "today depends on the time zone",
+      "input": { "text": "Pick up parcel tomorrow", "tz": "America/New_York" },
+      "expected": {
+        "title": "Pick up parcel",
+        "categoryId": null,
+        "priority": 3,
+        "doDate": { "kind": "floatingDate", "date": "2026-12-31" },
+        "deadline": null
+      }
+    }
+  ]
+}

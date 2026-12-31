@@ -49,6 +49,16 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(vite@8.4.6)
 
+  packages/parser:
+    dependencies:
+      chrono-node:
+        specifier: 2.10.4
+        version: 2.10.4
+    devDependencies:
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(vite@8.4.6)
+
 packages:
 
   '@babel/code-frame@7.29.20':
@@ -419,6 +429,10 @@ packages:
 
   change-case@5.4.4:
     resolution: {integrity: sha512-HRQyTk2/YPEkt9TnUPbOpr64Uw3KOicFWPVBb+xiHvd6eBx/qPr9xqfBFDT8P2vWsvvz4jbEkfDe71W3VyNu2w==}
+
+  chrono-node@2.10.4:
+    resolution: {integrity: sha512-SCHAeyGBWpEjH8IaATBrDc3nuF43glrmtBc7k9VMKc7Z77g8+144T8C+ebRDAGYus2DhmTPUBYycihv4J5z9PQ==}
+    engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
 
   colorette@1.4.0:
     resolution: {integrity: sha512-Y2oEozpomLn7Q3HFP7dpww7AtMJplbM9lGZP6RDfHqmbeRjiwRg4n6VM6j4KLmRke85uWEI7JqF17f3pqdRA0g==}
@@ -1312,6 +1326,8 @@ snapshots:
   chai@6.3.0: {}
 
   change-case@5.4.4: {}
+
+  chrono-node@2.10.4: {}
 
   colorette@1.4.0: {}
 

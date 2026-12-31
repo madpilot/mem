@@ -1,0 +1,28 @@
+{
+  "name": "@mem/parser",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./fixtures/parser.json": "./fixtures/parser.json"
+  },
+  "files": [
+    "dist",
+    "fixtures"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "chrono-node": "2.10.4"
+  },
+  "devDependencies": {
+    "vitest": "5.1.2"
+  }
+}
