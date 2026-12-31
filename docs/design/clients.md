@@ -3,7 +3,7 @@
 ## iOS
 
 - SwiftUI, targeting iOS 26.
-- A local Swift package (`apple/TodoKit`) holds the model, the store, the sync engine, the
+- A local Swift package (`apple/MemKit`) holds the model, the store, the sync engine, the
   generated API client and the JavaScriptCore parser bridge. The app, the widget, the intents and
   the Watch app all depend on it.
 - The store lives in an App Group container that the app, the widget extension and the intents
@@ -109,20 +109,22 @@ WatchConnectivity, and the Watch reads the profile's hidden categories from its 
 
 ## CLI
 
+- Published as `@madpilot/mem`, because `mem` is taken on npm. The package declares two `bin`
+  entries, so installing it creates both a `mem` and a `todo` command, with no install script.
 - Subcommands:
 
   ```sh
-  todo add "Buy line #fishing !!2 sat"
-  todo today
-  todo list --category Fishing
-  todo done 0193f6
-  todo snooze 0193f6 1h
-  todo login
+  mem add "Buy line #fishing !!2 sat"
+  mem today
+  mem list --category Fishing
+  mem done 0193f6
+  mem snooze 0193f6 1h
+  mem login
   ```
 
 - `--json` on every command prints machine-readable output.
 - Lists show the shortest unique ID prefix, and every command accepts it.
-- `todo today` sends the system time zone as `tz`. `--tz` overrides it.
+- `mem today` sends the system time zone as `tz`. `--tz` overrides it.
 - Signs in with the OAuth device authorization grant, so it works over SSH.
 - Stores tokens in the OS keychain where one is available. Otherwise it uses a file with mode
   `0600`.

@@ -14,8 +14,8 @@
 │   ├── desktop/      # Electron shell
 │   └── mcp/          # MCP tool definitions, mounted by the server
 ├── apple/
-│   ├── Todo.xcodeproj
-│   └── TodoKit/      # Swift package: model, store, sync, generated client, parser bridge
+│   ├── Mem.xcodeproj
+│   └── MemKit/       # Swift package: model, store, sync, generated client, parser bridge
 └── docs/design/
 ```
 
@@ -32,10 +32,10 @@ the OpenAPI document and the code it affects land in one pull request.
 | Integration | Queries, constraints and migrations work for real | Tests run against Postgres in Docker. The database isn't mocked. |
 | Security | Auth rules hold | Tests for scope enforcement on every endpoint, refresh-token reuse revoking the grant, lockout and rate limits, rejection of unknown fields, and WebSocket upgrades rejected for a foreign `Origin`, an expired token and a revoked grant. |
 | Realtime stream | Clients hear about every committed write, and nothing else | Integration tests: a write in a committed transaction reaches every socket for that user; a rolled-back write reaches none; another user's sockets receive nothing; sockets close when the token expires. |
-| Apple unit tests | Today ordering, Focus filtering, alarm scheduling and the 20-region selection | XCTest or Swift Testing against `TodoKit`, with fake clocks and fake location input. |
+| Apple unit tests | Today ordering, Focus filtering, alarm scheduling and the 20-region selection | XCTest or Swift Testing against `MemKit`, with fake clocks and fake location input. |
 
 Today ordering has a single fixture set too. The server, the TypeScript client helpers and
-`TodoKit` must all sort it the same way.
+`MemKit` must all sort it the same way.
 
 ## CI
 
@@ -46,7 +46,7 @@ GitHub Actions runs on every pull request:
    is committed.
 3. Typecheck, lint and test every package.
 4. `pnpm audit`.
-5. Build and test `TodoKit` on a macOS runner.
+5. Build and test `MemKit` on a macOS runner.
 
 On `main`, it also builds and publishes the Docker image.
 
