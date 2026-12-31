@@ -1,0 +1,6 @@
+extends:
+  - recommended-strict
+rules:
+  # Stream message schemas are only referenced from the WebSocket endpoint's description, because
+  # OpenAPI can't attach a schema to a 101 response.
+  no-unused-components: off

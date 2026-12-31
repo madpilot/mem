@@ -1,0 +1,15 @@
+{
+  "name": "@mem/api-spec",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./openapi.yaml": "./openapi.yaml"
+  },
+  "scripts": {
+    "lint": "redocly lint openapi.yaml"
+  },
+  "devDependencies": {
+    "@redocly/cli": "2.99.0"
+  }
+}

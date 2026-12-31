@@ -21,8 +21,13 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Check generated code is up to date
+        run: |
+          pnpm generate
+          git diff --exit-code
       - run: pnpm format:check
       - run: pnpm lint
+      - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm audit --audit-level high
