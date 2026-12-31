@@ -7,6 +7,10 @@ type Window = {
 
 const WINDOW_MS = 60 * 1000;
 
+// Far more clients than a personal server sees in a minute. Past it, the oldest window is dropped
+// so memory stays bounded; dropping one only gives that client a fresh minute.
+const MAX_TRACKED = 10_000;
+
 /**
  * Counts requests per key in fixed one-minute windows. It's held in memory: a restart clears it,
  * which only matters to someone who can restart the server.
@@ -27,6 +31,8 @@ export class RequestLimiter {
 
     const current = this.windows.get(key);
     if (current === undefined || now - current.startedAt >= WINDOW_MS) {
+      this.windows.delete(key);
+      this.makeRoom();
       this.windows.set(key, { startedAt: now, count: 1 });
       return 0;
     }
@@ -35,6 +41,18 @@ export class RequestLimiter {
       return 0;
     }
     return Math.ceil((current.startedAt + WINDOW_MS - now) / 1000);
+  }
+
+  // Maps iterate in insertion order, and each window is reinserted when it starts, so the first
+  // key is the oldest window.
+  private makeRoom(): void {
+    if (this.windows.size < MAX_TRACKED) {
+      return;
+    }
+    const oldest = this.windows.keys().next();
+    if (oldest.done !== true) {
+      this.windows.delete(oldest.value);
+    }
   }
 
   private prune(now: number): void {

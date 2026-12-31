@@ -21,9 +21,18 @@ export type LoginAttempt = {
   now: Date;
 };
 
+/**
+ * Which factor a failed login got wrong. It's recorded for the lockout and never shown: telling
+ * the person would confirm a guessed password.
+ */
+export enum FailedFactor {
+  Password = 'password',
+  SecondFactor = 'secondFactor',
+}
+
 export type LoginResult =
   | { outcome: LoginOutcome.Succeeded; userId: string; secondFactor: SecondFactor }
-  | { outcome: LoginOutcome.Failed; userId: string | null };
+  | { outcome: LoginOutcome.Failed; userId: string | null; failedFactor: FailedFactor };
 
 const TOTP_CODE = /^\d{6}$/;
 // Verified when there's no account, so a failed login takes as long either way.
@@ -53,20 +62,27 @@ export const verifyLogin = async (
     attempt.password,
   ).catch(() => false);
   if (user === undefined) {
-    return { outcome: LoginOutcome.Failed, userId: null };
+    return { outcome: LoginOutcome.Failed, userId: null, failedFactor: FailedFactor.Password };
   }
 
   // Checked whatever the password's result, so a wrong password takes as long as a right one with
   // a wrong code. Otherwise the response time would confirm a guessed password.
   const factor = await matchSecondFactor(db, totpKey, user, attempt.code.trim(), attempt.now);
-  if (!passwordMatches || factor === undefined) {
-    return { outcome: LoginOutcome.Failed, userId: user.id };
+  if (!passwordMatches) {
+    return { outcome: LoginOutcome.Failed, userId: user.id, failedFactor: FailedFactor.Password };
+  }
+  if (factor === undefined) {
+    return {
+      outcome: LoginOutcome.Failed,
+      userId: user.id,
+      failedFactor: FailedFactor.SecondFactor,
+    };
   }
 
   const spent = await spendSecondFactor(db, user.id, factor, attempt.now);
   return spent
     ? { outcome: LoginOutcome.Succeeded, userId: user.id, secondFactor: factor.secondFactor }
-    : { outcome: LoginOutcome.Failed, userId: user.id };
+    : { outcome: LoginOutcome.Failed, userId: user.id, failedFactor: FailedFactor.SecondFactor };
 };
 
 type LoginUser = {

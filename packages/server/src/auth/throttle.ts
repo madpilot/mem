@@ -1,7 +1,8 @@
 import { sql } from 'kysely';
 import type { Expression, ExpressionBuilder, Kysely, SqlBool } from 'kysely';
 import type { Database } from '../db/schema.js';
-import { AuditEventType, LoginMethod } from './audit.js';
+import { AuditEventType } from './audit.js';
+import { FailedFactor } from './login.js';
 
 export type LockoutLimits = {
   /** Consecutive failures allowed before the first lockout. */
@@ -12,11 +13,18 @@ export type LockoutLimits = {
 };
 
 export type ThrottleQuery = {
+  /** The client's address. Failures are counted for its whole network: see `clientNetwork`. */
   ip: string;
   now: Date;
 };
 
 type AuditFilter = (eb: ExpressionBuilder<Database, 'auditEvents'>) => Expression<SqlBool>;
+
+// Written to match the expression index on audit_events, so the lookup uses it.
+const sameNetwork =
+  (ip: string): AuditFilter =>
+  (eb) =>
+    eb(sql`client_network(ip)`, '=', sql`client_network(${ip}::inet)`);
 
 // Failures older than this are forgiven, even without a successful sign-in since.
 const FAILURE_MEMORY_MS = 24 * 60 * 60 * 1000;
@@ -25,8 +33,10 @@ const FAILURE_MEMORY_MS = 24 * 60 * 60 * 1000;
  * Locks sign-in after repeated failures, with a wait that doubles on each further failure. It reads
  * the failures already in the audit log, so a restart doesn't reset it.
  *
- * Password sign-in is locked per address and for the account. Passkey sign-in is locked per address
- * only: otherwise anyone could lock the owner out by failing the password form on purpose.
+ * Every failure counts against the client's network. The account is also locked, but only by
+ * failures of the second factor, which need the right password: if wrong passwords counted, anyone
+ * could keep the owner locked out by failing the form on purpose. Passkey sign-in is never locked
+ * for the account, for the same reason.
  */
 export class LoginThrottle {
   constructor(
@@ -37,7 +47,7 @@ export class LoginThrottle {
   /** When password sign-in reopens, or `undefined` if it's open now. */
   async passwordLockedUntil({ ip, now }: ThrottleQuery): Promise<Date | undefined> {
     const user = await this.db.selectFrom('users').select('id').executeTakeFirst();
-    const byIp = await this.lockedUntil((eb) => eb('ip', '=', ip), now);
+    const byIp = await this.lockedUntil(sameNetwork(ip), now);
     const byAccount =
       user === undefined
         ? undefined
@@ -45,7 +55,7 @@ export class LoginThrottle {
             (eb) =>
               eb.and([
                 eb('userId', '=', user.id),
-                eb(sql<string>`details ->> 'method'`, '=', LoginMethod.Password),
+                eb(sql<string>`details ->> 'failedFactor'`, '=', FailedFactor.SecondFactor),
               ]),
             now,
             (eb) => eb('userId', '=', user.id),
@@ -55,7 +65,7 @@ export class LoginThrottle {
 
   /** When passkey sign-in reopens for this address, or `undefined` if it's open now. */
   passkeyLockedUntil({ ip, now }: ThrottleQuery): Promise<Date | undefined> {
-    return this.lockedUntil((eb) => eb('ip', '=', ip), now);
+    return this.lockedUntil(sameNetwork(ip), now);
   }
 
   // Counts failures matching `failures` since the last success matching `successes`, which

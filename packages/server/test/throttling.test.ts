@@ -20,7 +20,8 @@ let database: TestDatabase;
 let server: TestServer;
 const authenticator = new FakeAuthenticator(ORIGIN, 'localhost');
 
-const browser = (ip?: string) => new Browser(server.app, ORIGIN, ip);
+const browser = (ip?: string, headers?: Record<string, string>) =>
+  new Browser(server.app, ORIGIN, ip, headers);
 
 const startAuthorization = async (session: Browser): Promise<string> => {
   const params = new URLSearchParams({
@@ -39,6 +40,12 @@ const passwordSignIn = async (session: Browser, password = OWNER_PASSWORD) => {
   // A wrong password fails without spending a TOTP window, which would move the clock.
   const code = password === OWNER_PASSWORD ? server.nextTotpCode() : '000000';
   return session.postForm(`${interaction}/login`, { password, code });
+};
+
+// The right password with a wrong code: a failure only someone who knows the password can cause.
+const wrongCodeSignIn = async (session: Browser) => {
+  const interaction = await startAuthorization(session);
+  return session.postForm(`${interaction}/login`, { password: OWNER_PASSWORD, code: '000000' });
 };
 
 const passkeySignIn = async (session: Browser, passkey = authenticator) => {
@@ -84,10 +91,10 @@ beforeEach(async () => {
   await database.migrator.deleteFrom('auditEvents').execute();
 });
 
-describe('password sign-in after repeated failures from different addresses', () => {
+describe('password sign-in after repeated wrong codes from different addresses', () => {
   beforeEach(async () => {
     for (let attempt = 0; attempt < LIMITS.failuresBeforeLockout; attempt += 1) {
-      await passwordSignIn(browser(), 'wrong password');
+      await wrongCodeSignIn(browser());
     }
   });
 
@@ -128,21 +135,54 @@ describe('password sign-in after repeated failures from different addresses', ()
     });
 
     it('doubles the lockout after the next failure', async () => {
-      await passwordSignIn(browser(), 'wrong password');
+      await wrongCodeSignIn(browser());
 
-      const response = await passwordSignIn(browser(), 'wrong password');
+      const response = await wrongCodeSignIn(browser());
 
       expect(response.headers['retry-after']).toBe('600');
     });
 
     it('starts counting again after a successful sign-in', async () => {
       await passwordSignIn(browser());
-      await passwordSignIn(browser(), 'wrong password');
+      await wrongCodeSignIn(browser());
 
       const response = await passwordSignIn(browser());
 
       expect(response.statusCode).toBe(303);
     });
+  });
+});
+
+describe('password sign-in after repeated wrong passwords from different addresses', () => {
+  beforeEach(async () => {
+    for (let attempt = 0; attempt < LIMITS.failuresBeforeLockout + 2; attempt += 1) {
+      await passwordSignIn(browser(), 'wrong password');
+    }
+  });
+
+  it('leaves the account open, so nobody can lock the owner out without the password', async () => {
+    const response = await passwordSignIn(browser());
+
+    expect(response.statusCode).toBe(303);
+  });
+});
+
+describe('wrong codes sent all at once', () => {
+  it('records no more failures than the lockout allows', async () => {
+    const sessions = Array.from({ length: LIMITS.failuresBeforeLockout + 3 }, () => browser());
+    const interactions = await Promise.all(sessions.map((session) => startAuthorization(session)));
+
+    const responses = await Promise.all(
+      sessions.map((session, index) =>
+        session.postForm(`${interactions[index] ?? ''}/login`, {
+          password: OWNER_PASSWORD,
+          code: '000000',
+        }),
+      ),
+    );
+
+    expect(await failures()).toBe(LIMITS.failuresBeforeLockout);
+    expect(responses.filter((response) => response.statusCode === 429)).toHaveLength(3);
   });
 });
 
@@ -176,6 +216,52 @@ describe('sign-in after repeated failures from one address', () => {
     const response = await passwordSignIn(browser());
 
     expect(response.statusCode).toBe(303);
+  });
+});
+
+describe('sign-in after repeated failures from one IPv6 network', () => {
+  beforeEach(async () => {
+    for (let attempt = 0; attempt < LIMITS.failuresBeforeLockout; attempt += 1) {
+      await passwordSignIn(browser(`2001:db8:7:8::${String(attempt + 1)}`), 'wrong password');
+    }
+  });
+
+  it('locks every address in its /64', async () => {
+    const response = await passwordSignIn(browser('2001:db8:7:8:ffff::1'));
+
+    expect(response.statusCode).toBe(429);
+  });
+
+  it('leaves the next /64 alone', async () => {
+    const response = await passwordSignIn(browser('2001:db8:7:9::1'));
+
+    expect(response.statusCode).toBe(303);
+  });
+});
+
+describe('sign-in after repeated failures from an IPv4-mapped address', () => {
+  it('locks the same address over plain IPv4', async () => {
+    const ip = randomIp();
+    for (let attempt = 0; attempt < LIMITS.failuresBeforeLockout; attempt += 1) {
+      await passwordSignIn(browser(`::ffff:${ip}`), 'wrong password');
+    }
+
+    const response = await passwordSignIn(browser(ip));
+
+    expect(response.statusCode).toBe(429);
+  });
+});
+
+describe('sign-in with a forged X-Forwarded-For header', () => {
+  it('counts the real address, not the forged one', async () => {
+    const ip = randomIp();
+    for (let attempt = 0; attempt < LIMITS.failuresBeforeLockout; attempt += 1) {
+      await passwordSignIn(browser(ip, { 'x-forwarded-for': randomIp() }), 'wrong password');
+    }
+
+    const response = await passwordSignIn(browser(ip, { 'x-forwarded-for': randomIp() }));
+
+    expect(response.statusCode).toBe(429);
   });
 });
 
@@ -214,6 +300,23 @@ describe('requests to the OAuth and sign-in endpoints', () => {
     const response = await session.get('/oauth/jwks');
 
     expect(response.statusCode).toBe(200);
+  });
+
+  it('counts a percent-encoded sign-in path', async () => {
+    const session = browser();
+    await flood(session, '/%69nteraction/unknown', LIMITS.authRequestsPerMinute);
+
+    const response = await session.get('/%69nteraction/unknown');
+
+    expect(response.statusCode).toBe(429);
+  });
+
+  it('counts every address in an IPv6 /64 together', async () => {
+    await flood(browser('2001:db8:5:6::1'), '/oauth/jwks', LIMITS.authRequestsPerMinute);
+
+    const response = await browser('2001:db8:5:6::2').get('/oauth/jwks');
+
+    expect(response.statusCode).toBe(429);
   });
 
   it('leaves other endpoints alone', async () => {

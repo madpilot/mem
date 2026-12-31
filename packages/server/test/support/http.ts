@@ -44,6 +44,8 @@ export class Browser {
     private readonly app: FastifyInstance,
     private readonly origin: string,
     readonly ip: string = randomIp(),
+    /** Sent with every request, such as a forged `X-Forwarded-For`. */
+    private readonly extraHeaders: Record<string, string> = {},
   ) {}
 
   async request(options: InjectOptions): Promise<LightMyRequestResponse> {
@@ -53,6 +55,7 @@ export class Browser {
       headers: {
         host: new URL(this.origin).host,
         cookie: this.jar.header(),
+        ...this.extraHeaders,
         ...options.headers,
       },
     });

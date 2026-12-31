@@ -9,6 +9,7 @@ import type { Database } from './db/schema.js';
 import { registerInteractions } from './auth/interactions.js';
 import { PASSKEYS_JS } from './auth/passkeys-script.js';
 import { Passkeys, relyingParty } from './auth/passkeys.js';
+import { clientNetwork } from './auth/network.js';
 import { RequestLimiter } from './auth/request-limiter.js';
 import { LoginThrottle } from './auth/throttle.js';
 import type { LockoutLimits } from './auth/throttle.js';
@@ -62,6 +63,15 @@ const OPENID_CONFIGURATION = '/.well-known/openid-configuration';
 const AUTHORIZATION_SERVER_METADATA = '/.well-known/oauth-authorization-server';
 
 /** Builds the HTTP server: OAuth, sign-in pages and metadata. */
+const decodedPath = (url: string): string => {
+  try {
+    return decodeURIComponent(url);
+  } catch {
+    // The router refuses a malformed path too, so it reaches no handler either way.
+    return url;
+  }
+};
+
 export const buildApp = async ({
   db,
   config,
@@ -76,10 +86,13 @@ export const buildApp = async ({
   // Added before middie, whose hook hands /oauth/ requests to oidc-provider and never returns them.
   const limiter = new RequestLimiter(limits.authRequestsPerMinute, clock);
   app.addHook('onRequest', async (request, reply) => {
-    if (!request.url.startsWith(PROVIDER_PATH_PREFIX) && !request.url.startsWith('/interaction/')) {
+    // Decoded first: the router decodes the path, so /%69nteraction/... reaches the sign-in routes.
+    // routeOptions can't stand in, because middie's /oauth/ paths have no route.
+    const path = decodedPath(request.url);
+    if (!path.startsWith(PROVIDER_PATH_PREFIX) && !path.startsWith('/interaction/')) {
       return;
     }
-    const wait = limiter.hit(request.ip);
+    const wait = limiter.hit(clientNetwork(request.ip));
     if (wait > 0) {
       request.log.warn({ ip: request.ip }, 'auth request rate limit reached');
       return reply
