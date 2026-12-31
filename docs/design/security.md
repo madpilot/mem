@@ -110,7 +110,10 @@ Postgres runs on a separate host, so the connection crosses a network.
 - There are two roles:
   - **Migration role**: owns the schema and can run DDL. Used only by the one-shot `migrate`
     container.
-  - **Runtime role**: DML on the application schema only, with no DDL and no superuser.
+  - **Runtime role**: DML on the application schema only, with no DDL and no superuser. It can't
+    read the migration history, and can only append to the audit log.
+- `packages/server/db/roles.sql` creates both roles and their schemas. Run it once, as a superuser,
+  when setting up a new database.
 - `pg_hba.conf` on the database host accepts only the app host's IP.
 - Backups are nightly, encrypted `pg_dump`s, run from the database host, not the app container.
 
