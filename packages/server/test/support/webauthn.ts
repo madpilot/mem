@@ -37,6 +37,24 @@ const uint16 = (value: number): Buffer => {
   return buffer;
 };
 
+const isCreationOptions = (value: unknown): value is PublicKeyCredentialCreationOptionsJSON =>
+  typeof value === 'object' &&
+  value !== null &&
+  'challenge' in value &&
+  typeof value.challenge === 'string';
+
+/** Reads the registration options the enrolment page hands to the browser script. */
+export const enrolmentOptions = (html: string): PublicKeyCredentialCreationOptionsJSON => {
+  const match = /data-options="([^"]+)"/.exec(html);
+  const parsed: unknown = JSON.parse(
+    (match?.[1] ?? 'null').replaceAll('&quot;', '"').replaceAll('&amp;', '&'),
+  );
+  if (!isCreationOptions(parsed)) {
+    throw new Error(`No passkey enrolment in: ${html}`);
+  }
+  return parsed;
+};
+
 export type CeremonyOverrides = {
   /** The origin the browser reports. Defaults to the authenticator's own. */
   origin?: string;

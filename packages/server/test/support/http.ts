@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from 'fastify';
 
 /** Keeps cookies between injected requests, as a browser would. */
@@ -32,6 +32,10 @@ export class CookieJar {
   }
 }
 
+/** A private address, so each browser is rate limited on its own unless told to share one. */
+export const randomIp = (): string =>
+  `10.${String(randomInt(256))}.${String(randomInt(256))}.${String(randomInt(1, 255))}`;
+
 /** A browser session against the app: cookies are kept, and the Host and Origin match the issuer. */
 export class Browser {
   readonly jar = new CookieJar();
@@ -39,10 +43,12 @@ export class Browser {
   constructor(
     private readonly app: FastifyInstance,
     private readonly origin: string,
+    readonly ip: string = randomIp(),
   ) {}
 
   async request(options: InjectOptions): Promise<LightMyRequestResponse> {
     const response = await this.app.inject({
+      remoteAddress: this.ip,
       ...options,
       headers: {
         host: new URL(this.origin).host,

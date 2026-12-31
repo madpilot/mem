@@ -5,13 +5,14 @@ import type Provider from 'oidc-provider';
 import type { Database } from '../db/schema.js';
 import { keepClient } from './adapter.js';
 import { AuditEventType, LoginMethod, recordAuditEvent } from './audit.js';
-import type { RequestOrigin } from './audit.js';
+import type { AuditEvent, RequestOrigin } from './audit.js';
 import { LoginOutcome, SecondFactor, verifyLogin } from './login.js';
 import { PasskeyOutcome } from './passkeys.js';
 import type { Passkeys } from './passkeys.js';
 import { isFirstParty } from './provider.js';
 import { isApiScope } from './scopes.js';
 import type { Scope } from './scopes.js';
+import type { LoginThrottle } from './throttle.js';
 import { consentPage, errorPage, loginPage, passkeyEnrolmentPage } from './views.js';
 import type { RecentPasskey } from './views.js';
 
@@ -23,6 +24,7 @@ export type InteractionDependencies = {
   provider: Provider;
   totpKey: Buffer;
   passkeys: Passkeys;
+  throttle: LoginThrottle;
   clock: Clock;
   /** The server's public origin. Form posts from anywhere else are refused. */
   origin: string;
@@ -97,6 +99,15 @@ const DEFAULT_PASSKEY_NAME = 'Passkey';
 
 const PASSKEY_NOTICE_MS = 14 * 24 * 60 * 60 * 1000;
 
+const secondsUntil = (until: Date, now: Date): number =>
+  Math.ceil((until.getTime() - now.getTime()) / 1000);
+
+const tooManyAttempts = (seconds: number): string => {
+  const minutes = Math.ceil(seconds / 60);
+  const wait = minutes === 1 ? '1 minute' : `${String(minutes)} minutes`;
+  return `Too many failed sign-ins. Try again in ${wait}.`;
+};
+
 const originOf = (request: FastifyRequest): RequestOrigin => ({
   ip: request.ip,
   userAgent: request.headers['user-agent'] ?? null,
@@ -130,7 +141,10 @@ const sendError = (reply: FastifyReply, status: number, error: string) =>
  * result back to oidc-provider, which redirects to the next step or back to the client.
  */
 export const registerInteractions = (app: FastifyInstance, deps: InteractionDependencies) => {
-  const { db, provider, totpKey, passkeys, clock, origin } = deps;
+  const { db, provider, totpKey, passkeys, throttle, clock, origin } = deps;
+
+  // Stamped with the injected clock, because the throttle compares these times against it.
+  const audit = (event: AuditEvent) => recordAuditEvent(db, { ...event, at: clock() });
 
   const details = async (request: FastifyRequest<{ Params: UidParams }>, reply: FastifyReply) => {
     const interaction = await provider
@@ -258,18 +272,37 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
       }
 
       const clientId = clientIdOf(interaction.params);
+      const now = clock();
+      // Checked before the password, so a locked-out guess learns nothing about whether it was right.
+      const lockedUntil = await throttle.passwordLockedUntil({ ip: request.ip, now });
+      if (lockedUntil !== undefined) {
+        const seconds = secondsUntil(lockedUntil, now);
+        request.log.warn({ ip: request.ip }, 'password sign-in throttled');
+        reply.header('Retry-After', String(seconds));
+        return sendHtml(
+          reply,
+          429,
+          loginPage({
+            uid: interaction.uid,
+            clientName: await clientName(clientId),
+            error: tooManyAttempts(seconds),
+          }),
+        );
+      }
+
       const result = await verifyLogin(db, totpKey, {
         password: request.body.password,
         code: request.body.code,
-        now: clock(),
+        now,
       });
 
       if (result.outcome === LoginOutcome.Failed) {
-        await recordAuditEvent(db, {
+        await audit({
           type: AuditEventType.LoginFailed,
           userId: result.userId,
           clientId,
           ...originOf(request),
+          details: { method: LoginMethod.Password },
         });
         return sendHtml(
           reply,
@@ -283,7 +316,7 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
         );
       }
 
-      await recordAuditEvent(db, {
+      await audit({
         type: AuditEventType.LoginSucceeded,
         userId: result.userId,
         clientId,
@@ -291,7 +324,7 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
         details: { method: LoginMethod.Password, secondFactor: result.secondFactor },
       });
       if (result.secondFactor === SecondFactor.RecoveryCode) {
-        await recordAuditEvent(db, {
+        await audit({
           type: AuditEventType.RecoveryCodeUsed,
           userId: result.userId,
           clientId,
@@ -334,7 +367,7 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
         return sendError(reply, 400, EXPIRED);
       }
       if (result.outcome === PasskeyOutcome.Failed) {
-        await recordAuditEvent(db, {
+        await audit({
           type: AuditEventType.PasskeyRegistrationFailed,
           userId: result.userId,
           clientId: clientIdOf(interaction.params),
@@ -349,7 +382,7 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
         return sendError(reply, 400, PASSKEY_NOT_ADDED);
       }
 
-      await recordAuditEvent(db, {
+      await audit({
         type: AuditEventType.PasskeyRegistered,
         userId: result.userId,
         clientId: clientIdOf(interaction.params),
@@ -401,13 +434,22 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
       }
 
       const clientId = clientIdOf(interaction.params);
+      const now = clock();
+      const lockedUntil = await throttle.passkeyLockedUntil({ ip: request.ip, now });
+      if (lockedUntil !== undefined) {
+        const seconds = secondsUntil(lockedUntil, now);
+        request.log.warn({ ip: request.ip }, 'passkey sign-in throttled');
+        reply.header('Retry-After', String(seconds));
+        return sendError(reply, 429, tooManyAttempts(seconds));
+      }
+
       const result = await passkeys.finishAuthentication({
         interactionUid: interaction.uid,
-        now: clock(),
+        now,
         response: request.body,
       });
       if (result.outcome === PasskeyOutcome.Expired) {
-        await recordAuditEvent(db, {
+        await audit({
           type: AuditEventType.LoginFailed,
           userId: null,
           clientId,
@@ -417,7 +459,7 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
         return sendError(reply, 400, EXPIRED);
       }
       if (result.outcome === PasskeyOutcome.Failed) {
-        await recordAuditEvent(db, {
+        await audit({
           type: AuditEventType.LoginFailed,
           userId: result.userId,
           clientId,
@@ -427,7 +469,7 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
         return sendError(reply, 401, PASSKEY_FAILED);
       }
 
-      await recordAuditEvent(db, {
+      await audit({
         type: AuditEventType.LoginSucceeded,
         userId: result.userId,
         clientId,
@@ -472,7 +514,7 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
         await keepClient(db, clientId);
       }
 
-      await recordAuditEvent(db, {
+      await audit({
         type: AuditEventType.GrantCreated,
         userId: accountId,
         clientId,

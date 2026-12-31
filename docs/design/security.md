@@ -132,7 +132,18 @@ anyone can register a client, and the rules below limit what one can do:
 
 - Every request body is validated against the OpenAPI schema, and unknown fields are rejected.
 - Auth endpoints are rate limited per IP and per account, with exponential backoff and a temporary
-  lockout after repeated failures.
+  lockout after repeated failures:
+  - Each address may make 60 requests a minute to `/oauth/*` and `/interaction/*`. The count is
+    kept in memory.
+  - After 5 failed sign-ins in a row, sign-in locks for a minute. Each further failure doubles the
+    lockout, up to an hour. A successful sign-in resets the count, and failures older than a day are
+    forgotten.
+  - Failures are counted from `audit_events`, so a restart doesn't reset a lockout. An attempt made
+    while locked isn't checked or counted, so it can't extend the lockout.
+  - Password sign-in is locked per address and for the account. Passkey sign-in is locked per
+    address only, so a stranger failing the password form can't lock the owner out of their passkey.
+  - Limits key on the client address. Behind a reverse proxy, `MEM_TRUST_PROXY` must be set, or
+    every request shares the proxy's address and one attacker locks everyone out.
 - Other endpoints have a per-grant rate limit.
 - Error responses don't reveal whether an account, client or ID exists.
 
