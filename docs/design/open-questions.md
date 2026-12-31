@@ -27,8 +27,14 @@ These weren't discussed directly. Correct any that are wrong.
   time.
 - Errors use `application/problem+json`.
 - Place radii are limited to between 50 m and 5,000 m.
-- Electron syncs by polling `/v1/changes` every 60 seconds and on window focus, rather than holding
-  a streaming connection.
+- The realtime stream notifies clients and they then pull, rather than receiving rows over the
+  socket.
+- The web app uses the realtime stream as well as Electron and iOS.
+- iOS polls every 60 seconds in Low Power Mode, the same interval as the fallback on other clients.
+- A focus profile's hidden categories resolve by last-writer-wins on the whole set, not by merging.
+- The Watch follows the phone's active focus profile rather than having a Focus filter of its own.
+- Creating, editing and deleting focus profiles needs the `categories:write` scope.
+- The small widget is the only CarPlay surface. There's no CarPlay app or Live Activity.
 - In a category name conflict from offline creation, the later write is renamed with a " (2)"
   suffix.
 - The CLI falls back to a `0600` token file when no OS keychain is available.

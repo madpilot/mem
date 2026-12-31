@@ -30,7 +30,8 @@ the OpenAPI document and the code it affects land in one pull request.
 | Contract | The server keeps to the OpenAPI document | Every response in the server test suite is validated against the document. |
 | Sync convergence | Clients converge whatever the order of events | Several fake clients make randomised concurrent edits, go offline and reconnect, and push in random orders. Every store must end up identical to the server. |
 | Integration | Queries, constraints and migrations work for real | Tests run against Postgres in Docker. The database isn't mocked. |
-| Security | Auth rules hold | Tests for scope enforcement on every endpoint, refresh-token reuse revoking the grant, lockout and rate limits, and rejection of unknown fields. |
+| Security | Auth rules hold | Tests for scope enforcement on every endpoint, refresh-token reuse revoking the grant, lockout and rate limits, rejection of unknown fields, and WebSocket upgrades rejected for a foreign `Origin`, an expired token and a revoked grant. |
+| Realtime stream | Clients hear about every committed write, and nothing else | Integration tests: a write in a committed transaction reaches every socket for that user; a rolled-back write reaches none; another user's sockets receive nothing; sockets close when the token expires. |
 | Apple unit tests | Today ordering, Focus filtering, alarm scheduling and the 20-region selection | XCTest or Swift Testing against `TodoKit`, with fake clocks and fake location input. |
 
 Today ordering has a single fixture set too. The server, the TypeScript client helpers and
@@ -55,6 +56,6 @@ On `main`, it also builds and publishes the Docker image.
 | --- | --- | --- |
 | 1 | OpenAPI document, server, parser, CLI | You can sign in from the CLI over the internet, and add, list, complete and snooze tasks. |
 | 2 | iOS app, sync, local notifications, widget | The iPhone works fully offline and converges with the CLI. |
-| 3 | Watch app and complications, Siri, Focus filters, location alarms, AlarmKit | A priority alarm sounds with the iPhone on silent and in a Focus. |
+| 3 | Watch app and complications, Siri, focus profiles and Focus filters, location alarms, AlarmKit, the small widget on CarPlay | A priority alarm sounds with the iPhone on silent and in a Focus, and the small Today widget shows on CarPlay with the active focus profile applied. |
 | 4 | Web app, Electron | Alarms fire on the desktop, and quick-add works from the global shortcut. |
 | 5 | MCP | claude.ai connects through dynamic client registration, with read-only access by default. |

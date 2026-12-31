@@ -59,16 +59,34 @@ A server response that doesn't validate against the document fails the contract 
 | `GET /v1/places` | `tasks:read` | List places |
 | `POST /v1/places`, `PATCH /v1/places/{id}`, `DELETE /v1/places/{id}` | `tasks:write` | Manage places |
 
+### Focus profiles
+
+| Method and path | Scope | Purpose |
+| --- | --- | --- |
+| `GET /v1/focus-profiles` | `tasks:read` | List profiles |
+| `POST /v1/focus-profiles` | `categories:write` | Create a profile |
+| `PATCH /v1/focus-profiles/{id}` | `categories:write` | Rename, change hidden categories or the notify setting |
+| `DELETE /v1/focus-profiles/{id}` | `categories:write` | Delete a profile. A Focus linked to it stops hiding anything. |
+
+Task fields include `recurrenceRule` and `recurrenceBasis` from the start, always `null` in v1, so
+adding recurrence later doesn't change the shape of the API.
+
 ### Sync
 
 | Method and path | Scope | Purpose |
 | --- | --- | --- |
 | `GET /v1/changes?since=&limit=` | `tasks:read` | Rows changed after a cursor. Returns `410 Gone` if the cursor is older than the tombstone purge horizon. |
+| `GET /v1/changes/stream` | `tasks:read` | WebSocket upgrade. Sends `{ "type": "changed", "seq": n }` after each committed write. |
 | `POST /v1/changes` | `tasks:write` | Apply a batch of field-level writes from an offline client |
 | `POST /v1/devices` | `tasks:read` | Register an APNs token for silent sync pushes |
 | `DELETE /v1/devices/{id}` | `tasks:read` | Unregister a device |
 
 See [Sync](sync.md) for the payloads and merge rules.
+
+OpenAPI 3.1 can't describe WebSocket messages. The stream's message types are defined as schemas
+under `components/schemas` in `openapi.yaml`, so they're generated into the TypeScript and Swift
+clients like everything else. The upgrade endpoint itself is documented in a description, with a
+`101` response.
 
 ### Account
 

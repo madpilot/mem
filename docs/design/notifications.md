@@ -60,17 +60,38 @@ The iPhone offers them as notification actions, and the custom time opens the ap
   tasks with location alarms, and recomputes that set on significant location changes.
 - Location alarms are iOS-only. Other clients show them but never fire them.
 
-## Focus filters
+## Focus profiles and filters
 
-Each iOS Focus (Work, Personal, and so on) can have a filter, set up in iOS Settings, that hides
-chosen categories and their descendants.
+A **focus profile** is a named set of hidden categories, with a setting to notify when it becomes
+active. Profiles are stored on the server and sync like tasks, and you edit them in the app on any
+device.
 
-- The filter is a `SetFocusFilterIntent` with a multi-select category parameter.
-- When a Focus turns on or off, iOS calls the intent's `perform()`. The app writes the active set of
-  hidden categories to the App Group and reloads widget and complication timelines.
-- Hidden categories are removed from the app, the widget, the complications and Siri results.
-  Alarms in hidden categories are held back while the Focus is on.
-- The filter has an optional setting to notify on transition. When it's on and the Focus turns on,
-  the app posts "N tasks for Today in <visible categories>", where N counts only visible tasks.
+Each iOS Focus (Work, Driving, Personal, and so on) can have a filter, set up in iOS Settings, that
+applies one profile.
 
-The configuration lives on the device, where iOS stores it, and doesn't sync.
+- The filter is a `SetFocusFilterIntent` with a single parameter: the focus profile, as an
+  `AppEntity`.
+- `suggestedFocusFilters(for:)` suggests the profile whose name matches the Focus, so linking
+  "Work" to the "Work" profile is close to one tap.
+- When a Focus turns on or off, iOS calls the intent's `perform()`. The app writes the active
+  profile ID to the App Group, reloads the widget timelines, and sends the active profile ID to the
+  Watch over WatchConnectivity.
+- The profile's hidden categories, and their descendants, are removed from the app, the widgets
+  (including CarPlay), the complications and Siri results. Alarms in hidden categories are held
+  back while the profile is active.
+- If the profile has `notify_on_activate` set, the app posts "N tasks for Today in <visible
+  categories>" when the Focus turns on. N counts only visible tasks.
+
+### Why profiles live on the server
+
+iOS shares Focus modes across devices, but not each app's Focus filter settings, which stay on the
+device where you set them up. With the hidden categories stored in the filter itself, a new device
+would start empty, and reinstalling the app would probably lose them too.
+
+With profiles on the server, the only thing stored on the device is the link from each Focus to a
+profile. That has to be set once per device in iOS Settings. The categories each profile hides are
+restored automatically on a new device or after a reinstall.
+
+Whether iOS keeps the Focus-to-profile link across a reinstall isn't confirmed. Test it in phase 3.
+Developer forum posts also report `perform()` not being called on some iOS 18 betas and on macOS
+26.5, so test Focus changes early on the target OS versions.

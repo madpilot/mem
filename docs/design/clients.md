@@ -11,14 +11,39 @@
 - Signs in with `ASWebAuthenticationSession`. Tokens are stored in an App Group keychain access
   group, so the extensions can make API calls.
 - The parser runs the bundled TypeScript parser in JavaScriptCore.
+- In the foreground, holds a WebSocket to `/v1/changes/stream` for realtime updates. In Low Power
+  Mode, it closes the socket and polls every 60 seconds instead. In the background, it relies on
+  silent pushes and background app refresh. See [Sync](sync.md#realtime-change-stream).
 
-### Widget
+### Widgets
 
-- A wide (`systemMedium`) widget shows Today: priority order first, then category tree order, then
-  manual position.
-- It reads from the App Group store and doesn't make network calls.
-- Its timeline reloads after every local write or sync, on Focus changes, and at local midnight.
-- Each row has a checkbox that completes the task through an App Intent.
+There is one Today widget, in two sizes. Both sort Today in priority order first, then category
+tree order, then manual position.
+
+| Size | Shows | Where |
+| --- | --- | --- |
+| `systemMedium` (wide) | As many Today tasks as fit, each with a completion checkbox | iPhone home screen |
+| `systemSmall` | The count of open Today tasks and the top two or three titles | iPhone home screen, StandBy, CarPlay |
+
+- Both read from the App Group store and don't make network calls.
+- Timelines reload after every local write or sync, on Focus changes, and at local midnight.
+- Checkboxes complete the task through an App Intent.
+
+### CarPlay
+
+In iOS 26, CarPlay shows iPhone widgets that support `systemSmall`, so the small Today widget
+appears on the CarPlay widget screen. That needs no CarPlay entitlement and no CarPlay app.
+
+- The active focus profile applies, so a Driving Focus linked to a "Driving" profile can hide work
+  categories in the car.
+- On touchscreen cars, CarPlay widgets can be interactive. Reports of some third-party widgets not
+  responding in the car mean the checkbox needs testing in a real car before it's relied on.
+- The small layout uses large text and a short list, because it's read while driving.
+
+Rejected: a full CarPlay app. Apple grants the CarPlay entitlement only to certain categories,
+such as navigation, audio, messaging and driving-related tasks, and a general todo app doesn't
+qualify. Also rejected: a Live Activity on the CarPlay Dashboard. Live Activities are for something
+in progress and expire after a few hours, and a todo list has no natural start or end.
 
 ### Siri and App Intents
 
@@ -38,6 +63,8 @@ These are exposed as App Shortcuts, so they work with no setup and appear in the
   over WatchConnectivity when it has no network.
 - Never signs in itself. The phone gets a separate refresh token for it and sends that over
   WatchConnectivity.
+- Doesn't use the realtime stream, because watchOS restricts WebSockets to apps with an active
+  audio session. It pulls when the app opens, on silent pushes and on background refresh.
 - New tasks use deferred parsing. See [Sync](sync.md#deferred-parsing).
 - The app shows Today, and you can complete tasks from it.
 
@@ -50,14 +77,20 @@ These are exposed as App Shortcuts, so they work with no setup and appear in the
 
 Tapping a complication opens the Today list.
 
+The Watch has no Focus filter of its own. The phone sends it the active focus profile ID over
+WatchConnectivity, and the Watch reads the profile's hidden categories from its own synced store.
+
 ## Web
 
 - A React SPA, served by the server from the same origin.
 - Uses a backend-for-frontend (BFF). The server runs the OAuth flow and holds the tokens. The
   browser gets only an HttpOnly, `Secure`, `SameSite=Strict` session cookie.
 - Online-only. No service worker, no Web Push.
+- Holds a WebSocket to `/v1/changes/stream` while the tab is open, authenticated by the session
+  cookie, and polls every 60 seconds while it's down.
 - Runs the parser in the browser for the live preview.
 - Includes the account settings: passkeys, TOTP, active grants and the audit log.
+- Includes an editor for focus profiles.
 
 ## Electron (macOS and Linux)
 
@@ -68,8 +101,11 @@ Tapping a complication opens the Today list.
   key, so the app refuses to save the token and asks you to sign in each launch.
 - Launches at login, minimised to the menu bar or tray.
 - A global shortcut opens a quick-add box with the parser preview.
-- Online-only. It polls `/v1/changes` every 60 seconds and on window focus, and keeps alarms in an
-  in-memory schedule while running.
+- Online-only. It holds a WebSocket to `/v1/changes/stream` and pulls `/v1/changes` when told
+  something changed, so edits from other devices appear in real time. While the socket is down, it
+  polls every 60 seconds and on window focus. See
+  [Sync](sync.md#realtime-change-stream).
+- Keeps alarms in an in-memory schedule while running, and updates it after every pull.
 
 ## CLI
 

@@ -1,8 +1,10 @@
 # Sync
 
 The iOS app and the Watch app are offline-first. Each keeps a full local copy of the user's
-categories, tasks, alarms and places, and syncs with the server through a change feed. The web
-app, Electron app, CLI and MCP are online-only and don't use this protocol for writes.
+categories, tasks, alarms, places and focus profiles, and syncs with the server through a change feed. The web
+app, Electron app, CLI and MCP are online-only and don't use this protocol for writes. The web
+and Electron apps do use the change feed and the [realtime change stream](#realtime-change-stream)
+to stay current.
 
 ## Why offline-first
 
@@ -24,8 +26,8 @@ The server keeps its own HLC node and advances it on every write it receives.
 
 ## Pull
 
-`GET /v1/changes?since=<cursor>&limit=<n>` returns every row in `categories`, `tasks`, `alarms` and
-`places` with `seq > cursor`, in `seq` order, including tombstones. The response carries the next
+`GET /v1/changes?since=<cursor>&limit=<n>` returns every row in `categories`, `tasks`, `alarms`,
+`places` and `focus_profiles` with `seq > cursor`, in `seq` order, including tombstones. The response carries the next
 cursor and a `hasMore` flag.
 
 If the cursor is older than the tombstone purge horizon (30 days), the server returns `410 Gone`.
@@ -63,7 +65,10 @@ cursor. A create is an operation on an ID the server hasn't seen.
 4. **Uniqueness conflicts.** If a create or rename breaks category name uniqueness, for example
    when two offline devices both create "Fishing", the server keeps the earlier write. It renames
    the later one by appending " (2)", and returns the rename so the client sees it.
-5. **Cycle conflicts.** If two offline moves would create a cycle in the category tree, the server
+5. **Sets are one field.** A focus profile's `hidden_category_ids` is replaced as a whole, with one
+   HLC stamp. Concurrent edits to the same profile's set resolve by last-writer-wins, not by
+   merging the two sets.
+6. **Cycle conflicts.** If two offline moves would create a cycle in the category tree, the server
    applies the earlier one and rejects the move in the later one, leaving that category where it
    was.
 
@@ -71,11 +76,69 @@ Fractional `position` values make concurrent reorders safe. Two devices moving d
 touch different rows. Two devices inserting at the same spot produce close but distinct keys, so
 neither reorder is lost.
 
+## Realtime change stream
+
+Clients that are running and online hold a WebSocket to `GET /v1/changes/stream`. After each
+committed write, the server sends every open socket for that user a small message with the new
+`seq`:
+
+```json
+{ "type": "changed", "seq": 18234 }
+```
+
+A client that receives a `seq` greater than its cursor pulls `GET /v1/changes` as usual. The socket
+only says that something changed. Rows still arrive through the change feed.
+
+Rejected: sending the changed rows over the socket. That would be a second delivery path with its
+own ordering, gap and scope-checking problems. A notification followed by a pull keeps one merge
+path, and costs one extra round trip.
+
+### Fan-out
+
+Every write transaction runs `NOTIFY changes, '<user_id>:<seq>'`. Postgres delivers the
+notification only when the transaction commits, so a client never learns about a write that was
+rolled back. Each server instance holds one `LISTEN changes` connection and forwards notifications
+to its sockets. The same listener triggers the silent APNs pushes.
+
+Rejected: an in-process event emitter. It's enough for one container, but it misses writes made by
+other instances or by the migrate container, and it would have to be replaced before the server
+could run more than one replica.
+
+### Connection lifecycle
+
+- The server sends a ping every 30 seconds. nginx-proxy's default read timeout is 60 seconds, so a
+  quiet connection stays open.
+- The connection lasts no longer than its access token. When the token expires, the server closes
+  the socket with code `4001`. The client refreshes the token and reconnects. Revoking a grant
+  closes its sockets immediately with code `4003`, and the client doesn't reconnect.
+- On connect, the server sends the current `seq` straight away, so a client that missed messages
+  while disconnected catches up.
+- Reconnects use exponential backoff with jitter, from 1 second up to 60 seconds.
+- While a socket is down, the client polls `GET /v1/changes` every 60 seconds.
+- The server allows at most 10 open sockets per grant.
+
+### Which clients use it
+
+| Client | Realtime behaviour |
+| --- | --- |
+| iOS, foreground | WebSocket. Falls back to polling every 60 seconds when Low Power Mode is on. |
+| iOS, background | No socket, because iOS suspends it. Silent pushes and background app refresh, as before. |
+| Watch | No socket. watchOS limits low-level networking, including `URLSessionWebSocketTask`, to apps with an active audio session. Silent pushes, background refresh, and a pull when the app opens. |
+| Electron | WebSocket while running, with polling as the fallback. |
+| Web | WebSocket while the tab is open, with polling as the fallback. |
+| CLI, MCP | None. Each command or tool call reads fresh data. |
+
+On iOS, the app checks `ProcessInfo.processInfo.isLowPowerModeEnabled` when it comes to the
+foreground, and listens for `NSProcessInfoPowerStateDidChange`. When Low Power Mode turns on, the
+app closes the socket and starts polling. When it turns off, the app stops polling and reconnects.
+
 ## Triggering a sync
 
 - On app launch, on return to the foreground, and after each local write.
+- On a `changed` message from the realtime stream.
 - On a silent APNs push. The server sends one to every registered device, except the one that made
   the change, after each committed write.
+- From polling, while the stream is unavailable or iOS is in Low Power Mode.
 - From background app refresh, as a fallback.
 
 ## Watch

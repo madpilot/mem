@@ -11,6 +11,7 @@ personal information, and it accepts writes from AI assistants through MCP.
 | Stolen refresh token | Rotation with reuse detection, idle expiry, per-grant revocation |
 | XSS stealing tokens from the web app | BFF: no tokens in the browser, strict CSP |
 | CSRF | `SameSite=Strict` cookies, plus an origin check on state-changing requests |
+| Cross-site WebSocket hijacking | `Origin` check on cookie-authenticated upgrades |
 | Prompt injection through task text, via MCP | Read-only MCP by default, no delete tool, explicit write consent |
 | Database traffic intercepted between hosts | TLS with `verify-full` and a pinned CA |
 | Container compromise | Non-root, read-only filesystem, runtime database role without DDL |
@@ -84,6 +85,20 @@ exception: it uses the device authorization grant.
   lockout after repeated failures.
 - Other endpoints have a per-grant rate limit.
 - Error responses don't reveal whether an account, client or ID exists.
+
+## WebSocket stream
+
+- Native clients authenticate the upgrade with the same `Authorization: Bearer` header as other
+  requests. Tokens are never put in the URL, where proxies and logs would record them.
+- The web app authenticates with its session cookie. Browsers send cookies on cross-site WebSocket
+  upgrades, and `SameSite` doesn't stop every case, so the server also rejects any cookie-based
+  upgrade whose `Origin` isn't the app's own origin. This blocks cross-site WebSocket hijacking.
+- A socket lives no longer than the access token or session that opened it. Revoking a grant or
+  session closes its sockets.
+- Messages carry only a `seq` number, never task data. A socket that's hijacked or logged leaks
+  nothing beyond the fact that something changed.
+- The server ignores messages that clients send, apart from pong frames, and limits frame size.
+- At most 10 sockets per grant.
 
 ## Database
 

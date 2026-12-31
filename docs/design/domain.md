@@ -17,6 +17,7 @@
 | Priority alarm | An alarm delivered through AlarmKit so it breaks through silent mode and Focus. |
 | Place | A named location with a radius, used by location alarms. |
 | Logbook | The list of completed tasks. |
+| Focus profile | A named, synced set of hidden categories. An iOS Focus filter applies one. |
 | Tombstone | A soft-deleted row, kept so the sync feed can tell clients about the delete. |
 
 ## Categories
@@ -42,6 +43,24 @@ Inbox comes first.
 - Completing a task sets `completed_at`. Completion can be undone. Completed tasks appear in the
   Logbook.
 - Deleting a task leaves a tombstone, which is purged after 30 days.
+
+## Recurrence (reserved)
+
+Recurring tasks are out of scope for v1. Two nullable columns are reserved for them, so that adding
+them later doesn't break the API:
+
+- `recurrence_rule`: an RFC 5545 (iCalendar) `RRULE` string, without `DTSTART`, such as
+  `FREQ=WEEKLY;BYDAY=MO,WE`. The task's do date is the start, so floating times keep working.
+- `recurrence_basis`: `schedule` repeats on the rule's calendar, whenever you complete the task.
+  `completion` counts the interval from when you complete it, as in "3 days after I last did it".
+
+RRULE is the format Google Calendar, Apple Calendar and Outlook use, and both TypeScript (`rrule`)
+and Swift have libraries for it. RRULE only schedules from a fixed start, so it can't express "after
+completion" on its own. `recurrence_basis` covers that.
+
+Rejected: ISO 8601 repeating intervals (`R/2026-01-05/P1W`). They only repeat a fixed duration, so
+they can't express "every Monday and Wednesday" or "the last day of the month". Also rejected: a
+`jsonb` rule in a format of our own, which would need its own parser on every platform.
 
 ## Dates
 
@@ -78,8 +97,9 @@ Today is sorted by:
 Today has no manual ordering of its own. Overdue tasks are marked, but they don't sort ahead of
 others.
 
-The widget, complication, CLI, web app, Electron app and MCP all use this exact definition. Focus
-filters remove hidden categories from it on the iPhone and Watch.
+The widgets (including CarPlay), complication, CLI, web app, Electron app and MCP all use this
+exact definition. On the iPhone and Watch, the active focus profile removes its hidden categories
+from it.
 
 ## Parser grammar
 

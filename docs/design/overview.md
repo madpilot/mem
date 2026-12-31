@@ -14,8 +14,8 @@
 
 - More than one user. The schema carries `user_id` on every row so that multi-user support stays
   possible, but there is no sign-up, sharing or collaboration.
-- Recurring tasks. The `tasks.recurrence` column is reserved so that adding them later is not a
-  breaking API change.
+- Recurring tasks. The `tasks.recurrence_rule` and `tasks.recurrence_basis` columns are reserved
+  so that adding them later is not a breaking API change. See [Domain](domain.md#recurrence-reserved).
 - Tags or labels. A task belongs to exactly one category.
 - Web Push. The web app is for viewing and editing only.
 - Offline support on the web, desktop or CLI clients.
@@ -87,7 +87,8 @@ no network. The other clients are online-only and call the API directly.
 
 | Platform | Client | Offline | Alarms |
 | --- | --- | --- | --- |
-| iPhone | SwiftUI app, widget, App Intents | Yes | Local notifications and AlarmKit |
+| iPhone | SwiftUI app, widgets, App Intents | Yes | Local notifications and AlarmKit |
+| CarPlay | The iPhone's small Today widget, on the CarPlay widget screen | Yes | Through the iPhone |
 | Apple Watch | SwiftUI app, complications | Yes | Mirrors iPhone notifications |
 | macOS, Linux | Electron | No | Local notifications while running |
 | Browser | React SPA | No | None |
