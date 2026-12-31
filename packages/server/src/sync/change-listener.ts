@@ -7,6 +7,7 @@ export type ChangeHandler = (seq: bigint) => void;
 export type ListenerErrorHandler = (error: unknown, message: string) => void;
 
 /** Tells subscribers when a user's synced rows change. */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- a class implements it
 export interface ChangeFeed {
   /** Returns a function that ends the subscription. */
   subscribe(userId: string, handler: ChangeHandler): () => void;
