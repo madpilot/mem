@@ -34,7 +34,20 @@ export type InteractionDependencies = {
 
 type UidParams = { uid: string };
 type LoginBody = { password: string; code: string };
-type RegisterBody = { name: string; credential: RegistrationResponseJSON };
+// Browsers always send clientExtensionResults, but the schema doesn't require it, and the app's
+// Ajv doesn't apply schema defaults. SimpleWebAuthn's types do require it.
+type CredentialBody<RESPONSE extends { clientExtensionResults: object }> = Omit<
+  RESPONSE,
+  'clientExtensionResults'
+> &
+  Partial<Pick<RESPONSE, 'clientExtensionResults'>>;
+
+type RegisterBody = { name?: string; credential: CredentialBody<RegistrationResponseJSON> };
+type AuthenticationBody = CredentialBody<AuthenticationResponseJSON>;
+
+const withExtensionResults = <RESPONSE extends { clientExtensionResults: object }>(
+  credential: CredentialBody<RESPONSE>,
+) => ({ ...credential, clientExtensionResults: credential.clientExtensionResults ?? {} });
 
 const UID_PARAMS = {
   type: 'object',
@@ -61,7 +74,7 @@ const credentialSchema = (response: Record<string, unknown>) =>
       rawId: { type: 'string', minLength: 1, maxLength: 1024 },
       type: { const: 'public-key' },
       response,
-      clientExtensionResults: { type: 'object', default: {} },
+      clientExtensionResults: { type: 'object' },
     },
   }) as const;
 
@@ -69,7 +82,7 @@ const REGISTER_BODY = {
   type: 'object',
   required: ['credential'],
   properties: {
-    name: { type: 'string', maxLength: 64, default: '' },
+    name: { type: 'string', maxLength: 64 },
     credential: credentialSchema({
       type: 'object',
       required: ['clientDataJSON', 'attestationObject'],
@@ -363,12 +376,12 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
         return sendError(reply, 400, EXPIRED);
       }
 
-      const trimmed = request.body.name.trim();
+      const trimmed = (request.body.name ?? '').trim();
       const name = trimmed === '' ? DEFAULT_PASSKEY_NAME : trimmed;
       const result = await passkeys.finishRegistration({
         interactionUid: interaction.uid,
         now: clock(),
-        response: request.body.credential,
+        response: withExtensionResults<RegistrationResponseJSON>(request.body.credential),
         name,
       });
       if (result.outcome === PasskeyOutcome.Expired) {
@@ -432,7 +445,7 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
     },
   );
 
-  app.post<{ Params: UidParams; Body: AuthenticationResponseJSON }>(
+  app.post<{ Params: UidParams; Body: AuthenticationBody }>(
     '/interaction/:uid/passkey/verify',
     { schema: { params: UID_PARAMS, body: AUTHENTICATION_BODY } },
     (request, reply) =>
@@ -455,7 +468,7 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
         const result = await passkeys.finishAuthentication({
           interactionUid: interaction.uid,
           now,
-          response: request.body,
+          response: withExtensionResults<AuthenticationResponseJSON>(request.body),
         });
         if (result.outcome === PasskeyOutcome.Expired) {
           await audit({

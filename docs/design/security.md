@@ -155,7 +155,10 @@ anyone can register a client, and the rules below limit what one can do:
     of `X-Forwarded-For`. Entries further left are the client's own, and it can forge them. Left
     at 0 behind a proxy, every request shares the proxy's address, and one attacker locks everyone
     out.
-- Other endpoints have a per-grant rate limit.
+- Other endpoints have a per-grant rate limit of 300 requests a minute. Past it, they answer `429`
+  with `Retry-After`.
+- API access tokens are opaque. Each request looks the token up, checks it was issued for the
+  `/v1` resource, and checks its grant still exists, so revoking a grant takes effect at once.
 - Error responses don't reveal whether an account, client or ID exists.
 
 ## WebSocket stream

@@ -10,14 +10,18 @@
     "migrate": "pnpm build && node --env-file=../../.dev/migrator.env dist/bin/migrate.js",
     "start": "pnpm build && node --env-file=../../.dev/app.env dist/bin/serve.js",
     "bootstrap-owner": "pnpm build && node --env-file=../../.dev/app.env dist/bin/bootstrap-owner.js",
-    "passkeys": "pnpm build && node --env-file=../../.dev/app.env dist/bin/passkeys.js"
+    "passkeys": "pnpm build && node --env-file=../../.dev/app.env dist/bin/passkeys.js",
+    "generate": "openapi-typescript ../api-spec/openapi.yaml --output src/api/generated/schema.ts"
   },
   "dependencies": {
     "@fastify/formbody": "9.0.2",
     "@fastify/middie": "9.4.1",
+    "@mem/api-spec": "workspace:*",
     "@node-rs/argon2": "2.2.2",
     "@simplewebauthn/server": "14.2.1",
     "fastify": "5.12.10",
+    "fastify-openapi-glue": "4.13.0",
+    "fractional-indexing": "4.0.0",
     "kysely": "0.29.10",
     "oidc-provider": "9.16.4",
     "otpauth": "9.6.0",
@@ -29,7 +33,11 @@
     "@types/node": "22.20.8",
     "@types/oidc-provider": "9.16.1",
     "@types/pg": "8.23.1",
+    "ajv": "8.21.0",
+    "ajv-formats": "3.0.1",
+    "openapi-typescript": "7.13.0",
     "testcontainers": "12.2.4",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
   }
 }

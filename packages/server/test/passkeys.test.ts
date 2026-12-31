@@ -1,4 +1,7 @@
-import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/server';
+import type {
+  AuthenticationResponseJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+} from '@simplewebauthn/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AuditEventType, LoginMethod } from '../src/auth/audit.js';
 import { Passkeys, relyingParty } from '../src/auth/passkeys.js';
@@ -270,6 +273,17 @@ describe('after a passkey is registered', () => {
 
       expect(response.statusCode).toBe(200);
       expect((await session.get(consent)).body).toContain('Allow access?');
+    });
+
+    it('accepts an assertion sent without extension results', async () => {
+      const assertion: Partial<AuthenticationResponseJSON> = authenticator.assert(
+        await signInOptions(session, interaction),
+      );
+      delete assertion.clientExtensionResults;
+
+      const response = await verify(assertion);
+
+      expect(response.statusCode).toBe(200);
     });
 
     it('records the sign count and when it was used', async () => {
