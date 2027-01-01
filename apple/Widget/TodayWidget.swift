@@ -88,11 +88,11 @@ struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "Today", provider: TodayProvider()) { snapshot in
             TodayWidgetView(snapshot: snapshot)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(.background, for: .widget)
         }
         .configurationDisplayName("Today")
         .description("Today's tasks, in priority order.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 
@@ -100,76 +100,103 @@ struct TodayWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let snapshot: TodaySnapshot
 
-    var body: some View {
-        if snapshot.tasks.isEmpty {
-            VStack(spacing: 4) {
-                Image(systemName: "sun.max").font(.title2)
-                Text("Nothing for today").font(.caption)
-            }
-            .foregroundStyle(.secondary)
-        } else if family == .systemSmall {
-            SmallTodayView(tasks: snapshot.tasks)
-        } else {
-            MediumTodayView(tasks: snapshot.tasks)
+    /// How many rows fit under the headers.
+    private var rows: Int {
+        switch family {
+        case .systemSmall: 3
+        case .systemMedium: 3
+        default: 9
         }
     }
-}
-
-/// The count and the first few titles. Small enough for StandBy and CarPlay.
-struct SmallTodayView: View {
-    let tasks: [WidgetTask]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("\(tasks.count)").font(.system(.largeTitle, weight: .bold))
-                Text("Today").font(.headline).foregroundStyle(.secondary)
-            }
-            ForEach(tasks.prefix(3)) { task in
-                HStack(spacing: 4) {
-                    Circle().fill(WidgetPriority.color(task.priority)).frame(width: 6, height: 6)
-                    Text(task.title).font(.caption).lineLimit(1)
+        VStack(alignment: .leading, spacing: 8) {
+            header
+            if snapshot.tasks.isEmpty {
+                Spacer(minLength: 0)
+                Label("Nothing for today", systemImage: "sun.max")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+            } else {
+                if family != .systemSmall {
+                    HStack(spacing: 6) {
+                        Text(Self.day(snapshot.date)).fontWeight(.semibold)
+                        Text("\(snapshot.tasks.count)").foregroundStyle(.secondary)
+                    }
+                    .font(.subheadline)
+                }
+                ForEach(snapshot.tasks.prefix(rows)) { task in
+                    WidgetTaskRow(task: task, compact: family == .systemSmall)
+                }
+                if snapshot.tasks.count > rows {
+                    Text("\(snapshot.tasks.count - rows) more")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-}
 
-/// As many tasks as fit, each with a checkbox that completes it.
-struct MediumTodayView: View {
-    static let rows = 4
-    let tasks: [WidgetTask]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Today").font(.headline)
-                Spacer()
-                Text("\(tasks.count)").font(.headline).foregroundStyle(.secondary)
+    private var header: some View {
+        HStack(alignment: .center) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("Today").font(.title3.weight(.bold))
+                Text("\(snapshot.tasks.count)").font(.subheadline)
             }
-            ForEach(tasks.prefix(Self.rows)) { task in
-                HStack(spacing: 8) {
-                    Button(intent: CompleteTaskIntent(taskId: task.id)) {
-                        Image(systemName: "circle")
-                            .foregroundStyle(WidgetPriority.color(task.priority))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Mark \(task.title) as done")
-                    Text(task.title).font(.subheadline).lineLimit(1)
-                    Spacer(minLength: 0)
-                    if task.overdue {
-                        Text("Overdue").font(.caption2).foregroundStyle(.red)
-                    }
-                }
-            }
-            if tasks.count > Self.rows {
-                Text("\(tasks.count - Self.rows) more").font(.caption).foregroundStyle(.secondary)
-            }
+            .foregroundStyle(WidgetTheme.accent)
             Spacer(minLength: 0)
+            Link(destination: WidgetTheme.addURL) {
+                Image(systemName: "plus")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 30, height: 30)
+                    .background(WidgetTheme.accent, in: .circle)
+            }
+            .accessibilityLabel("Add task")
         }
     }
+
+    /// "1 Jan · Friday", as the app heads the Today list.
+    static func day(_ date: Date) -> String {
+        "\(date.formatted(.dateTime.day().month(.abbreviated))) · \(date.formatted(.dateTime.weekday(.wide)))"
+    }
+}
+
+/// A task with a checkbox that completes it.
+struct WidgetTaskRow: View {
+    let task: WidgetTask
+    let compact: Bool
+
+    var body: some View {
+        HStack(spacing: compact ? 6 : 10) {
+            Button(intent: CompleteTaskIntent(taskId: task.id)) {
+                let color = WidgetPriority.color(task.priority)
+                Circle()
+                    .strokeBorder(color, lineWidth: 1.5)
+                    .background(Circle().fill(color.opacity(0.12)))
+                    .frame(width: compact ? 14 : 20, height: compact ? 14 : 20)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Mark \(task.title) as done")
+            Text(task.title)
+                .font(compact ? .caption : .subheadline)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            if task.overdue, !compact {
+                Text("Overdue").font(.caption2).foregroundStyle(.red)
+            }
+        }
+    }
+}
+
+// The widget extension can't see the app's Theme, so these repeat its values.
+enum WidgetTheme {
+    static let accent = Color(red: 0.05, green: 0.55, blue: 0.52)
+    /// Opens quick add in the app.
+    static let addURL = URL(string: "com.madpilot.mem://add")!
 }
 
 enum WidgetPriority {
@@ -181,6 +208,12 @@ enum WidgetPriority {
         default: .gray
         }
     }
+}
+
+#Preview(as: .systemLarge) {
+    TodayWidget()
+} timeline: {
+    TodaySnapshot.sample
 }
 
 #Preview(as: .systemMedium) {
