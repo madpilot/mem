@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { SignedOutError } from './api.js';
-import type { Task, TaskDate } from './api.js';
+import type { Task, TaskDate, TaskPatch } from './api.js';
 import { DeferredDeletes } from './deferred-deletes.js';
 import { useDependencies } from './dependencies.js';
 import { taskCount } from './lists.js';
@@ -17,7 +17,12 @@ export type Notice = {
 export type Edits = {
   /** True while a task is being completed or deleted, so the lists leave it out. */
   isHidden: (id: string) => boolean;
-  complete: (task: Task) => void;
+  /** Completes the task, and these open sub-tasks of it with it. */
+  complete: (task: Task, subTasks?: Array<Task>) => void;
+  /** Changes some of a task's fields, as the row menu does. */
+  edit: (task: Task, patch: TaskPatch) => void;
+  /** Copies the task beside itself, with copies of these sub-tasks under the copy. */
+  duplicate: (task: Task, subTasks: Array<Task>) => void;
   remove: (task: Task) => void;
   /** Moves each task's do date to `date`, as Today's Reschedule does with the overdue ones. */
   reschedule: (tasks: Array<Task>, date: TaskDate) => void;
@@ -113,15 +118,17 @@ export const EditsProvider = ({ children }: EditsProviderProps) => {
     };
   }, [notice, undoWindowMs]);
 
-  const complete = (task: Task) => {
-    hide(task.id);
-    api.completeTask(task.id).then(
+  const complete = (task: Task, subTasks: Array<Task> = []) => {
+    const ids = [task.id, ...subTasks.map((subTask) => subTask.id)];
+    ids.forEach(hide);
+    api.completeTask(task.id, subTasks.length > 0).then(
       async () => {
-        await refreshThenShow(task.id);
+        await queryClient.invalidateQueries();
+        ids.forEach(show);
         setNotice({
-          message: 'Task completed',
+          message: subTasks.length > 0 ? 'Tasks completed' : 'Task completed',
           undo: () => {
-            api.reopenTask(task.id).then(
+            Promise.all(ids.map((id) => api.reopenTask(id))).then(
               () => queryClient.invalidateQueries(),
               (error: unknown) => {
                 failed(error, 'Couldn’t reopen the task.');
@@ -131,10 +138,42 @@ export const EditsProvider = ({ children }: EditsProviderProps) => {
         });
       },
       (error: unknown) => {
-        show(task.id);
+        ids.forEach(show);
         failed(error, 'Couldn’t complete the task.');
       },
     );
+  };
+
+  const edit = (task: Task, patch: TaskPatch) => {
+    api.updateTask(task.id, patch).then(
+      () => queryClient.invalidateQueries(),
+      (error: unknown) => {
+        failed(error, 'Couldn’t change the task.');
+      },
+    );
+  };
+
+  // Without the sub-tasks' own alarms: the web can't set reminders yet.
+  const duplicate = (task: Task, subTasks: Array<Task>) => {
+    const copyOf = (original: Task, parentTaskId: string | null) =>
+      api.createTask({
+        title: original.title,
+        priority: original.priority,
+        categoryId: original.categoryId,
+        ...(original.notes === null || original.notes === '' ? {} : { notes: original.notes }),
+        ...(original.doDate === null ? {} : { doDate: original.doDate }),
+        ...(original.deadline === null ? {} : { deadline: original.deadline }),
+        ...(parentTaskId === null ? {} : { parentTaskId }),
+      });
+    copyOf(task, task.parentTaskId)
+      .then((copy) => Promise.all(subTasks.map((subTask) => copyOf(subTask, copy.id))))
+      .then(
+        () => queryClient.invalidateQueries(),
+        (error: unknown) => {
+          failed(error, 'Couldn’t duplicate the task.');
+          return queryClient.invalidateQueries();
+        },
+      );
   };
 
   const remove = (task: Task) => {
@@ -175,6 +214,8 @@ export const EditsProvider = ({ children }: EditsProviderProps) => {
   const value: Edits = {
     isHidden: (id) => hidden.has(id),
     complete,
+    edit,
+    duplicate,
     remove,
     reschedule,
     failed,

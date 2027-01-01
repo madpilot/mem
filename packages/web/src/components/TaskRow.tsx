@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { Task, TaskDate } from '../api.js';
 import { dayOf, describeDate } from '../dates.js';
@@ -14,6 +15,7 @@ import {
   ParentIcon,
   SubTasksIcon,
 } from './Icons.js';
+import { SubTaskPrompt, TaskMenu } from './TaskActions.js';
 import styles from './TaskRow.module.css';
 
 export type TaskRowProps = {
@@ -25,7 +27,8 @@ export type TaskRowProps = {
   /** For lists that span categories, such as Today. */
   showsCategory?: boolean;
   showsNotes?: boolean;
-  subTaskCount?: number;
+  /** Its open sub-tasks, counted on the row and asked about when it's completed. */
+  subTasks?: Array<Task>;
   /** The parent's title, for a sub-task listed away from its parent. */
   parentTitle?: string | undefined;
   /** Set for a parent whose sub-tasks are listed, to show or hide them. */
@@ -49,7 +52,7 @@ export const TaskRow = ({
   hidesDoDate = false,
   showsCategory = false,
   showsNotes = false,
-  subTaskCount = 0,
+  subTasks = [],
   parentTitle,
   collapse,
 }: TaskRowProps) => {
@@ -57,6 +60,9 @@ export const TaskRow = ({
   const { complete } = useEdits();
   const [searchParams] = useSearchParams();
   const today = useTodayDate();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const subTaskCount = subTasks.length;
   const category = useCategories().data?.find((candidate) => candidate.id === task.categoryId);
   // Overdue red, today green, later grey, as the apps colour dates.
   const tone = (date: TaskDate) => {
@@ -70,16 +76,27 @@ export const TaskRow = ({
     styles.row,
     nested ? styles.nested : undefined,
     searchParams.get('task') === task.id ? styles.selected : undefined,
+    menuOpen ? styles.menuOpen : undefined,
   ].join(' ');
 
   return (
-    <li className={rowClass}>
+    <li
+      className={rowClass}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        setMenuOpen(true);
+      }}
+    >
       <button
         type="button"
         className={[styles.check, PRIORITY_CLASS[task.priority]].join(' ')}
         aria-label={`Complete “${task.title}”`}
         onClick={() => {
-          complete(task);
+          if (subTaskCount > 0) {
+            setAsking(true);
+          } else {
+            complete(task);
+          }
         }}
       />
       <div className={styles.body}>
@@ -100,6 +117,14 @@ export const TaskRow = ({
               <ChevronIcon className={styles.chevron} />
             </button>
           )}
+          <span className={styles.actions}>
+            <TaskMenu
+              task={task}
+              subTasks={subTasks}
+              isOpen={menuOpen}
+              onOpenChange={setMenuOpen}
+            />
+          </span>
         </div>
         {showsNotes && task.notes !== null && task.notes !== '' && (
           <span className={styles.notes}>{task.notes}</span>
@@ -146,6 +171,15 @@ export const TaskRow = ({
           )}
         </span>
       </div>
+      {asking && (
+        <SubTaskPrompt
+          task={task}
+          subTasks={subTasks}
+          close={() => {
+            setAsking(false);
+          }}
+        />
+      )}
     </li>
   );
 };
