@@ -76,6 +76,8 @@ struct TodayComplication: Widget {
         StaticConfiguration(kind: "TodayComplication", provider: TodayCountProvider()) { entry in
             TodayComplicationView(entry: entry)
                 .containerBackground(.background, for: .widget)
+                // The Watch app opens Today for this URL; it can't share the app's constant.
+                .widgetURL(URL(string: "mem://today"))
         }
         .configurationDisplayName("Today")
         .description("What's left for today.")

@@ -28,19 +28,25 @@ final class WatchAppDelegate: NSObject, WKApplicationDelegate {
 struct MemWatchApp: App {
     @WKApplicationDelegateAdaptor private var delegate: WatchAppDelegate
     @Environment(\.scenePhase) private var scenePhase
+    @State private var path: [WatchList] = []
 
     private var model: WatchModel { delegate.model }
 
     var body: some Scene {
         WindowGroup {
-            NavigationStack {
+            NavigationStack(path: $path) {
                 if model.isSignedIn {
-                    WatchTodayView()
+                    WatchHomeView()
                 } else {
                     WatchSignInView()
                 }
             }
             .environment(model)
+            .onOpenURL { url in
+                if url == WatchList.todayURL {
+                    path = [.today]
+                }
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
@@ -55,57 +61,6 @@ struct MemWatchApp: App {
         .backgroundTask(.appRefresh) { _ in
             await model.sync()
             await model.scheduleRefresh()
-        }
-    }
-}
-
-/// Today, with a checkbox on each task and a button to add one by voice.
-struct WatchTodayView: View {
-    @Environment(WatchModel.self) private var model
-
-    var body: some View {
-        List {
-            ForEach(model.today) { entry in
-                Button {
-                    model.complete(entry.task)
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "circle")
-                            .foregroundStyle(WatchPriority.color(entry.task.priority))
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(entry.task.title)
-                                .lineLimit(2)
-                            if entry.overdue {
-                                Text("Overdue")
-                                    .font(.caption2)
-                                    .foregroundStyle(.red)
-                            }
-                        }
-                    }
-                }
-                .accessibilityLabel("Mark \(entry.task.title) as done")
-            }
-            if let error = model.syncError {
-                Text(error)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .overlay {
-            if model.today.isEmpty {
-                ContentUnavailableView("Nothing for today", systemImage: "sun.max")
-            }
-        }
-        .navigationTitle(model.focus.profile.map { "Today · \($0.name)" } ?? "Today")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                TextFieldLink(prompt: Text("New task")) {
-                    Label("Add Task", systemImage: "plus")
-                } onSubmit: { text in
-                    model.add(text)
-                }
-            }
         }
     }
 }

@@ -410,6 +410,33 @@ describe('POST /v1/changes', () => {
       expect(row).toMatchObject({ title: 'Buy milk', priority: 1, categoryId });
     });
 
+    it('keeps the do date the device set when the text names none', async () => {
+      const row = await rowOf('task', randomUUID(), {
+        rawInput: 'Call Sam',
+        inputAt: '2026-12-31T00:00:00.000Z',
+        inputTz: 'Australia/Melbourne',
+        needsParse: true,
+        doDate: { kind: 'floatingDate', date: '2026-12-31' },
+      });
+
+      expect(row).toMatchObject({
+        title: 'Call Sam',
+        doDate: { kind: 'floatingDate', date: '2026-12-31' },
+      });
+    });
+
+    it('lets a date in the text replace the one the device set', async () => {
+      const row = await rowOf('task', randomUUID(), {
+        rawInput: 'Call Sam tomorrow',
+        inputAt: '2026-12-31T00:00:00.000Z',
+        inputTz: 'Australia/Melbourne',
+        needsParse: true,
+        doDate: { kind: 'floatingDate', date: '2026-12-31' },
+      });
+
+      expect(row).toMatchObject({ doDate: { kind: 'floatingDate', date: '2027-01-01' } });
+    });
+
     it('refuses a parse request with no time zone', async () => {
       const response = await push(
         operation('task', randomUUID(), { rawInput: 'Buy milk', needsParse: true }),

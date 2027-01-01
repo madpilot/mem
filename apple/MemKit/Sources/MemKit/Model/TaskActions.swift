@@ -82,25 +82,31 @@ extension MemStore {
         return id
     }
 
-    /// Adds a task as raw text for the server to parse, where the parser can't run.
+    /// Adds a task as raw text for the server to parse, where the parser can't run. The category
+    /// and do date stand unless the text names its own, such as `#work` or `tomorrow`.
     @discardableResult
     public func addUnparsedTask(
         _ text: String,
         enteredAt: Date,
         timeZone: TimeZone,
+        categoryId: String? = nil,
+        doDate: TaskDate? = nil,
         id: String = UUID().uuidString.lowercased()
     ) throws -> String {
-        try write(
-            .task,
-            id: id,
-            fields: [
-                "rawInput": .string(text),
-                "inputAt": .string(
-                    enteredAt.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))),
-                "inputTz": .string(timeZone.identifier),
-                "needsParse": .bool(true),
-            ]
-        )
+        var fields: [String: JSONValue] = [
+            "rawInput": .string(text),
+            "inputAt": .string(
+                enteredAt.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))),
+            "inputTz": .string(timeZone.identifier),
+            "needsParse": .bool(true),
+        ]
+        if let categoryId {
+            fields["categoryId"] = .string(categoryId)
+        }
+        if let doDate {
+            fields["doDate"] = try JSONValue(encoding: doDate)
+        }
+        try write(.task, id: id, fields: fields)
         return id
     }
 

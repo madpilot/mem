@@ -11,6 +11,13 @@ import WidgetKit
 final class WatchModel: NSObject, WCSessionDelegate {
     private(set) var isSignedIn = false
     private(set) var today: [TodayEntry] = []
+    private(set) var inbox: [TaskItem] = []
+    private(set) var upcoming: [UpcomingDay] = []
+    /// The categories below the Inbox that the focus profile leaves showing, in tree order.
+    private(set) var outline: [OutlineRow] = []
+    /// Open tasks in each category, by category ID.
+    private(set) var counts: [String: Int] = [:]
+    private(set) var categoryNames: [String: String] = [:]
     private(set) var focus = Focus.none
     private(set) var isSyncing = false
     /// Why the last sync failed, or `nil` if it worked.
@@ -84,6 +91,17 @@ final class WatchModel: NSObject, WCSessionDelegate {
         if today != previous {
             WidgetCenter.shared.reloadAllTimelines()
         }
+        let categories = (try? store.categories()) ?? []
+        categoryNames = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name) })
+        outline = Today.outline(categories.filter { focus.shows($0) && !$0.isInbox })
+        counts = (try? store.openTaskCounts()) ?? [:]
+        inbox = categories.first(where: \.isInbox).map { tasks(inCategory: $0.id) } ?? []
+        upcoming = (try? store.upcoming(focus: focus)) ?? []
+    }
+
+    /// The open tasks filed in a category, without their sub-tasks.
+    func tasks(inCategory categoryId: String) -> [TaskItem] {
+        ((try? store.openTasks(inCategory: categoryId)) ?? []).filter { !$0.isSubTask }
     }
 
     func sync() async {
@@ -113,11 +131,23 @@ final class WatchModel: NSObject, WCSessionDelegate {
     }
 
     /// Saves dictated or typed text for the server to parse: the Watch has no JavaScriptCore to
-    /// run the parser.
-    func add(_ text: String) {
+    /// run the parser. It goes in the list it was added from, unless the text names another.
+    func add(_ text: String, to list: WatchList) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        try? store.addUnparsedTask(text, enteredAt: Date(), timeZone: .current)
+        let now = Date()
+        var categoryId: String?
+        var doDate: TaskDate?
+        switch list {
+        case .today:
+            doDate = .floatingDate(date: Today.localDate(of: now, in: .current))
+        case .category(let id):
+            categoryId = id
+        case .inbox, .upcoming:
+            break
+        }
+        try? store.addUnparsedTask(
+            text, enteredAt: now, timeZone: .current, categoryId: categoryId, doDate: doDate)
         reload()
         Task { await sync() }
     }
