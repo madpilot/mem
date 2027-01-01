@@ -40,6 +40,9 @@ public struct TaskItem: Identifiable, Equatable, Sendable {
     public var title: String
     public var notes: String?
     public var categoryId: String?
+    /// The task this is a sub-task of. Sub-tasks nest one level only, and share their parent's
+    /// category.
+    public var parentTaskId: String?
     public var priority: Int
     /// `nil` until the server places a task created on this device. It sorts last until then.
     public var position: String?
@@ -53,6 +56,7 @@ public struct TaskItem: Identifiable, Equatable, Sendable {
         title = row.fields["title"]?.stringValue ?? row.fields["rawInput"]?.stringValue ?? ""
         notes = row.fields["notes"]?.stringValue
         categoryId = row.fields["categoryId"]?.stringValue
+        parentTaskId = row.fields["parentTaskId"]?.stringValue
         priority = row.fields["priority"]?.intValue ?? 3
         position = row.fields["position"]?.stringValue
         doDate = row.fields["doDate"]?.decoded(as: TaskDate.self)
@@ -61,6 +65,7 @@ public struct TaskItem: Identifiable, Equatable, Sendable {
     }
 
     public var isCompleted: Bool { completedAt != nil }
+    public var isSubTask: Bool { parentTaskId != nil }
 }
 
 /// A task on the Today list.

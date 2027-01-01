@@ -14,7 +14,6 @@ struct UpcomingView: View {
         let today = Today.localDate(of: Date(), in: .current)
         let days = Upcoming.everyDay(model.upcoming, from: today, count: Self.minimumDays)
         let busy = Set(days.filter { !$0.tasks.isEmpty }.map(\.date))
-        let categories = model.categories
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
                 WeekStrip(
@@ -24,13 +23,11 @@ struct UpcomingView: View {
                 List {
                     ForEach(days) { day in
                         Section {
-                            ForEach(day.tasks) { task in
-                                TaskRow(
-                                    task: task,
-                                    category: task.categoryId.flatMap { categories[$0] },
-                                    hidesDoDate: true,
-                                    list: day.tasks)
-                            }
+                            // Each day nests on its own: a sub-task planned for another day than
+                            // its parent shows on its own day too.
+                            NestedTaskRows(
+                                rows: model.nested(day.tasks), showsCategory: true,
+                                hidesDoDate: true)
                         } header: {
                             UpcomingHeader(
                                 title: DayText.header(day.date), isEmpty: day.tasks.isEmpty
@@ -46,7 +43,7 @@ struct UpcomingView: View {
                 withAnimation { proxy.scrollTo(day, anchor: .top) }
             }
         }
-        .selectionMode(taskIds: model.upcoming.flatMap(\.tasks).map(\.id))
+        .selectionMode(taskIds: model.upcoming.flatMap { model.nested($0.tasks) }.map(\.id))
         .navigationTitle("Upcoming")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $choosingMonth) {

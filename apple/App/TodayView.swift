@@ -5,30 +5,20 @@ struct TodayView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let categories = model.categories
-        let overdue = model.today.filter(\.overdue)
-        let due = model.today.filter { !$0.overdue }
+        // A sub-task nests beneath its parent in either section, so it's never listed twice.
+        let parents = Set(model.today.map(\.id))
+        let overdue = model.nested(model.today.filter(\.overdue).map(\.task), parents: parents)
+        let due = model.nested(model.today.filter { !$0.overdue }.map(\.task), parents: parents)
         List {
             if !overdue.isEmpty {
                 Section {
-                    ForEach(overdue) { entry in
-                        TaskRow(
-                            task: entry.task,
-                            category: entry.task.categoryId.flatMap { categories[$0] },
-                            list: overdue.map(\.task))
-                    }
+                    NestedTaskRows(rows: overdue, showsCategory: true)
                 } header: {
                     DayHeader(text: "Overdue")
                 }
             }
             Section {
-                ForEach(due) { entry in
-                    TaskRow(
-                        task: entry.task,
-                        category: entry.task.categoryId.flatMap { categories[$0] },
-                        hidesDoDate: true,
-                        list: due.map(\.task))
-                }
+                NestedTaskRows(rows: due, showsCategory: true, hidesDoDate: true)
             } header: {
                 DayHeader(text: DayText.header(Today.localDate(of: Date(), in: .current)))
             }
@@ -42,9 +32,9 @@ struct TodayView: View {
             }
         }
         .refreshable { await model.sync() }
-        .selectionMode(taskIds: model.today.map(\.id))
+        .selectionMode(taskIds: (overdue + due).map(\.id))
         .navigationTitle("Today")
-        .navigationSubtitle(TaskCount.describe(model.today.count))
+        .navigationSubtitle(TaskCount.describe(overdue.count + due.count))
     }
 }
 

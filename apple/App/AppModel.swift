@@ -20,8 +20,10 @@ final class AppModel {
     private(set) var phase: Phase
     private(set) var today: [TodayEntry] = []
     private(set) var outline: [OutlineRow] = []
-    private(set) var inbox: [TaskItem] = []
+    private(set) var inbox: [NestedTask] = []
     private(set) var upcoming: [UpcomingDay] = []
+    /// Every task, done or not, for nesting sub-tasks in the lists without a read per list.
+    private(set) var allTasks: [TaskItem] = []
     /// Open tasks in each category, by category ID.
     private(set) var counts: [String: Int] = [:]
     private(set) var alarmedTaskIds: Set<String> = []
@@ -312,9 +314,10 @@ final class AppModel {
             revision += 1
             let categories = try store.categories()
             outline = Today.outline(categories)
+            allTasks = try store.tasks()
             inbox =
                 try categories.first(where: \.isInbox).map {
-                    try store.openTasks(inCategory: $0.id)
+                    try store.nestedOpenTasks(inCategory: $0.id)
                 } ?? []
             upcoming = try store.upcoming()
             counts = try store.openTaskCounts()
@@ -384,12 +387,16 @@ final class AppModel {
     }
 
     /// Adds a task from a line of text, with what quick add set beside it. `adjust` applies what
-    /// was picked in quick add's chips, over what the parser read. `adjust` applies what was picked in quick add's chips,
-    /// over what the parser read.
+    /// was picked in quick add's chips, over what the parser read. With `parentId`, it's a
+    /// sub-task of that task.
     func add(
         _ text: String, notes: String = "", reminders: [NewReminder] = [],
-        adjust: (TaskDraft) -> TaskDraft = { $0 }
+        parentId: String? = nil, adjust: (TaskDraft) -> TaskDraft = { $0 }
     ) {
+        if let parentId {
+            addSubTask(text, notes: notes, reminders: reminders, to: parentId, adjust: adjust)
+            return
+        }
         var result: AddedTask?
         perform {
             if let draft = preview(text) {
@@ -413,6 +420,25 @@ final class AppModel {
         }
     }
 
+    /// No toast confirms a sub-task: it appears in the parent's sheet, just behind quick add.
+    private func addSubTask(
+        _ text: String, notes: String, reminders: [NewReminder], to parentId: String,
+        adjust: (TaskDraft) -> TaskDraft
+    ) {
+        // Without the parser the whole line is the title; the server can't parse a sub-task
+        // later, as it only reads raw text for a task of its own.
+        let draft = adjust(preview(text) ?? TaskDraft(title: text))
+        // Text that was all date, such as "tomorrow", leaves no title, which the server refuses.
+        guard !draft.title.isEmpty else { return }
+        perform {
+            guard let id = try store.addSubTask(draft, to: parentId, notes: notes) else { return }
+            for reminder in reminders where reminder.fits(draft) {
+                try store.addAlarm(
+                    taskId: id, trigger: reminder.trigger, isPriority: reminder.isPriority)
+            }
+        }
+    }
+
     /// Closes quick add and opens the task it just added.
     func openAdded(_ task: AddedTask) {
         added = nil
@@ -431,7 +457,26 @@ final class AppModel {
     }
 
     func delete(_ task: TaskItem) {
-        perform { try store.delete(.task, id: task.id) }
+        perform { try store.deleteTask(id: task.id) }
+    }
+
+    /// Completing this task should ask whether its open sub-tasks are done too.
+    func asksAboutSubTasks(_ task: TaskItem) -> Bool {
+        !task.isCompleted && (subTaskProgress(of: task.id)?.open ?? 0) > 0
+    }
+
+    func complete(_ task: TaskItem, includingSubTasks: Bool) {
+        perform { try store.complete(taskId: task.id, includingSubTasks: includingSubTasks) }
+    }
+
+    func subTasks(of taskId: String) -> [TaskItem] {
+        _ = revision
+        return (try? store.subTasks(of: taskId)) ?? []
+    }
+
+    func subTaskProgress(of taskId: String) -> SubTaskProgress? {
+        _ = revision
+        return try? store.subTaskProgress(of: taskId)
     }
 
     func edit(_ taskId: String, _ edit: TaskEdit) {
@@ -531,7 +576,7 @@ final class AppModel {
         selection = nil
         perform {
             for id in ids {
-                try store.delete(.task, id: id)
+                try store.deleteTask(id: id)
             }
         }
     }
@@ -609,8 +654,14 @@ final class AppModel {
         (try? store.search(query)) ?? []
     }
 
-    func openTasks(in category: CategoryItem) -> [TaskItem] {
-        (try? store.openTasks(inCategory: category.id)) ?? []
+    /// `tasks` with their open sub-tasks beneath them, as every list shows them.
+    func nested(_ tasks: [TaskItem], parents: Set<String>? = nil) -> [NestedTask] {
+        Today.nested(tasks, all: allTasks, parents: parents)
+    }
+
+    func openTasks(in category: CategoryItem) -> [NestedTask] {
+        _ = revision
+        return (try? store.nestedOpenTasks(inCategory: category.id)) ?? []
     }
 
     /// Writes locally, shows the result straight away, then syncs it.
