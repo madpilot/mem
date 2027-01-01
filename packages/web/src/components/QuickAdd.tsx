@@ -1,16 +1,21 @@
-import { MatchKind, parse } from '@mem/parser';
-import type { Match } from '@mem/parser';
+import { parse } from '@mem/parser';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import type { SubmitEvent, ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { KeyboardEvent, SubmitEvent } from 'react';
+import type { TaskDate } from '../api.js';
 import { describeDate } from '../dates.js';
 import { useDependencies } from '../dependencies.js';
 import { useEdits } from '../edits.js';
+import { outline } from '../lists.js';
 import { useCategories, useTodayDate } from '../queries.js';
 import { newTaskFrom } from '../quick-add.js';
-import type { AddPreset } from '../quick-add.js';
-import { CalendarIcon, FlagIcon, HashIcon } from './Icons.js';
+import type { AddPreset, Choices } from '../quick-add.js';
+import { SuggestionKind, complete, suggestionsAt } from '../suggestions.js';
+import type { CategoryRow, Suggestion } from '../suggestions.js';
+import { CalendarIcon, FlagIcon, HashIcon, InboxIcon, MoreIcon, NotesIcon } from './Icons.js';
+import { Menu } from './Menu.js';
 import styles from './QuickAdd.module.css';
+import { SchedulePicker } from './SchedulePicker.js';
 
 export type QuickAddProps = {
   preset: AddPreset;
@@ -18,36 +23,49 @@ export type QuickAddProps = {
   close: () => void;
 };
 
-type ChipProps = {
-  label: string;
-  icon?: ReactNode;
-  /** The token in the text that set this, which the chip can put back into the title. */
-  match: Match | undefined;
-  onKeep: (match: Match) => void;
+/** Which date a schedule picker is open for. */
+enum DateField {
+  DoDate = 'doDate',
+  Deadline = 'deadline',
+}
+
+const PRIORITY_CLASS: Record<number, string | undefined> = {
+  1: styles.priority1,
+  2: styles.priority2,
+  3: styles.priority3,
 };
 
-const Chip = ({ label, icon, match, onKeep }: ChipProps) => (
-  <li className={styles.chip}>
-    {icon}
-    {label}
-    {match !== undefined && (
-      <button
-        type="button"
-        className={styles.keep}
-        aria-label={`Keep “${match.text}” in the title`}
-        onClick={() => {
-          onKeep(match);
-        }}
-      >
-        ×
-      </button>
-    )}
-  </li>
-);
+type Range = {
+  start: number;
+  end: number;
+};
+
+type HighlightProps = {
+  text: string;
+  ranges: Array<Range>;
+};
+
+/** The text as the input shows it, with each token the parser read drawn in the accent colour. */
+const Highlight = ({ text, ranges }: HighlightProps) => {
+  const pieces = [];
+  let at = 0;
+  for (const { start, end } of [...ranges].sort((a, b) => a.start - b.start)) {
+    pieces.push(<span key={`t${String(at)}`}>{text.slice(at, start)}</span>);
+    pieces.push(
+      <mark key={`m${String(start)}`} className={styles.token}>
+        {text.slice(start, end)}
+      </mark>,
+    );
+    at = end;
+  }
+  pieces.push(<span key={`t${String(at)}`}>{text.slice(at)}</span>);
+  return <>{pieces}</>;
+};
 
 /**
- * One line of text, read by the parser as it's typed, with a chip for each thing it found. A chip's
- * × leaves its token in the title instead. Stays open after adding, for the next task.
+ * One line of text, read by the parser as it's typed, as the apps' quick add reads it: tokens it
+ * understood are highlighted, `#` and `!!` offer suggestions, and the chips below show and change
+ * what the task will get. Stays open after adding, for the next task.
  */
 export const QuickAdd = ({ preset, close }: QuickAddProps) => {
   const { api, now, timeZone, locale } = useDependencies();
@@ -55,26 +73,58 @@ export const QuickAdd = ({ preset, close }: QuickAddProps) => {
   const queryClient = useQueryClient();
   const categories = useCategories().data ?? [];
   const today = useTodayDate();
+  const input = useRef<HTMLInputElement>(null);
+  const mirror = useRef<HTMLDivElement>(null);
   const [text, setText] = useState('');
-  const [skip, setSkip] = useState<Array<MatchKind>>([]);
+  const [caret, setCaret] = useState(0);
+  const [pendingCaret, setPendingCaret] = useState<number | undefined>();
+  const [highlighted, setHighlighted] = useState(0);
+  const [choices, setChoices] = useState<Choices>({});
+  const [showsNotes, setShowsNotes] = useState(false);
+  const [picking, setPicking] = useState<DateField | undefined>();
   const [saving, setSaving] = useState(false);
 
+  const live = categories.filter((category) => category.archivedAt === null);
+  const inbox = live.find((category) => category.isInbox);
+  const rows: Array<CategoryRow> = [
+    ...(inbox === undefined ? [] : [{ category: inbox, depth: 0 }]),
+    ...outline(categories),
+  ];
   const draft = parse({
     text,
     now: now(),
     tz: timeZone,
-    categories: categories
-      .filter((category) => category.archivedAt === null)
-      .map(({ id, name }) => ({ id, name })),
-    skip,
+    categories: live.map(({ id, name }) => ({ id, name })),
   });
-  const task = newTaskFrom(draft, preset);
-  const matched = (kind: MatchKind) => draft.matches.find((match) => match.kind === kind);
-  const category = categories.find((candidate) =>
+  const task = newTaskFrom(draft, preset, choices);
+  const category = live.find((candidate) =>
     task.categoryId === undefined ? candidate.isInbox : candidate.id === task.categoryId,
   );
-  const keep = (match: Match) => {
-    setSkip([...skip, match.kind]);
+  const query = suggestionsAt(text, caret, rows);
+  const suggestions = query?.suggestions ?? [];
+
+  useLayoutEffect(() => {
+    if (pendingCaret !== undefined) {
+      input.current?.setSelectionRange(pendingCaret, pendingCaret);
+      setCaret(pendingCaret);
+      setPendingCaret(undefined);
+    }
+  }, [pendingCaret]);
+
+  const choose = (suggestion: Suggestion) => {
+    if (query === undefined) {
+      return;
+    }
+    const completed = complete(text, query, suggestion);
+    setText(completed.text);
+    setPendingCaret(completed.caret);
+    setHighlighted(0);
+    // The text now says it, so it wins over an earlier chip choice.
+    setChoices(
+      suggestion.kind === SuggestionKind.Category
+        ? { ...choices, categoryId: undefined }
+        : { ...choices, priority: undefined },
+    );
   };
 
   const add = (event: SubmitEvent) => {
@@ -88,7 +138,8 @@ export const QuickAdd = ({ preset, close }: QuickAddProps) => {
       .then(
         async () => {
           setText('');
-          setSkip([]);
+          setChoices({});
+          setShowsNotes(false);
           await queryClient.invalidateQueries();
         },
         (error: unknown) => {
@@ -100,59 +151,209 @@ export const QuickAdd = ({ preset, close }: QuickAddProps) => {
       });
   };
 
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape') {
+      close();
+      return;
+    }
+    if (suggestions.length === 0) {
+      return;
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      setHighlighted((highlighted + step + suggestions.length) % suggestions.length);
+      return;
+    }
+    // While suggestions are listed, Return takes the highlighted one, as in the apps.
+    const suggestion = suggestions[Math.min(highlighted, suggestions.length - 1)];
+    if ((event.key === 'Enter' || event.key === 'Tab') && suggestion !== undefined) {
+      event.preventDefault();
+      choose(suggestion);
+    }
+  };
+
+  const setDate = (field: DateField, date: TaskDate | null) => {
+    setChoices(
+      field === DateField.DoDate
+        ? { ...choices, doDate: { value: date } }
+        : { ...choices, deadline: { value: date } },
+    );
+  };
+
+  const suggestionIcon = (suggestion: Suggestion) => {
+    if (suggestion.kind === SuggestionKind.Priority) {
+      return (
+        <FlagIcon
+          className={[styles.suggestionIcon, PRIORITY_CLASS[suggestion.priority ?? 4]].join(' ')}
+        />
+      );
+    }
+    return suggestion.category?.isInbox === true ? (
+      <InboxIcon className={styles.suggestionIcon} />
+    ) : (
+      <HashIcon className={styles.suggestionIcon} />
+    );
+  };
+
   return (
     <form className={styles.form} onSubmit={add}>
-      <input
-        className={styles.input}
-        aria-label="New task"
-        placeholder="Task name"
-        // Quick add only opens when asked for, so typing should go straight into it.
-        autoFocus
-        value={text}
-        onChange={(event) => {
-          setText(event.target.value);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            close();
-          }
-        }}
-      />
-      {text !== '' && (
-        <ul className={styles.chips} aria-label="What the task will get">
-          {category !== undefined && (
-            <Chip
-              label={category.name}
-              icon={<HashIcon className={styles.icon} />}
-              match={matched(MatchKind.Category)}
-              onKeep={keep}
-            />
-          )}
-          {task.priority !== 3 && (
-            <Chip
-              label={`Priority ${String(task.priority)}`}
-              match={matched(MatchKind.Priority)}
-              onKeep={keep}
-            />
-          )}
-          {task.doDate !== undefined && (
-            <Chip
-              label={describeDate(task.doDate, today, timeZone, locale)}
-              icon={<CalendarIcon className={styles.icon} />}
-              match={matched(MatchKind.DoDate)}
-              onKeep={keep}
-            />
-          )}
-          {task.deadline !== undefined && (
-            <Chip
-              label={`Due ${describeDate(task.deadline, today, timeZone, locale)}`}
-              icon={<FlagIcon className={styles.icon} />}
-              match={matched(MatchKind.Deadline)}
-              onKeep={keep}
-            />
-          )}
+      {suggestions.length > 0 && (
+        <ul className={styles.suggestions} role="listbox" aria-label="Suggestions">
+          {suggestions.map((suggestion, index) => (
+            <li
+              key={suggestion.insert}
+              role="option"
+              aria-selected={index === highlighted}
+              className={
+                index === highlighted
+                  ? [styles.suggestion, styles.top].join(' ')
+                  : styles.suggestion
+              }
+              onMouseDown={(event) => {
+                // Keeps focus in the input, where typing carries on.
+                event.preventDefault();
+                choose(suggestion);
+              }}
+            >
+              <span className={styles[`indent${String(Math.min(suggestion.depth, 4))}`]} />
+              {suggestionIcon(suggestion)}
+              {suggestion.label}
+            </li>
+          ))}
         </ul>
       )}
+      <div className={styles.field}>
+        <div className={styles.mirror} ref={mirror} aria-hidden="true">
+          <Highlight text={text} ranges={draft.matches} />
+        </div>
+        <input
+          ref={input}
+          className={styles.input}
+          aria-label="New task"
+          placeholder="Task name"
+          // Quick add only opens when asked for, so typing should go straight into it.
+          autoFocus
+          autoComplete="off"
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+            setCaret(event.target.selectionStart ?? event.target.value.length);
+            setHighlighted(0);
+          }}
+          onSelect={(event) => {
+            setCaret(event.currentTarget.selectionStart ?? 0);
+          }}
+          onScroll={(event) => {
+            if (mirror.current !== null) {
+              mirror.current.scrollLeft = event.currentTarget.scrollLeft;
+            }
+          }}
+          onKeyDown={onKeyDown}
+        />
+      </div>
+      {showsNotes && (
+        <textarea
+          className={styles.notes}
+          aria-label="Description"
+          placeholder="Description"
+          rows={2}
+          value={choices.notes ?? ''}
+          onChange={(event) => {
+            setChoices({ ...choices, notes: event.target.value });
+          }}
+        />
+      )}
+      <div className={styles.chips} role="group" aria-label="What the task will get">
+        <Menu
+          label="More options"
+          trigger={<MoreIcon className={styles.moreIcon} />}
+          triggerClassName={styles.more}
+          items={[
+            ...(showsNotes
+              ? []
+              : [
+                  {
+                    label: 'Description',
+                    icon: <NotesIcon className={styles.menuIcon} />,
+                    onSelect: () => {
+                      setShowsNotes(true);
+                    },
+                  },
+                ]),
+            ...[1, 2, 3, 4].map((priority) => ({
+              label: `Priority ${String(priority)}`,
+              icon: <FlagIcon className={[styles.menuIcon, PRIORITY_CLASS[priority]].join(' ')} />,
+              onSelect: () => {
+                setChoices({ ...choices, priority });
+              },
+            })),
+            ...(task.deadline === undefined
+              ? [
+                  {
+                    label: 'Deadline',
+                    icon: <FlagIcon className={styles.menuIcon} />,
+                    onSelect: () => {
+                      setPicking(DateField.Deadline);
+                    },
+                  },
+                ]
+              : []),
+          ]}
+        />
+        <label className={styles.chip}>
+          {category?.isInbox === false ? (
+            <HashIcon className={styles.chipIcon} />
+          ) : (
+            <InboxIcon className={styles.chipIcon} />
+          )}
+          <select
+            className={styles.select}
+            aria-label="Category"
+            value={category?.id ?? ''}
+            onChange={(event) => {
+              const id = event.target.value;
+              setChoices({ ...choices, categoryId: { value: id === inbox?.id ? undefined : id } });
+            }}
+          >
+            {rows.map(({ category: row, depth }) => (
+              <option key={row.id} value={row.id}>
+                {`${'\u00a0\u00a0\u00a0'.repeat(depth)}${row.name}`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className={styles.chip}
+          aria-label="Do date"
+          onClick={() => {
+            setPicking(DateField.DoDate);
+          }}
+        >
+          <CalendarIcon className={styles.chipIcon} />
+          {task.doDate === undefined ? 'Date' : describeDate(task.doDate, today, timeZone, locale)}
+        </button>
+        {task.priority !== 3 && (
+          <span className={[styles.chip, PRIORITY_CLASS[task.priority]].join(' ')}>
+            <FlagIcon className={styles.chipIcon} />
+            {`Priority ${String(task.priority)}`}
+          </span>
+        )}
+        {task.deadline !== undefined && (
+          <button
+            type="button"
+            className={styles.chip}
+            aria-label="Deadline"
+            onClick={() => {
+              setPicking(DateField.Deadline);
+            }}
+          >
+            <FlagIcon className={styles.chipIcon} />
+            {describeDate(task.deadline, today, timeZone, locale)}
+          </button>
+        )}
+      </div>
       <div className={styles.buttons}>
         <button type="button" className={styles.cancel} onClick={close}>
           Cancel
@@ -161,6 +362,19 @@ export const QuickAdd = ({ preset, close }: QuickAddProps) => {
           Add task
         </button>
       </div>
+      {picking !== undefined && (
+        <SchedulePicker
+          title={picking === DateField.DoDate ? 'Do Date' : 'Deadline'}
+          value={(picking === DateField.DoDate ? task.doDate : task.deadline) ?? null}
+          onPick={(date) => {
+            setDate(picking, date);
+          }}
+          close={() => {
+            setPicking(undefined);
+            input.current?.focus();
+          }}
+        />
+      )}
     </form>
   );
 };

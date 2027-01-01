@@ -1,0 +1,243 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 8vh 16px 16px;
+  background: rgb(0 0 0 / 20%);
+  overflow-y: auto;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(400px, 100%);
+  padding: 14px 16px 18px;
+  border-radius: 16px;
+  background: var(--grouped);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 25%);
+}
+
+.header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.round {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--secondary);
+  cursor: pointer;
+}
+
+.roundIcon {
+  width: 16px;
+  height: 16px;
+}
+
+.done {
+  justify-self: end;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: var(--card);
+  overflow: hidden;
+}
+
+.typed {
+  padding: 12px 14px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.typed:focus {
+  outline: none;
+}
+
+.parsed {
+  padding: 10px 14px;
+  border: none;
+  border-top: 1px solid var(--separator);
+  background: none;
+  color: var(--accent);
+  text-align: left;
+  cursor: pointer;
+}
+
+.quick {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 11px 14px;
+  border: none;
+  border-bottom: 1px solid var(--separator);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.quick:last-child {
+  border-bottom: none;
+}
+
+.quick:hover {
+  background: var(--hover);
+}
+
+.quickName {
+  flex: 1;
+  font-weight: 500;
+}
+
+.quickDetail {
+  color: var(--secondary);
+  font-size: 0.9375rem;
+}
+
+.today,
+.tomorrow,
+.later,
+.none {
+  width: 24px;
+  height: 24px;
+}
+
+.today {
+  color: var(--today);
+}
+
+.tomorrow {
+  color: var(--priority-2);
+}
+
+.later {
+  color: light-dark(#af52de, #bf5af2);
+}
+
+.none {
+  color: var(--secondary);
+}
+
+.month {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 12px 10px 4px 16px;
+}
+
+.monthName {
+  flex: 1;
+  font-weight: 600;
+}
+
+.step {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.stepIcon {
+  width: 18px;
+  height: 18px;
+}
+
+.back .stepIcon {
+  transform: rotate(90deg);
+}
+
+.forward .stepIcon {
+  transform: rotate(-90deg);
+}
+
+.calendar {
+  width: 100%;
+  padding: 0 8px 8px;
+  border-spacing: 0;
+  text-align: center;
+}
+
+.weekday {
+  padding: 4px 0;
+  color: var(--secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.day {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  font-size: 1.0625rem;
+  cursor: pointer;
+}
+
+.day:hover {
+  background: var(--hover);
+}
+
+.isToday {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.selected,
+.selected:hover {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.timeRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 11px 14px;
+  border-top: 1px solid var(--separator);
+}
+
+.time {
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background: var(--selected);
+  color: inherit;
+  font: inherit;
+}

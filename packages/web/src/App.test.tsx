@@ -315,8 +315,11 @@ describe('App', () => {
       const input = await openQuickAdd();
 
       await userEvent.type(input, 'Buy milk #Work !!1');
-      const chips = screen.getByRole('list', { name: 'What the task will get' });
-      expect(within(chips).getByText('Work')).toBeDefined();
+      const chips = screen.getByRole('group', { name: 'What the task will get' });
+      expect(within(chips).getByRole('combobox', { name: 'Category' })).toHaveProperty(
+        'value',
+        work.id,
+      );
       expect(within(chips).getByText('Priority 1')).toBeDefined();
       await userEvent.keyboard('{Enter}');
 
@@ -328,16 +331,68 @@ describe('App', () => {
       });
     });
 
-    it('keeps a token in the title when its chip is taken off', async () => {
+    it('finishes a category from its suggestion', async () => {
+      subject('/inbox');
+      const input = await openQuickAdd();
+
+      await userEvent.type(input, 'Call Sam #w');
+      const suggestions = screen.getByRole('listbox', { name: 'Suggestions' });
+      expect(within(suggestions).getByRole('option', { name: 'Work' })).toBeDefined();
+      await userEvent.keyboard('{Enter}');
+
+      expect(input).toHaveProperty('value', 'Call Sam #Work ');
+      expect(screen.queryByRole('listbox', { name: 'Suggestions' })).toBeNull();
+    });
+
+    it('takes the category chosen on its chip over the one in the text', async () => {
       subject('/inbox');
       const input = await openQuickAdd();
       await userEvent.type(input, 'Call #Work');
 
-      await userEvent.click(screen.getByRole('button', { name: 'Keep “#Work” in the title' }));
-      await userEvent.type(input, '{Enter}');
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Category' }), inbox.id);
+      await userEvent.click(
+        within(screen.getByRole('main')).getByRole('button', { name: 'Add task' }),
+      );
 
       await waitFor(() => {
-        expect(api.created).toEqual([{ title: 'Call #Work', priority: 3 }]);
+        expect(api.created).toEqual([{ title: 'Call', priority: 3 }]);
+      });
+    });
+
+    it('gives the task the do date picked on its chip', async () => {
+      subject('/inbox');
+      const input = await openQuickAdd();
+      await userEvent.type(input, 'Water the plants');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Do date' }));
+      const picker = screen.getByRole('dialog', { name: 'Do Date' });
+      await userEvent.click(within(picker).getByRole('button', { name: /^Tomorrow/ }));
+      await userEvent.click(within(picker).getByRole('button', { name: 'Done' }));
+      await userEvent.click(
+        within(screen.getByRole('main')).getByRole('button', { name: 'Add task' }),
+      );
+
+      await waitFor(() => {
+        expect(api.created).toEqual([
+          { title: 'Water the plants', priority: 3, doDate: on('2027-01-02') },
+        ]);
+      });
+    });
+
+    it('adds a description from More options', async () => {
+      subject('/inbox');
+      const input = await openQuickAdd();
+      await userEvent.type(input, 'Buy milk');
+
+      await userEvent.click(screen.getByRole('button', { name: 'More options' }));
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Description' }));
+      await userEvent.type(screen.getByRole('textbox', { name: 'Description' }), 'Oat, not soy');
+      await userEvent.click(
+        within(screen.getByRole('main')).getByRole('button', { name: 'Add task' }),
+      );
+
+      await waitFor(() => {
+        expect(api.created).toEqual([{ title: 'Buy milk', priority: 3, notes: 'Oat, not soy' }]);
       });
     });
 

@@ -4,14 +4,36 @@
   gap: 10px;
 }
 
+/* The input's text is drawn by the mirror behind it, so tokens can be coloured. */
+.field {
+  position: relative;
+}
+
+.mirror,
 .input {
   width: 100%;
+  margin: 0;
   padding: 4px 0;
   border: none;
-  background: none;
-  color: inherit;
   font: inherit;
   font-size: 1.25rem;
+  letter-spacing: normal;
+  white-space: pre;
+}
+
+.mirror {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--text);
+  pointer-events: none;
+}
+
+.input {
+  position: relative;
+  background: none;
+  color: transparent;
+  caret-color: var(--text);
 }
 
 .input:focus {
@@ -22,13 +44,101 @@
   color: var(--tertiary);
 }
 
+.token {
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.suggestion {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 9px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.top {
+  background: var(--selected);
+}
+
+.indent1 {
+  width: 10px;
+}
+
+.indent2 {
+  width: 34px;
+}
+
+.indent3 {
+  width: 58px;
+}
+
+.indent4 {
+  width: 82px;
+}
+
+.indent0 {
+  display: none;
+}
+
+.suggestionIcon {
+  width: 20px;
+  height: 20px;
+  color: var(--secondary);
+}
+
+.notes {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--secondary);
+  font: inherit;
+  resize: none;
+}
+
+.notes:focus {
+  outline: none;
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin: 0;
+  align-items: center;
+}
+
+.more {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
   padding: 0;
-  list-style: none;
+  border: 1px solid var(--separator);
+  border-radius: 50%;
+  background: none;
+  color: var(--secondary);
+  cursor: pointer;
+}
+
+.moreIcon {
+  width: 16px;
+  height: 16px;
+}
+
+.menuIcon {
+  width: 16px;
+  height: 16px;
 }
 
 .chip {
@@ -39,21 +149,39 @@
   padding: 5px 10px;
   border: 1px solid var(--separator);
   border-radius: 999px;
+  background: none;
   color: var(--secondary);
   font-size: 0.9375rem;
+  cursor: pointer;
 }
 
-.icon {
+.chipIcon {
+  flex: none;
   width: 15px;
   height: 15px;
 }
 
-.keep {
-  padding: 0 2px;
+.select {
+  max-width: 180px;
+  padding: 0;
   border: none;
   background: none;
   color: inherit;
+  font: inherit;
   cursor: pointer;
+  appearance: none;
+}
+
+.priority1 {
+  color: var(--priority-1);
+}
+
+.priority2 {
+  color: var(--priority-2);
+}
+
+.priority3 {
+  color: var(--priority-3);
 }
 
 .buttons {
