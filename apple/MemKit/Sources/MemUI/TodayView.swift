@@ -9,6 +9,7 @@ struct TodayView: View {
         let parents = Set(model.today.map(\.id))
         let overdue = model.nested(model.today.filter(\.overdue).map(\.task), parents: parents)
         let due = model.nested(model.today.filter { !$0.overdue }.map(\.task), parents: parents)
+        let today = Today.localDate(of: Date(), in: .current)
         List {
             if !overdue.isEmpty {
                 Section {
@@ -19,8 +20,9 @@ struct TodayView: View {
             }
             Section {
                 NestedTaskRows(rows: due, showsCategory: true, hidesDoDate: true)
+                AddTaskRow(preset: AddPreset(day: today))
             } header: {
-                DayHeader(text: DayText.header(Today.localDate(of: Date(), in: .current)))
+                DayHeader(text: DayText.header(today))
             }
         }
         .listStyle(.plain)

@@ -8,6 +8,10 @@ struct AddTaskView: View {
     @Environment(\.dismiss) private var dismiss
     /// Adds sub-tasks of this task, which take its category, instead of tasks of their own.
     var parentId: String? = nil
+    /// What a task gets when neither the text nor a chip says otherwise: the list it's added from.
+    var preset = AddPreset()
+    /// Set when the editor sits in a list rather than a sheet; called to put the row back.
+    var close: (() -> Void)? = nil
     @State private var text = AttributedString()
     @State private var priority: Int?
     @State private var categoryId: String?
@@ -45,26 +49,46 @@ struct AddTaskView: View {
         var id: String { rawValue }
     }
 
+    /// Where the editor draws its first line, which differs between UIKit and AppKit.
+    #if os(macOS)
+        private static let placeholderInset = EdgeInsets(top: 0, leading: 5, bottom: 0, trailing: 0)
+    #else
+        private static let placeholderInset = EdgeInsets(top: 8, leading: 5, bottom: 0, trailing: 0)
+    #endif
+
+    /// In a list, the title matches the rows around it.
+    private var titleFont: Font { close == nil ? .title3 : .body }
+
+    private var editorHeight: CGFloat {
+        if close != nil {
+            return 30
+        }
+        return showsNotes ? 44 : 56
+    }
+
     var body: some View {
         let plain = String(text.characters)
-        let draft = model.preview(plain).map(adjusted)
+        // Empty text still gets a draft, so the chips show the list's category and day and
+        // whatever was picked before typing.
+        let draft =
+            plain.isEmpty ? adjusted(TaskDraft(title: "")) : model.preview(plain).map(adjusted)
         let listed = suggestions(plain)
+        let isEmpty = draft?.title.isEmpty ?? plain.trimmingCharacters(in: .whitespaces).isEmpty
         VStack(alignment: .leading, spacing: 10) {
             if !listed.isEmpty {
                 SuggestionList(suggestions: listed) { pick($0, in: plain) }
             }
             TextEditor(text: $text)
                 .focused($focused)
-                .font(.title3)
+                .font(titleFont)
                 .scrollContentBackground(.hidden)
-                .frame(height: showsNotes ? 44 : 56)
+                .frame(height: editorHeight)
                 .overlay(alignment: .topLeading) {
                     if plain.isEmpty {
                         Text(parentId == nil ? "Task name" : "Sub-task name")
-                            .font(.title3)
+                            .font(titleFont)
                             .foregroundStyle(.tertiary)
-                            .padding(.top, 8)
-                            .padding(.leading, 5)
+                            .padding(Self.placeholderInset)
                             .allowsHitTesting(false)
                     }
                 }
@@ -96,6 +120,13 @@ struct AddTaskView: View {
                             moreMenu(draft)
                             chips(draft)
                         }
+                        .padding(.vertical, 2)
+                        .menuIndicator(.hidden)
+                        #if os(macOS)
+                            // A Mac menu draws a bordered pop-up button around its label.
+                            .menuStyle(.button)
+                            .buttonStyle(.plain)
+                        #endif
                     }
                     .scrollIndicators(.hidden)
                     // A chip added from a sheet can land past the edge, so bring it into view.
@@ -104,22 +135,43 @@ struct AddTaskView: View {
                         withAnimation { scroller.scrollTo(id, anchor: .trailing) }
                     }
                 }
-                Button(action: save) {
-                    Image(systemName: "plus")
-                        .font(.title3.weight(.semibold))
-                        .frame(width: 36, height: 36)
+                if close == nil {
+                    Button(action: save) {
+                        Image(systemName: "plus")
+                            .font(.title3.weight(.semibold))
+                            .frame(width: 36, height: 36)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.circle)
+                    .disabled(isEmpty)
+                    .accessibilityLabel("Add task")
                 }
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.circle)
-                .disabled(
-                    draft?.title.isEmpty ?? plain.trimmingCharacters(in: .whitespaces).isEmpty
-                )
-                .accessibilityLabel("Add task")
+            }
+            // In a list, the buttons get a line of their own so the chips keep their room.
+            if let close {
+                HStack {
+                    Spacer()
+                    Button("Cancel", action: close)
+                        .buttonStyle(.bordered)
+                    Button("Add task", action: save)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(isEmpty)
+                }
             }
         }
-        .padding(.horizontal)
-        .padding(.top, 20)
+        .padding(.horizontal, close == nil ? 16 : 0)
+        .padding(.top, close == nil ? 20 : 4)
+        .padding(.bottom, close == nil ? 0 : 4)
         .tint(Theme.accent)
+        // A Mac sheet has no swipe down to close it.
+        .onKeyPress(.escape) {
+            if let close {
+                close()
+            } else {
+                dismiss()
+            }
+            return .handled
+        }
         .presentationDetents(
             [Self.compact, Self.described, Self.listing(listed.count)], selection: $detent
         )
@@ -350,6 +402,11 @@ struct AddTaskView: View {
         }
         if let categoryId {
             draft.categoryId = categoryId
+        } else if draft.categoryId == nil {
+            draft.categoryId = preset.categoryId
+        }
+        if doDate == .parsed, draft.doDate == nil, let day = preset.day {
+            draft.doDate = .floatingDate(date: day)
         }
         draft.doDate = doDate.resolve(draft.doDate)
         draft.deadline = deadline.resolve(draft.deadline)
@@ -376,6 +433,10 @@ struct AddTaskView: View {
         guard !plain.isEmpty else { return }
         model.add(
             plain, notes: notes, reminders: reminders, parentId: parentId, adjust: adjusted)
+        reset()
+    }
+
+    private func reset() {
         text = AttributedString()
         priority = nil
         categoryId = nil
@@ -385,6 +446,13 @@ struct AddTaskView: View {
         showsNotes = false
         reminders = []
     }
+}
+
+/// The list quick add was opened from, which fills in what the task doesn't say.
+struct AddPreset {
+    var categoryId: String?
+    /// A `YYYY-MM-DD` do date.
+    var day: String?
 }
 
 /// One way to complete the word being typed.
