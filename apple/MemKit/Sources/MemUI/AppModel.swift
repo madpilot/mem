@@ -620,6 +620,10 @@ public final class AppModel {
         perform { try store.edit(taskId: taskId, edit) }
     }
 
+    func rescheduleOverdue(to date: TaskDate) {
+        perform { try store.rescheduleOverdue(to: date, focus: focus) }
+    }
+
     func moveTask(_ taskId: String, to drop: TaskDrop) {
         perform { try store.moveTask(id: taskId, to: drop) }
     }
