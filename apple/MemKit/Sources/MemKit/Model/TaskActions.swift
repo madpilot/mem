@@ -15,6 +15,23 @@ extension MemStore {
             tasks: try tasks(), categories: try categories(), now: now, timeZone: timeZone)
     }
 
+    public func alarms() throws -> [AlarmItem] {
+        try rows(.alarm).compactMap(AlarmItem.init(row:))
+    }
+
+    /// The alarms to schedule as local notifications, soonest first.
+    public func upcomingAlarms(now: Date = Date(), timeZone: TimeZone = .current) throws
+        -> [ScheduledAlarm]
+    {
+        AlarmSchedule.upcoming(
+            alarms: try alarms(), tasks: try tasks(), now: now, timeZone: timeZone)
+    }
+
+    /// Snoozes an alarm on every device: the snooze syncs, and each reschedules to match.
+    public func snooze(alarmId: String, until date: Date) throws {
+        try write(.alarm, id: alarmId, fields: ["snoozedUntil": .string(Instant.format(date))])
+    }
+
     /// The open tasks filed directly in a category, in priority then position order.
     public func openTasks(inCategory categoryId: String) throws -> [TaskItem] {
         try tasks()
@@ -22,11 +39,11 @@ extension MemStore {
             .sorted(by: Today.ordering(categoryRank: [:]))
     }
 
-    /// Adds a task the parser has already read. Returns its ID.
+    /// Adds a task the parser has already read, with an optional description. Returns its ID.
     @discardableResult
-    public func addTask(_ draft: TaskDraft, id: String = UUID().uuidString.lowercased()) throws
-        -> String
-    {
+    public func addTask(
+        _ draft: TaskDraft, notes: String? = nil, id: String = UUID().uuidString.lowercased()
+    ) throws -> String {
         var fields: [String: JSONValue] = [
             "title": .string(draft.title),
             "priority": .number(Double(draft.priority)),
@@ -38,6 +55,9 @@ extension MemStore {
         let inboxId = try categories().first(where: \.isInbox)?.id
         if let categoryId = draft.categoryId ?? inboxId {
             fields["categoryId"] = .string(categoryId)
+        }
+        if let notes, !notes.isEmpty {
+            fields["notes"] = .string(notes)
         }
         try write(.task, id: id, fields: fields)
         return id

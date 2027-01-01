@@ -30,6 +30,7 @@ const syncMeta = (row: SyncedRow): Schemas['SyncMeta'] => ({
 const syncedTask = (row: TaskRow): Schemas['SyncedTask'] => ({
   id: row.id,
   categoryId: row.categoryId,
+  parentTaskId: row.parentTaskId,
   title: row.title,
   notes: row.notes,
   priority: row.priority,

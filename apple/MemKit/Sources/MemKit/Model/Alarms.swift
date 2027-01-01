@@ -1,0 +1,177 @@
+import Foundation
+
+/// An alarm, read from its synced row.
+public struct AlarmItem: Identifiable, Equatable, Sendable {
+    /// What sets the alarm off.
+    public enum Trigger: Equatable, Sendable {
+        /// A set date and time.
+        case at(TaskDate)
+        /// Minutes from the task's do date or deadline. Negative means before.
+        case relative(anchor: Anchor, offsetMinutes: Int)
+        /// Arriving at or leaving a place. Only the iPhone fires these, from geofences.
+        case location(placeId: String, onArrival: Bool)
+    }
+
+    public enum Anchor: String, Sendable {
+        case doDate = "do"
+        case deadline
+    }
+
+    public var id: String
+    public var taskId: String
+    public var trigger: Trigger
+    /// Sounds through silent mode and Focus, once AlarmKit schedules it.
+    public var isPriority: Bool
+    public var snoozedUntil: Date?
+
+    public init?(row: SyncedRow) {
+        guard row.entity == .alarm, !row.isDeleted,
+            let taskId = row.fields["taskId"]?.stringValue
+        else { return nil }
+        switch row.fields["kind"]?.stringValue {
+        case "absolute":
+            guard let at = row.fields["at"]?.decoded(as: TaskDate.self) else { return nil }
+            trigger = .at(at)
+        case "relative":
+            guard let anchor = row.fields["anchor"]?.stringValue.flatMap(Anchor.init(rawValue:)),
+                let offset = row.fields["offsetMinutes"]?.intValue
+            else { return nil }
+            trigger = .relative(anchor: anchor, offsetMinutes: offset)
+        case "location":
+            guard let placeId = row.fields["placeId"]?.stringValue,
+                let trigger = row.fields["trigger"]?.stringValue
+            else { return nil }
+            self.trigger = .location(placeId: placeId, onArrival: trigger == "arrive")
+        default:
+            return nil
+        }
+        id = row.id
+        self.taskId = taskId
+        isPriority = row.fields["isPriority"]?.boolValue ?? false
+        snoozedUntil = row.fields["snoozedUntil"]?.stringValue.flatMap(Instant.parse)
+    }
+}
+
+/// An alarm's next firing, as a local notification.
+public struct ScheduledAlarm: Identifiable, Equatable, Sendable {
+    public var alarmId: String
+    public var task: TaskItem
+    public var fireDate: Date
+    public var isPriority: Bool
+
+    /// Changes when the fire date does, so a rescheduled alarm replaces its old request.
+    public var id: String { "\(alarmId)@\(Int(fireDate.timeIntervalSince1970))" }
+}
+
+/// Works out when each time-based alarm fires next.
+public enum AlarmSchedule {
+    /// iOS keeps at most 64 pending local notifications per app and drops the rest.
+    public static let pendingLimit = 64
+
+    /// The hour a relative alarm uses when its anchor has a date but no time.
+    static let dateOnlyHour = 9
+
+    /// The soonest `limit` alarms still to fire on open tasks, soonest first.
+    public static func upcoming(
+        alarms: [AlarmItem],
+        tasks: [TaskItem],
+        now: Date,
+        timeZone: TimeZone,
+        limit: Int = pendingLimit
+    ) -> [ScheduledAlarm] {
+        let open = Dictionary(
+            uniqueKeysWithValues: tasks.filter { !$0.isCompleted }.map { ($0.id, $0) })
+        let scheduled = alarms.compactMap { alarm -> ScheduledAlarm? in
+            guard let task = open[alarm.taskId],
+                let due = dueDate(of: alarm, for: task, in: timeZone)
+            else { return nil }
+            // A snooze only ever delays an alarm; one left over from an earlier time is moot.
+            let fireDate = max(due, alarm.snoozedUntil ?? due)
+            guard fireDate > now else { return nil }
+            return ScheduledAlarm(
+                alarmId: alarm.id, task: task, fireDate: fireDate, isPriority: alarm.isPriority)
+        }
+        return Array(
+            scheduled.sorted {
+                $0.fireDate == $1.fireDate ? $0.alarmId < $1.alarmId : $0.fireDate < $1.fireDate
+            }
+            .prefix(limit))
+    }
+
+    /// When an alarm is due before any snooze, or `nil` for location alarms and for relative
+    /// alarms whose anchor isn't set.
+    static func dueDate(of alarm: AlarmItem, for task: TaskItem, in timeZone: TimeZone) -> Date? {
+        switch alarm.trigger {
+        case .at(let date):
+            return instant(of: date, in: timeZone)
+        case .relative(let anchor, let offsetMinutes):
+            let date = anchor == .doDate ? task.doDate : task.deadline
+            return date.flatMap { instant(of: $0, in: timeZone) }?
+                .addingTimeInterval(TimeInterval(offsetMinutes * 60))
+        case .location:
+            return nil
+        }
+    }
+
+    static func instant(of date: TaskDate, in timeZone: TimeZone) -> Date? {
+        switch date {
+        case .instant(let instant):
+            return Instant.parse(instant)
+        case .floatingDate(let day):
+            return wallClock(day, hour: dateOnlyHour, minute: 0, in: timeZone)
+        case .floatingDateTime(let day, let time):
+            let parts = time.split(separator: ":").compactMap { Int($0) }
+            guard parts.count >= 2 else { return nil }
+            return wallClock(day, hour: parts[0], minute: parts[1], in: timeZone)
+        }
+    }
+
+    static func wallClock(_ day: String, hour: Int, minute: Int, in timeZone: TimeZone) -> Date? {
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar.date(
+            from: DateComponents(
+                year: parts[0], month: parts[1], day: parts[2], hour: hour, minute: minute))
+    }
+}
+
+/// The snooze choices a notification offers.
+public enum SnoozeOption: String, CaseIterable, Sendable {
+    case fiveMinutes
+    case fifteenMinutes
+    case oneHour
+    case tomorrowMorning
+
+    /// When an alarm snoozed at `now` fires again.
+    public func until(now: Date, timeZone: TimeZone) -> Date {
+        switch self {
+        case .fiveMinutes:
+            return now.addingTimeInterval(5 * 60)
+        case .fifteenMinutes:
+            return now.addingTimeInterval(15 * 60)
+        case .oneHour:
+            return now.addingTimeInterval(60 * 60)
+        case .tomorrowMorning:
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = timeZone
+            let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) ?? now
+            return calendar.date(
+                bySettingHour: AlarmSchedule.dateOnlyHour, minute: 0, second: 0, of: tomorrow)
+                ?? tomorrow
+        }
+    }
+}
+
+/// RFC 3339 instants as the server writes them, with or without fractional seconds.
+public enum Instant {
+    public static func parse(_ text: String) -> Date? {
+        (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+            ?? (try? Date(text, strategy: Date.ISO8601FormatStyle()))
+    }
+
+    public static func format(_ date: Date) -> String {
+        date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+    }
+}

@@ -141,7 +141,7 @@ export interface paths {
         put?: never;
         /**
          * Complete a task
-         * @description Idempotent. Completing a completed task keeps its original `completedAt`.
+         * @description Idempotent. Completing a completed task keeps its original `completedAt`. Its open sub-tasks stay open unless `subtasks` is true.
          */
         post: operations["completeTask"];
         delete?: never;
@@ -585,6 +585,8 @@ export interface components {
         TaskBase: {
             id: components["schemas"]["Uuid"];
             categoryId: components["schemas"]["Uuid"];
+            /** @description The task this is a sub-task of, or `null` for a top-level task. Sub-tasks go one level deep, share their parent's category and are ordered among their siblings. */
+            parentTaskId: components["schemas"]["Uuid"] | null;
             title: string;
             notes: string | null;
             priority: components["schemas"]["Priority"];
@@ -623,11 +625,13 @@ export interface components {
             id?: components["schemas"]["Uuid"];
             title: components["schemas"]["TaskTitle"];
             notes?: components["schemas"]["TaskNotes"];
-            /** @description Defaults to the Inbox. */
+            /** @description Defaults to the Inbox. Ignored for a sub-task, which takes its parent's. */
             categoryId?: components["schemas"]["Uuid"];
+            /** @description Makes the task a sub-task of this one, which must be a live top-level task. Refused with `400` otherwise. */
+            parentTaskId?: components["schemas"]["Uuid"];
             /** @default 3 */
             priority: components["schemas"]["Priority"];
-            /** @description Defaults to the end of its category and priority. */
+            /** @description Defaults to the end of its category and priority, or of its parent's sub-tasks. */
             position?: components["schemas"]["Position"];
             doDate?: components["schemas"]["TaskDate"];
             deadline?: components["schemas"]["TaskDate"];
@@ -642,7 +646,10 @@ export interface components {
         TaskPatch: {
             title?: components["schemas"]["TaskTitle"];
             notes?: string | null;
+            /** @description Moves the task and its sub-tasks. Refused with `400` for a sub-task, which moves with its parent, unless `parentTaskId` is `null` in the same patch. */
             categoryId?: components["schemas"]["Uuid"];
+            /** @description Makes the task a sub-task of a live top-level task, taking its category, or `null` to make it a top-level task again. A task with sub-tasks can't become a sub-task. */
+            parentTaskId?: components["schemas"]["Uuid"] | null;
             priority?: components["schemas"]["Priority"];
             position?: components["schemas"]["Position"];
             doDate?: components["schemas"]["TaskDate"] | null;
@@ -869,6 +876,8 @@ export interface components {
         };
         TaskFields: {
             categoryId?: components["schemas"]["Uuid"];
+            /** @description A parent that isn't a task of this user is refused with `400`. A write that would nest more than one level keeps the task where it was, and a parent deleted on another device leaves the task at the top level. Either way the field comes back with a server stamp. */
+            parentTaskId?: components["schemas"]["Uuid"] | null;
             title?: components["schemas"]["TaskTitle"];
             notes?: string | null;
             priority?: components["schemas"]["Priority"];
@@ -1430,7 +1439,10 @@ export interface operations {
     };
     completeTask: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Also complete the task's open sub-tasks. */
+                subtasks?: boolean;
+            };
             header?: never;
             path: {
                 /**

@@ -11,8 +11,20 @@ public final class MemStore: Sendable {
     public convenience init(url: URL, clock: HybridClock) throws {
         var configuration = Configuration()
         configuration.busyMode = .timeout(5)
+        // iOS kills a suspended app that holds a lock on a file in a shared container. With this
+        // on, MemStore.suspend() makes GRDB release its locks before the app is suspended.
+        configuration.observesSuspensionNotifications = true
         try self.init(
             writer: DatabasePool(path: url.path, configuration: configuration), clock: clock)
+    }
+
+    /// Releases database locks before the app is suspended, and refuses new work until resumed.
+    public static func suspend() {
+        NotificationCenter.default.post(name: Database.suspendNotification, object: nil)
+    }
+
+    public static func resume() {
+        NotificationCenter.default.post(name: Database.resumeNotification, object: nil)
     }
 
     /// An in-memory store, for tests and previews.

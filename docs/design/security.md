@@ -68,7 +68,7 @@ exception: it uses the device authorization grant.
 | --- | --- | --- |
 | iOS | `ASWebAuthenticationSession` | App Group keychain |
 | Watch | Refresh token handed over by the phone through WatchConnectivity | Watch keychain |
-| Electron | System browser, loopback redirect | `safeStorage` |
+| Mac | `ASWebAuthenticationSession` | App Group keychain |
 | CLI | Device authorization grant | OS keychain, or a `0600` file |
 | Web | BFF: the server runs the flow | Encrypted in `web_sessions` |
 | MCP clients | Dynamic client registration, then authorization code with PKCE | Held by the MCP client |
@@ -105,7 +105,7 @@ anyone can register a client, and the rules below limit what one can do:
 - Every login needs both factors. A TOTP code is accepted once: a code replayed within its window
   is refused.
 - First-party clients are registered statically in `packages/server/src/auth/provider.ts`. The iOS
-  app (`mem-ios`) redirects to the private-use scheme `com.madpilot.mem:/oauth/callback`. Universal
+  app (`mem-ios`) and the Mac app (`mem-macos`) redirect to the private-use scheme `au.id.eftos.myles.mem:/oauth/callback`. Universal
   links would need an associated domain compiled into the app, which a self-hosted server can't
   provide.
 - The account settings page lists active grants per client and can revoke them.

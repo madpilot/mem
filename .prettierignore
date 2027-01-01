@@ -1,3 +1,7 @@
 pnpm-lock.yaml
 docs/
 **/generated/
+# Xcode writes these in its own style.
+**/*.xcassets/
+# Design handovers, kept as delivered.
+design/

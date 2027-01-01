@@ -23,14 +23,14 @@ visible notification.
 | --- | --- |
 | iPhone | `UNUserNotificationCenter` for normal alarms. AlarmKit for priority alarms. `CLMonitor` for location alarms. |
 | Watch | Mirrors iPhone notifications through the system. Schedules nothing itself. |
-| Electron | Keeps an in-memory schedule while the app runs, and posts system notifications. |
+| Mac | `UNUserNotificationCenter`, as on the iPhone. Location alarms fire only on the iPhone. |
 | Web, CLI, MCP | No alarms. |
 
 Rejected: visible notifications pushed from the server through APNs. That needs a network
 connection at the moment the alarm is due, and an alarm that depends on the network isn't
 reliable.
 
-The cost of local scheduling is that the iPhone and the Electron app can both fire for the same
+The cost of local scheduling is that the iPhone and the Mac can both fire for the same
 alarm. That's acceptable: they're often in different places, and dismissing or snoozing on one
 syncs to the other.
 
@@ -42,7 +42,7 @@ one-time permission prompt.
 Rejected: Critical Alerts. They need an entitlement that Apple grants only for health, safety and
 security apps, which a todo app won't get.
 
-On Electron, a priority alarm is an ordinary notification marked urgent where the OS supports it.
+AlarmKit is iOS-only, so on the Mac a priority alarm is a time-sensitive notification.
 
 ## Snooze
 
@@ -51,6 +51,23 @@ syncs, so every device reschedules or cancels to match.
 
 The options are 5 minutes, 15 minutes, 1 hour, tomorrow morning (09:00 local) and a custom time.
 The iPhone offers them as notification actions, and the custom time opens the app.
+
+A snooze only delays an alarm: it fires at the later of its own time and `snoozed_until`, so a
+snooze left over from before the alarm's time is ignored.
+
+## Scheduling on iPhone
+
+- After every sync or local write, the app works out each time-based alarm's next firing on open
+  tasks and replaces its pending notifications with the soonest 64, the most iOS keeps.
+- Absolute alarms fire at their wall-clock time in the time zone chosen in the app's settings, or
+  at their instant. The app takes the phone's zone on first launch, and asks before switching when
+  the phone moves to another, so a trip doesn't silently move every reminder. The widget uses the
+  same zone.
+- Notifications offer Mark as Done alongside the snooze options. Both run in the background and
+  sync straight away.
+- Until AlarmKit schedules them (phase 3), priority alarms are time-sensitive notifications, which
+  get past notification summaries and Focus modes that allow them. They don't sound in silent
+  mode.
 
 ## Location reminders
 

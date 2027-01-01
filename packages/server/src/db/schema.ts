@@ -82,6 +82,7 @@ export type TasksTable = SyncColumns & {
   id: Generated<string>;
   userId: string;
   categoryId: string;
+  parentTaskId: string | null;
   title: string;
   notes: string | null;
   priority: Generated<number>;

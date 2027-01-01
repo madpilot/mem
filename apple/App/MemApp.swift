@@ -1,19 +1,29 @@
 import BackgroundTasks
+import MemKit
+import MemUI
 import SwiftUI
 
 @main
 struct MemApp: App {
-    static let refreshTask = "com.madpilot.mem.refresh"
+    static let refreshTask = "au.id.eftos.myles.mem.refresh"
 
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model = AppModel.live()
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(Appearance.key) private var appearance = Appearance.system
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(model)
-                .onAppear { delegate.model = model }
+                .onAppear {
+                    delegate.model = model
+                    Appearance.apply(appearance)
+                }
+                .onChange(of: appearance) { _, value in Appearance.apply(value) }
+                .onReceive(
+                    NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)
+                ) { _ in model.checkTimeZone() }
                 .onReceive(
                     NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
                 ) { _ in
@@ -22,22 +32,26 @@ struct MemApp: App {
                     }
                 }
         }
+        .commands { MemCommands(model: model) }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
+                model.checkTimeZone()
+                MemStore.resume()
                 model.startLiveUpdates()
                 Task { await model.sync() }
             case .background:
                 // iOS suspends the app shortly after this, which would leave the socket dead.
                 model.stopLiveUpdates()
                 Self.scheduleRefresh()
+                MemStore.suspend()
             default:
                 break
             }
         }
         .backgroundTask(.appRefresh(Self.refreshTask)) {
             Self.scheduleRefresh()
-            await model.sync()
+            await model.whileAwake { await model.sync() }
         }
     }
 

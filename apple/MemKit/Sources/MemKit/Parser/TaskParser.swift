@@ -25,6 +25,19 @@ public struct ParserMatch: Codable, Equatable, Sendable {
     public var start: Int
     public var end: Int
     public var text: String
+
+    /// Where the match sits in `input`, the text it was parsed from, or `nil` if the offsets
+    /// don't fit it, as when the text changed after parsing.
+    public func range(in input: String) -> Range<String.Index>? {
+        let utf16 = input.utf16
+        guard start >= 0, start <= end, end <= utf16.count,
+            let lower = utf16.index(utf16.startIndex, offsetBy: start, limitedBy: utf16.endIndex)
+                .flatMap({ String.Index($0, within: input) }),
+            let upper = utf16.index(utf16.startIndex, offsetBy: end, limitedBy: utf16.endIndex)
+                .flatMap({ String.Index($0, within: input) })
+        else { return nil }
+        return lower..<upper
+    }
 }
 
 /// The task a line of text describes.
@@ -37,6 +50,18 @@ public struct TaskDraft: Codable, Equatable, Sendable {
     public var doDate: TaskDate?
     public var deadline: TaskDate?
     public var matches: [ParserMatch]
+
+    public init(
+        title: String, categoryId: String? = nil, priority: Int = 3, doDate: TaskDate? = nil,
+        deadline: TaskDate? = nil, matches: [ParserMatch] = []
+    ) {
+        self.title = title
+        self.categoryId = categoryId
+        self.priority = priority
+        self.doDate = doDate
+        self.deadline = deadline
+        self.matches = matches
+    }
 }
 
 public enum TaskParserError: Error, Equatable {

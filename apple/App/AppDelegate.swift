@@ -1,4 +1,5 @@
 import MemKit
+import MemUI
 import UIKit
 
 /// Receives the APNs token and silent pushes, which SwiftUI has no hooks for.
@@ -27,6 +28,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         didReceiveRemoteNotification userInfo: [AnyHashable: Any]
     ) async -> UIBackgroundFetchResult {
         guard let model else { return .noData }
-        return await model.sync() ? .newData : .failed
+        return await model.whileAwake { await model.sync() } ? .newData : .failed
     }
 }

@@ -81,3 +81,28 @@ struct TaskParserTests {
         }
     }
 }
+
+@Suite("Parser match ranges")
+struct ParserMatchRangeTests {
+    @Test("locates each token in the text it came from")
+    func tokens() throws {
+        let text = "Water 🌱 tomorrow #garden !!1"
+        let draft = try TaskParser().parse(
+            text, now: Date(timeIntervalSince1970: 1_798_671_600),
+            timeZone: "Australia/Melbourne",
+            categories: [ParserCategory(id: "garden", name: "Garden")])
+
+        let found = draft.matches.compactMap { match in
+            match.range(in: text).map { String(text[$0]) }
+        }
+
+        #expect(Set(found) == ["tomorrow", "#garden", "!!1"])
+    }
+
+    @Test("gives no range when the offsets run past the text")
+    func stale() {
+        let match = ParserMatch(kind: .priority, start: 4, end: 7, text: "!!1")
+
+        #expect(match.range(in: "Hi") == nil)
+    }
+}

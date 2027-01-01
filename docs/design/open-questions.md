@@ -29,7 +29,7 @@ These weren't discussed directly. Correct any that are wrong.
 - Place radii are limited to between 50 m and 5,000 m.
 - The realtime stream notifies clients and they then pull, rather than receiving rows over the
   socket.
-- The web app uses the realtime stream as well as Electron and iOS.
+- The web app uses the realtime stream as well as the Apple apps.
 - iOS polls every 60 seconds in Low Power Mode, the same interval as the fallback on other clients.
 - A focus profile's hidden categories resolve by last-writer-wins on the whole set, not by merging.
 - The Watch follows the phone's active focus profile rather than having a Focus filter of its own.

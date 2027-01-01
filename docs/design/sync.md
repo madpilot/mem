@@ -1,9 +1,9 @@
 # Sync
 
-The iOS app and the Watch app are offline-first. Each keeps a full local copy of the user's
+The iPhone, iPad, Mac and Watch apps are offline-first. Each keeps a full local copy of the user's
 categories, tasks, alarms, places and focus profiles, and syncs with the server through a change feed. The web
-app, Electron app, CLI and MCP are online-only and don't use this protocol for writes. The web
-and Electron apps do use the change feed and the [realtime change stream](#realtime-change-stream)
+app, CLI and MCP are online-only and don't use this protocol for writes. The web app does use
+the change feed and the [realtime change stream](#realtime-change-stream)
 to stay current.
 
 ## Why offline-first
@@ -85,9 +85,12 @@ cursor. A create is an operation on an ID the server hasn't seen.
    merging the two sets.
 6. **Cycle conflicts.** If two offline moves would create a cycle in the category tree, the server
    applies the earlier one and rejects the move in the later one, leaving that category where it
-   was.
+   was. Sub-tasks work the same way: a write that would nest tasks two levels deep leaves the task
+   where it was. A sub-task always takes its parent's category. The server writes a parent's new
+   category to its sub-tasks, and puts a sub-task moved on its own back in its parent's.
 7. **Writes into deleted rows.** A task written into a category another device deleted moves to
-   the Inbox. A category whose parent was deleted moves to the top level. An alarm added to a
+   the Inbox. A category whose parent was deleted moves to the top level, and so does a sub-task
+   whose parent task was deleted. An alarm added to a
    deleted task or place is stored already deleted, so the device that added it learns it's gone.
 8. **Deletes the REST API refuses.** Deleting the Inbox, or a category with live children or open
    tasks, is refused, as it is over REST, until issue #1 decides what such a delete should do.
@@ -176,7 +179,7 @@ could run more than one replica.
 | iOS, foreground | WebSocket. Falls back to polling every 60 seconds when Low Power Mode is on. |
 | iOS, background | No socket, because iOS suspends it. Silent pushes and background app refresh, as before. |
 | Watch | No socket. watchOS limits low-level networking, including `URLSessionWebSocketTask`, to apps with an active audio session. Silent pushes, background refresh, and a pull when the app opens. |
-| Electron | WebSocket while running, with polling as the fallback. |
+| Mac | WebSocket while running, with polling as the fallback. |
 | Web | WebSocket while the tab is open, with polling as the fallback. |
 | CLI, MCP | None. Each command or tool call reads fresh data. |
 
