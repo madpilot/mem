@@ -243,7 +243,9 @@ type PendingParse = {
 
 /**
  * Parses text captured where the parser can't run, such as on the Watch, as of when and where it
- * was entered. The parsed fields get server stamps, so they replace what the device stored.
+ * was entered. The parsed fields get server stamps, so they replace what the device stored. A
+ * category, do date or deadline the text doesn't name is left as the device set it: adding from
+ * Today on the Watch sends today's do date, which bare "Call Sam" mustn't clear.
  */
 const parseDeferred = async (
   ctx: PushContext,
@@ -278,15 +280,21 @@ const parseDeferred = async (
   const changes: Updateable<TasksTable> = {
     title: title === '' ? pending.rawInput : title,
     priority: parsed.priority,
-    doDate: doDate.date,
-    doTime: doDate.time,
-    doInstant: doDate.instant,
-    deadlineDate: deadline.date,
-    deadlineTime: deadline.time,
-    deadlineInstant: deadline.instant,
     needsParse: false,
   };
-  const fields = ['title', 'priority', 'doDate', 'deadline', 'needsParse'];
+  const fields = ['title', 'priority', 'needsParse'];
+  if (parsed.doDate !== null) {
+    changes.doDate = doDate.date;
+    changes.doTime = doDate.time;
+    changes.doInstant = doDate.instant;
+    fields.push('doDate');
+  }
+  if (parsed.deadline !== null) {
+    changes.deadlineDate = deadline.date;
+    changes.deadlineTime = deadline.time;
+    changes.deadlineInstant = deadline.instant;
+    fields.push('deadline');
+  }
   if (parsed.categoryId !== null) {
     changes.categoryId = parsed.categoryId;
     fields.push('categoryId');

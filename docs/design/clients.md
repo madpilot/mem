@@ -129,7 +129,10 @@ on top of the web app, and online-only. Linux uses the web app instead.
   registers for silent pushes as platform `watchos`, which the server sends to the Watch app's
   bundle ID.
 - New tasks use deferred parsing. See [Sync](sync.md#deferred-parsing).
-- The app shows Today, and you can complete tasks from it.
+- The app opens on a list of Today, Inbox, Upcoming and the category tree, each with its open
+  task count. You can complete tasks from any list, and add one to it by dictation or typing. A
+  task added from Today gets today's do date, and one added from a category is filed there.
+- Tapping a complication opens Today.
 
 ### Complications
 

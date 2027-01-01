@@ -204,6 +204,20 @@ struct TaskActionTests {
         #expect(operation.fields["inputTz"] == .string("Australia/Melbourne"))
         #expect(try store.tasks().first?.title == "Call Sam tomorrow")
     }
+
+    @Test("files raw text in the list it was added from, until the server parses it")
+    func deferredInList() throws {
+        let store = try MemStore.inMemory(clock: HybridClock(nodeId: "watch", now: clock.now))
+        let today = TaskDate.floatingDate(date: "2027-01-01")
+
+        try store.addUnparsedTask(
+            "Call Sam", enteredAt: clock.now(), timeZone: .current, categoryId: "work",
+            doDate: today)
+
+        let task = try #require(try store.tasks().first)
+        #expect(task.categoryId == "work")
+        #expect(task.doDate == today)
+    }
 }
 
 @Suite("Today, spoken")

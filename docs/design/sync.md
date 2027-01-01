@@ -237,4 +237,5 @@ it stores:
 The task shows its raw text as its title until it syncs. The server then runs the parser with
 `now = input_at` and `tz = input_tz`, so that "in 15 minutes" means 15 minutes after you said it,
 not after the sync. The server writes the parsed fields with its own HLC stamps and clears
-`needs_parse`.
+`needs_parse`. A category, do date or deadline that the Watch set and the text doesn't name is
+kept, so a task added from Today or a category stays there.
