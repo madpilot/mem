@@ -28,6 +28,8 @@ final class AppModel {
     /// Saved places for location reminders, by name.
     private(set) var places: [PlaceItem] = []
     private(set) var isSyncing = false
+    /// Why the last sync failed, or `nil` if it worked.
+    private(set) var syncError: String?
     /// Something the user should know about, such as the server being unreachable.
     var notice: String?
     /// The alarm whose notification asked for a custom snooze time.
@@ -275,11 +277,13 @@ final class AppModel {
             notice = nil
             succeeded = true
             preferences.lastSyncedAt = Date()
+            syncError = nil
         } catch SyncError.unauthorized {
             signOut()
             notice = "Your session ended. Sign in again."
         } catch {
             notice = Self.describe(error)
+            syncError = notice
         }
         reload()
         return succeeded
@@ -442,6 +446,11 @@ final class AppModel {
     static var deviceTimeZone: TimeZone {
         NSTimeZone.resetSystemTimeZone()
         return NSTimeZone.system
+    }
+
+    /// Whether there's a server to sync with. Demo data has none.
+    var canSync: Bool {
+        engine != nil
     }
 
     var lastSyncedAt: Date? {

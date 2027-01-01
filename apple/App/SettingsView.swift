@@ -23,12 +23,13 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Sync")
                                 .foregroundStyle(Color.primary)
-                            // Redrawn each minute so "1 minute ago" doesn't go stale while the
-                            // screen is open.
-                            TimelineView(.periodic(from: .now, by: 60)) { context in
-                                Text(Self.lastSync(model.lastSyncedAt, now: context.date))
+                            // Redrawn each second so the time since the last sync counts up
+                            // while the screen is open.
+                            TimelineView(.periodic(from: .now, by: 1)) { context in
+                                Text(syncStatus(now: context.date))
                                     .font(.footnote)
-                                    .foregroundStyle(Color.secondary)
+                                    .foregroundStyle(
+                                        model.syncError == nil ? Color.secondary : Color.red)
                             }
                         }
                         Spacer()
@@ -37,7 +38,7 @@ struct SettingsView: View {
                         }
                     }
                 }
-                .disabled(model.isSyncing)
+                .disabled(model.isSyncing || !model.canSync)
             } header: {
                 Text("Account")
             }
@@ -136,9 +137,18 @@ struct SettingsView: View {
         }
     }
 
-    private static func lastSync(_ date: Date?, now: Date) -> String {
-        guard let date else { return "Not synced yet" }
-        if now.timeIntervalSince(date) < 60 {
+    private func syncStatus(now: Date) -> String {
+        if model.isSyncing {
+            return "Syncing…"
+        }
+        if !model.canSync {
+            return "Demo data doesn't sync"
+        }
+        if let error = model.syncError {
+            return "Couldn't sync: \(error)"
+        }
+        guard let date = model.lastSyncedAt else { return "Not synced yet" }
+        if now.timeIntervalSince(date) < 5 {
             return "Last successful sync: just now"
         }
         let relative = date.formatted(.relative(presentation: .numeric, unitsStyle: .wide))
