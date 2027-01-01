@@ -3,15 +3,17 @@ import SwiftUI
 
 /// The task sheet. A sub-task opens on top of its parent's page, so Back returns there.
 struct TaskDetailView: View {
-    @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var model
     let taskId: String
 
     var body: some View {
+        // Clearing `editing` closes the sheet or the inspector, whichever is showing it.
         NavigationStack {
-            TaskDetailPage(taskId: taskId, close: { dismiss() })
+            TaskDetailPage(taskId: taskId, close: { model.editing = nil })
                 .navigationDestination(for: TaskLink.self) { link in
                     TaskDetailPage(
-                        taskId: link.id, isOverParent: link.isFromParent, close: { dismiss() })
+                        taskId: link.id, isPushed: true, isOverParent: link.isFromParent,
+                        close: { model.editing = nil })
                 }
         }
         .tint(Theme.accent)
@@ -27,9 +29,11 @@ struct TaskLink: Hashable {
 /// Every field of one task, editable, with its reminders and sub-tasks.
 private struct TaskDetailPage: View {
     @Environment(AppModel.self) private var model
-    /// Pops a pushed page, or closes the sheet from the first.
+    /// Pops a pushed page.
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isInInspector) private var isInInspector
     let taskId: String
+    var isPushed = false
     var isOverParent = false
     let close: () -> Void
     @State private var title = ""
@@ -59,7 +63,8 @@ private struct TaskDetailPage: View {
         }
         .background(Color.groupedBackground)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
+            // In an inspector the leading edge is above the list, not the task.
+            ToolbarItem(placement: isInInspector ? .primaryAction : .cancellationAction) {
                 Button("Close", systemImage: "xmark", action: close)
             }
             ToolbarItem(placement: .primaryAction) {
@@ -84,7 +89,11 @@ private struct TaskDetailPage: View {
                 if let task = model.task(id: taskId) {
                     model.delete(task)
                 }
-                dismiss()
+                if isPushed {
+                    dismiss()
+                } else {
+                    close()
+                }
             }
         }
     }

@@ -21,6 +21,8 @@ struct MemMacApp: App {
                     NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)
                 ) { _ in model.checkTimeZone() }
         }
+        // Room for the sidebar, the list and the inspector side by side.
+        .defaultSize(width: 1180, height: 760)
         .onChange(of: scenePhase) { _, phase in
             // A Mac app isn't suspended in the background, so the socket stays open until the
             // app quits.

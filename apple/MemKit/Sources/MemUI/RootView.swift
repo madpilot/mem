@@ -28,7 +28,8 @@ public struct RootView: View {
 
 /// The signed-in app: the tabs where the window is narrow, as on the iPhone, and the split
 /// layout where there's room, as on the Mac and a wide iPad. What either can present, such as
-/// quick add and the task sheet, is attached here so both get it.
+/// quick add, is attached here so both get it. Each shows a task its own way: the tabs in a
+/// sheet, the split layout in an inspector.
 private struct SignedInView: View {
     @Environment(AppModel.self) private var model
     #if os(iOS)
@@ -53,9 +54,6 @@ private struct SignedInView: View {
                 #if os(iOS)
                     ToastWindow.install(model: model)
                 #endif
-            }
-            .sheet(item: Bindable(model).editing) { editing in
-                TaskDetailView(taskId: editing.id)
             }
             .sheet(item: Bindable(model).customSnooze) { snooze in
                 SnoozeView(alarmId: snooze.id)
@@ -121,6 +119,9 @@ private struct TabLayout: View {
             }
         }
         .tint(Theme.accent)
+        .sheet(item: Bindable(model).editing) { editing in
+            TaskDetailView(taskId: editing.id)
+        }
         // Room to scroll the last row out from under the add button.
         .contentMargins(.bottom, 72, for: .scrollContent)
         // An overlay, not a safe-area inset: the floating tab bar isn't part of the TabView's

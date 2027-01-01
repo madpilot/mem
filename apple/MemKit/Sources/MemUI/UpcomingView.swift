@@ -28,6 +28,7 @@ struct UpcomingView: View {
                             NestedTaskRows(
                                 rows: model.nested(day.tasks), showsCategory: true,
                                 hidesDoDate: true)
+                            AddTaskRow(preset: AddPreset(day: day.date))
                         } header: {
                             UpcomingHeader(
                                 title: DayText.header(day.date), isEmpty: day.tasks.isEmpty
@@ -53,6 +54,7 @@ struct UpcomingView: View {
 }
 
 private struct UpcomingHeader: View {
+    @Environment(\.showsAddRow) private var showsAddRow
     let title: String
     let isEmpty: Bool
     let onAdd: () -> Void
@@ -64,10 +66,13 @@ private struct UpcomingHeader: View {
                 // Colors, not hierarchical styles: a list header renders .primary as secondary.
                 .foregroundStyle(isEmpty ? Color.secondary : Color.primary)
             Spacer()
-            Button("Add Task", systemImage: "plus", action: onAdd)
-                .labelStyle(.iconOnly)
-                .font(.title3)
-                .foregroundStyle(.secondary)
+            // The day's own "Add task" row does this in the split layout.
+            if !showsAddRow {
+                Button("Add Task", systemImage: "plus", action: onAdd)
+                    .labelStyle(.iconOnly)
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding(.vertical, 4)
     }

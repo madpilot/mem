@@ -110,6 +110,7 @@ struct CategoryTasksView: View {
         let tasks = model.openTasks(in: category)
         List {
             NestedTaskRows(rows: tasks, showsNotes: true)
+            AddTaskRow(preset: AddPreset(categoryId: category.id))
         }
         .listStyle(.plain)
         .overlay {

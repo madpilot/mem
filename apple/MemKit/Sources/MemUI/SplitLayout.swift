@@ -25,6 +25,21 @@ struct SplitLayout: View {
         } detail: {
             NavigationStack {
                 detail
+                    .environment(\.showsAddRow, true)
+            }
+            .inspector(
+                isPresented: Binding(
+                    get: { model.editing != nil },
+                    set: { if !$0 { model.editing = nil } })
+            ) {
+                if let editing = model.editing {
+                    // A new page per task: the page saves its text as it goes away, and loads
+                    // the next task's as it appears.
+                    TaskDetailView(taskId: editing.id)
+                        .id(editing.id)
+                        .environment(\.isInInspector, true)
+                        .inspectorColumnWidth(min: 320, ideal: 380, max: 520)
+                }
             }
         }
         .searchable(text: $query, placement: .toolbar, prompt: "Tasks and notes")

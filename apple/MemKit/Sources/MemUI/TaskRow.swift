@@ -81,7 +81,8 @@ struct TaskRow: View {
             DropLines(
                 above: model.taskDrag?.lineAbove == task.id ? lineDepth : nil,
                 below: model.taskDrag?.lineBelow == task.id ? lineDepth : nil,
-                background: isSelected ? Color.selectedRowBackground : Color.rowBackground)
+                background: isSelected || model.editing?.id == task.id
+                    ? Color.selectedRowBackground : Color.rowBackground)
         )
         .modifier(
             TaskDragSource(taskId: task.id, isEnabled: !selecting && !list.isEmpty, model: model)
