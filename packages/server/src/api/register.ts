@@ -101,6 +101,7 @@ export const registerApi = async (app: FastifyInstance, deps: ApiDependencies): 
     listGrants: account.listGrants.bind(account),
     revokeGrant: account.revokeGrant.bind(account),
     listAuditEvents: account.listAuditEvents.bind(account),
+    listPasskeys: account.listPasskeys.bind(account),
   };
 
   await app.register(async (api) => {

@@ -12,6 +12,7 @@ import type {
   MemApi,
   NewFocusProfile,
   NewTask,
+  Passkey,
   Task,
   TaskPatch,
   TodayList,
@@ -45,6 +46,7 @@ class FakeMemApi implements MemApi {
   deletedProfiles: Array<string> = [];
   grantList: Array<Grant> = [];
   revoked: Array<string> = [];
+  passkeyList: Array<Passkey> = [];
   auditPages = new Map<string, AuditEventPage>();
 
   categories(): Promise<Array<Category>> {
@@ -130,6 +132,10 @@ class FakeMemApi implements MemApi {
     this.revoked.push(id);
     this.grantList = this.grantList.filter((grant) => grant.id !== id);
     return Promise.resolve();
+  }
+
+  passkeys(): Promise<Array<Passkey>> {
+    return this.answer(this.passkeyList);
   }
 
   auditEvents(cursor?: string): Promise<AuditEventPage> {
@@ -469,6 +475,46 @@ describe('App', () => {
           expect(screen.queryByText('mem CLI')).toBeNull();
         });
         expect(api.revoked).toEqual(['g1']);
+      });
+    });
+
+    describe('with passkeys', () => {
+      beforeEach(() => {
+        api.passkeyList = [
+          {
+            id: 'k2',
+            name: 'Unfamiliar key',
+            createdAt: '2026-12-28T00:00:00Z',
+            lastUsedAt: null,
+          },
+          {
+            id: 'k1',
+            name: 'MacBook',
+            createdAt: '2026-06-01T00:00:00Z',
+            lastUsedAt: '2026-12-31T22:00:00Z',
+          },
+        ];
+      });
+
+      it('lists them, marking one added in the last fortnight', async () => {
+        subject('/settings');
+
+        const section = await screen.findByRole('region', { name: 'Passkeys' });
+        const unfamiliar = (await within(section).findByText('Unfamiliar key')).closest('li');
+        const macbook = within(section).getByText('MacBook').closest('li');
+
+        expect(unfamiliar === null ? null : within(unfamiliar).queryByText('New')).not.toBeNull();
+        expect(macbook === null ? null : within(macbook).queryByText('New')).toBeNull();
+        expect(within(section).getByText(/Never used/)).toBeDefined();
+      });
+
+      it('offers no way to remove one', async () => {
+        subject('/settings');
+
+        const section = await screen.findByRole('region', { name: 'Passkeys' });
+        await within(section).findByText('MacBook');
+
+        expect(within(section).queryByRole('button')).toBeNull();
       });
     });
 

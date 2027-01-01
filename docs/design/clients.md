@@ -191,9 +191,10 @@ server whose web app hasn't been built serves only the API.
   overwrite what another device changed while it was open. Dates picked there are floating; an
   instant that wasn't touched stays an instant.
 - **Settings edit focus profiles, disconnect apps and show the audit log.** Disconnecting asks
-  for a second click, since it signs the app out at once. Passkeys and TOTP aren't managed here
-  yet: [security](security.md#login) keeps passkey removal a server command, so that a stolen
-  sign-in can't remove the owner's passkeys.
+  for a second click, since it signs the app out at once. Passkeys are listed, with those added
+  in the last 14 days marked, but not removed: [security](security.md#login) keeps that a server
+  command, so that a stolen sign-in can't remove the owner's passkeys. TOTP isn't changed here
+  either.
 - **`@mem/client-ts` for API calls.** `createSessionClient` sends the session cookie instead of a
   bearer token, so the types still come from the OpenAPI document.
 

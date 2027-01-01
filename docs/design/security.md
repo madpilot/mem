@@ -124,7 +124,7 @@ anyone can register a client, and the rules below limit what one can do:
 | `tasks:read` | Reading tasks, categories, alarms, places and the change feed | All clients |
 | `tasks:write` | Creating, updating, completing and deleting tasks, alarms and places | Native apps, CLI, web, and MCP when requested |
 | `categories:write` | Creating, renaming, moving and deleting categories | Native apps, CLI, web, and MCP when requested |
-| `account:admin` | Managing grants and reading the audit log | Web BFF session only |
+| `account:admin` | Managing grants, and reading passkeys and the audit log | Web BFF session only |
 
 ## Web app
 

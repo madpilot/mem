@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type { LightMyRequestResponse } from 'fastify';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -13,6 +14,7 @@ import type { TestServer } from './support/server.js';
 
 type GrantList = components['schemas']['GrantList'];
 type AuditEventPage = components['schemas']['AuditEventPage'];
+type PasskeyList = components['schemas']['PasskeyList'];
 
 let database: TestDatabase;
 let server: TestServer;
@@ -88,6 +90,57 @@ describe('the grants list', () => {
     const api = new ApiClient(server.app, accessToken);
 
     const response = await api.call('listGrants', { method: 'GET', url: '/v1/account/grants' });
+
+    expect(response.statusCode).toBe(403);
+  });
+});
+
+describe('the passkeys list', () => {
+  const addPasskey = (name: string, createdAt: Date, lastUsedAt: Date | null) =>
+    database.migrator
+      .insertInto('passkeys')
+      .values({
+        userId: server.ownerId,
+        credentialId: randomBytes(16),
+        publicKey: randomBytes(32),
+        signCount: 0,
+        name,
+        createdAt,
+        lastUsedAt,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+
+  beforeEach(async () => {
+    await database.migrator.deleteFrom('passkeys').execute();
+  });
+
+  it('names each passkey with when it was added and last used, newest first', async () => {
+    const older = await addPasskey('iPhone', new Date('2026-11-01T00:00:00Z'), null);
+    const newer = await addPasskey(
+      'MacBook',
+      new Date('2026-12-01T00:00:00Z'),
+      new Date('2026-12-24T09:00:00Z'),
+    );
+
+    const response = await call('listPasskeys', 'GET', '/v1/account/passkeys');
+
+    expect(response.json<PasskeyList>().items).toEqual([
+      {
+        id: newer.id,
+        name: 'MacBook',
+        createdAt: '2026-12-01T00:00:00.000Z',
+        lastUsedAt: '2026-12-24T09:00:00.000Z',
+      },
+      { id: older.id, name: 'iPhone', createdAt: '2026-11-01T00:00:00.000Z', lastUsedAt: null },
+    ]);
+  });
+
+  it('isn’t open to an OAuth client, whatever its scopes', async () => {
+    const { accessToken } = await issueTokens(server, 'tasks:read tasks:write categories:write');
+    const api = new ApiClient(server.app, accessToken);
+
+    const response = await api.call('listPasskeys', { method: 'GET', url: '/v1/account/passkeys' });
 
     expect(response.statusCode).toBe(403);
   });

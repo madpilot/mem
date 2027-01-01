@@ -951,6 +951,31 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
+  /v1/account/passkeys:
+    get:
+      tags: [Account]
+      operationId: listPasskeys
+      summary: List passkeys
+      description: >-
+        Read-only. Removing a passkey is a server command, so a sign-in alone can't remove the
+        owner's passkeys.
+      security:
+        - oauth2: [account:admin]
+        - session: []
+      responses:
+        '200':
+          description: The account's passkeys, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   /v1/account/grants/{id}:
     parameters:
       - name: id
@@ -2244,6 +2269,27 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Grant'
+    Passkey:
+      type: object
+      required: [id, name, createdAt, lastUsedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          description: The name chosen when the passkey was added.
+        createdAt:
+          $ref: '#/components/schemas/Instant'
+        lastUsedAt:
+          $ref: '#/components/schemas/NullableInstant'
+    PasskeyList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Passkey'
     AuditEvent:
       type: object
       required: [id, type, clientId, ip, userAgent, details, createdAt]

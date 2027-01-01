@@ -178,3 +178,12 @@
   gap: 8px;
   justify-content: flex-end;
 }
+
+.badge {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--selected);
+  color: var(--accent-strong);
+  font-size: 0.75rem;
+}
