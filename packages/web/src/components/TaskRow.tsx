@@ -36,6 +36,21 @@ export type TaskRowProps = {
   parentTitle?: string | undefined;
   /** Set for a parent whose sub-tasks are listed, to show or hide them. */
   collapse?: RowCollapse | undefined;
+  /** Lets the row be dragged to a new place in its list. */
+  drag?: RowDrag | undefined;
+};
+
+/** Where a dragged task would land, drawn as a line on this row. */
+export enum DropLine {
+  Above = 'above',
+  Below = 'below',
+}
+
+export type RowDrag = {
+  isDragging: boolean;
+  line: DropLine | undefined;
+  start: () => void;
+  end: () => void;
 };
 
 export type RowCollapse = {
@@ -66,6 +81,7 @@ export const TaskRow = ({
   subTasks = [],
   parentTitle,
   collapse,
+  drag,
 }: TaskRowProps) => {
   const { timeZone, locale } = useDependencies();
   const { complete } = useEdits();
@@ -88,12 +104,22 @@ export const TaskRow = ({
     nested ? styles.nested : undefined,
     selection.ids.has(task.id) ? styles.selected : undefined,
     menuOpen ? styles.menuOpen : undefined,
+    drag?.isDragging === true ? styles.dragging : undefined,
+    drag?.line === DropLine.Above ? styles.dropAbove : undefined,
+    drag?.line === DropLine.Below ? styles.dropBelow : undefined,
   ].join(' ');
 
   return (
     <li
       className={rowClass}
       data-task-id={task.id}
+      draggable={drag !== undefined}
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', task.title);
+        drag?.start();
+      }}
+      onDragEnd={drag?.end}
       onContextMenu={(event) => {
         event.preventDefault();
         setMenuOpen(true);
