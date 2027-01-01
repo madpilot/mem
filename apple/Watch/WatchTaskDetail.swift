@@ -110,7 +110,7 @@ struct WatchTaskDetail: View {
 }
 
 extension WatchTaskDetail {
-    /// "Today · # Reports": the do date and category on one line, either alone if it lacks the
+    /// "Today · #Reports": the do date and category on one line, either alone if it lacks the
     /// other.
     fileprivate func subtitle(_ task: TaskItem) -> String? {
         var parts: [String] = []
@@ -118,7 +118,7 @@ extension WatchTaskDetail {
             parts.append(TaskDateText.describe(doDate))
         }
         if let category = task.categoryId.flatMap({ model.categoryNames[$0] }) {
-            parts.append("# \(category)")
+            parts.append("#\(category)")
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
