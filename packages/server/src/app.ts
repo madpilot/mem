@@ -189,11 +189,14 @@ export const buildApp = async ({
       const body: unknown = response.statusCode === 200 ? response.json() : undefined;
       return isTokenResponse(body) ? body : undefined;
     },
-    accountOf: async (accessToken) => (await provider.AccessToken.find(accessToken))?.accountId,
-    revokeGrant: async (accessToken) => {
+    ownerOf: async (accessToken) => {
       const token = await provider.AccessToken.find(accessToken);
-      const grant = token === undefined ? undefined : await provider.Grant.find(token.grantId);
-      await grant?.destroy();
+      return token?.grantId === undefined
+        ? undefined
+        : { accountId: token.accountId, grantId: token.grantId };
+    },
+    revokeGrant: async (grantId) => {
+      await (await provider.Grant.find(grantId))?.destroy();
     },
   });
   registerWebLogin(app, sessions, config.publicUrl.origin);

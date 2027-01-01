@@ -1,8 +1,9 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import type { Clock } from './interactions.js';
 import type { Database } from '../db/schema.js';
 import { decryptSecret, encryptSecret } from './crypto.js';
+import { Mutex } from './mutex.js';
 
 /** The web app's OAuth client. The BFF signs in as it; the browser never holds its tokens. */
 export const WEB_CLIENT_ID = 'mem-web';
@@ -18,6 +19,9 @@ const TOUCH_AFTER_MS = 60 * 60 * 1000;
 /** Refreshed this long before expiry, so a request never reaches the API with a dying token. */
 const REFRESH_MARGIN_MS = 60 * 1000;
 const LOGIN_TTL_MS = 10 * 60 * 1000;
+// The encryption key is shared with TOTP secrets. A subkey of its own means one kind of ciphertext
+// can't be passed off as the other.
+const TOKEN_KEY_INFO = 'mem web session tokens';
 
 /** The token endpoint's answer, or `undefined` when it refused. */
 export type TokenResponse = {
@@ -32,22 +36,28 @@ export type TokenEndpoint = (
   ip: string,
 ) => Promise<TokenResponse | undefined>;
 
-/** Looks up which account an access token was issued to. */
-export type AccountOf = (accessToken: string) => Promise<string | undefined>;
+/** The account and grant an access token was issued for. */
+export type TokenOwner = {
+  accountId: string;
+  grantId: string;
+};
 
-/** Revokes the grant an access token belongs to. */
-export type RevokeGrant = (accessToken: string) => Promise<void>;
+/** Looks up who an access token was issued to, or `undefined` if it isn't a live token. */
+export type OwnerOf = (accessToken: string) => Promise<TokenOwner | undefined>;
+
+/** Revokes a grant, with every token issued under it. */
+export type RevokeGrant = (grantId: string) => Promise<void>;
 
 export type WebSessionOptions = {
   db: Kysely<Database>;
   publicUrl: URL;
   /** Signs the login cookie. The first signs; the rest still verify. */
   cookieKeys: Array<string>;
-  /** Encrypts the tokens at rest. */
+  /** The key a subkey is derived from to encrypt the tokens at rest. */
   encryptionKey: Buffer;
   clock: Clock;
   tokenEndpoint: TokenEndpoint;
-  accountOf: AccountOf;
+  ownerOf: OwnerOf;
   revokeGrant: RevokeGrant;
 };
 
@@ -74,6 +84,14 @@ type StoredTokens = {
   refreshToken: string;
   /** Milliseconds since the epoch. */
   accessExpiresAt: number;
+  /** Kept so sign-out can revoke the grant after the access token has expired. */
+  grantId: string;
+};
+
+type LoadedSession = {
+  id: string;
+  tokens: StoredTokens;
+  lastSeenAt: Date;
 };
 
 type PendingLogin = {
@@ -97,7 +115,8 @@ const isStoredTokens = (value: unknown): value is StoredTokens =>
   isRecord(value) &&
   typeof value.accessToken === 'string' &&
   typeof value.refreshToken === 'string' &&
-  typeof value.accessExpiresAt === 'number';
+  typeof value.accessExpiresAt === 'number' &&
+  typeof value.grantId === 'string';
 
 const isPendingLogin = (value: unknown): value is PendingLogin =>
   isRecord(value) &&
@@ -128,11 +147,18 @@ export const readCookie = (header: string | undefined, name: string): string | u
   return undefined;
 };
 
-/** Only paths on this origin, so the callback can't be used as an open redirect. */
-export const safeReturnPath = (returnTo: unknown): string =>
-  typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//')
-    ? returnTo
-    : '/';
+/**
+ * Only paths on this origin, so the callback can't be used as an open redirect. Resolved the way a
+ * browser would, because a prefix check misses `/\evil.example` and tabs, which browsers turn
+ * into `//evil.example`.
+ */
+export const safeReturnPath = (returnTo: unknown, origin: string): string => {
+  if (typeof returnTo !== 'string' || !returnTo.startsWith('/')) {
+    return '/';
+  }
+  const url = URL.parse(returnTo, origin);
+  return url?.origin === origin ? `${url.pathname}${url.search}${url.hash}` : '/';
+};
 
 /**
  * The web app's backend-for-frontend sessions. The server runs the authorization code flow as the
@@ -140,7 +166,19 @@ export const safeReturnPath = (returnTo: unknown): string =>
  * opaque cookie, which XSS can't read.
  */
 export class WebSessions {
-  constructor(private readonly options: WebSessionOptions) {}
+  private readonly tokenKey: Buffer;
+  /**
+   * Refreshing twice would present a spent refresh token, which revokes the grant, so refreshes
+   * run one at a time. In-process rather than a row lock, because a row lock held across the token
+   * endpoint's own queries can use up the connection pool. There's one server process.
+   */
+  private readonly refreshes = new Mutex();
+
+  constructor(private readonly options: WebSessionOptions) {
+    this.tokenKey = Buffer.from(
+      hkdfSync('sha256', options.encryptionKey, Buffer.alloc(0), TOKEN_KEY_INFO, 32),
+    );
+  }
 
   get redirectUri(): string {
     return new URL(WEB_CALLBACK_PATH, this.options.publicUrl).href;
@@ -151,7 +189,7 @@ export class WebSessions {
     const pending: PendingLogin = {
       state: randomBytes(16).toString('base64url'),
       verifier,
-      returnTo: safeReturnPath(returnTo),
+      returnTo: safeReturnPath(returnTo, this.options.publicUrl.origin),
       expiresAt: this.options.clock().getTime() + LOGIN_TTL_MS,
     };
     const params = new URLSearchParams({
@@ -193,9 +231,9 @@ export class WebSessions {
       },
       browser.ip,
     );
-    const userId =
-      tokens === undefined ? undefined : await this.options.accountOf(tokens.access_token);
-    if (tokens === undefined || userId === undefined) {
+    const owner =
+      tokens === undefined ? undefined : await this.options.ownerOf(tokens.access_token);
+    if (tokens === undefined || owner === undefined) {
       return undefined;
     }
 
@@ -204,9 +242,9 @@ export class WebSessions {
     await this.options.db
       .insertInto('webSessions')
       .values({
-        userId,
+        userId: owner.accountId,
         sessionHash: sha256(sessionId),
-        tokensEncrypted: this.encrypt(this.stored(tokens)),
+        tokensEncrypted: this.encrypt(this.stored(tokens, owner.grantId)),
         userAgent: browser.userAgent ?? null,
         ip: browser.ip,
         createdAt: now,
@@ -222,58 +260,48 @@ export class WebSessions {
    * `undefined` when the session has expired or its grant was revoked, and forgets it.
    */
   async accessToken(sessionId: string, ip: string): Promise<string | undefined> {
-    const now = this.options.clock();
-    // The row lock makes a second request wait out the first one's refresh and then use its new
-    // token. Refreshing twice would present a spent refresh token, which revokes the grant.
-    return this.options.db.transaction().execute(async (trx) => {
-      const row = await trx
-        .selectFrom('webSessions')
-        .select(['id', 'tokensEncrypted', 'lastSeenAt', 'expiresAt'])
-        .where('sessionHash', '=', sha256(sessionId))
-        .forUpdate()
-        .executeTakeFirst();
-      if (row === undefined) {
-        return undefined;
-      }
-      if (row.expiresAt.getTime() <= now.getTime()) {
-        await trx.deleteFrom('webSessions').where('id', '=', row.id).execute();
-        return undefined;
-      }
+    const sessionHash = sha256(sessionId);
+    const session = await this.load(sessionHash);
+    if (session === undefined) {
+      return undefined;
+    }
+    if (!this.dueForRefresh(session.tokens)) {
+      await this.touch(session);
+      return session.tokens.accessToken;
+    }
 
-      let tokens = this.decrypt(row.tokensEncrypted);
-      if (tokens === undefined) {
-        await trx.deleteFrom('webSessions').where('id', '=', row.id).execute();
+    return this.refreshes.run(async () => {
+      // A request queued ahead of this one may have refreshed it already.
+      const current = await this.load(sessionHash);
+      if (current === undefined) {
         return undefined;
       }
-      let refreshed = false;
-      if (tokens.accessExpiresAt - REFRESH_MARGIN_MS <= now.getTime()) {
-        const fresh = await this.options.tokenEndpoint(
-          {
-            grant_type: 'refresh_token',
-            refresh_token: tokens.refreshToken,
-            client_id: WEB_CLIENT_ID,
-          },
-          ip,
-        );
-        if (fresh === undefined) {
-          await trx.deleteFrom('webSessions').where('id', '=', row.id).execute();
-          return undefined;
-        }
-        tokens = this.stored(fresh);
-        refreshed = true;
+      if (!this.dueForRefresh(current.tokens)) {
+        return current.tokens.accessToken;
       }
-
-      if (refreshed || now.getTime() - row.lastSeenAt.getTime() >= TOUCH_AFTER_MS) {
-        await trx
-          .updateTable('webSessions')
-          .set({
-            tokensEncrypted: this.encrypt(tokens),
-            lastSeenAt: now,
-            expiresAt: new Date(now.getTime() + SESSION_IDLE_SECONDS * 1000),
-          })
-          .where('id', '=', row.id)
-          .execute();
+      const fresh = await this.options.tokenEndpoint(
+        {
+          grant_type: 'refresh_token',
+          refresh_token: current.tokens.refreshToken,
+          client_id: WEB_CLIENT_ID,
+        },
+        ip,
+      );
+      if (fresh === undefined) {
+        await this.forget(current.id);
+        return undefined;
       }
+      const tokens = this.stored(fresh, current.tokens.grantId);
+      const now = this.options.clock();
+      await this.options.db
+        .updateTable('webSessions')
+        .set({
+          tokensEncrypted: this.encrypt(tokens),
+          lastSeenAt: now,
+          expiresAt: new Date(now.getTime() + SESSION_IDLE_SECONDS * 1000),
+        })
+        .where('id', '=', current.id)
+        .execute();
       return tokens.accessToken;
     });
   }
@@ -287,24 +315,73 @@ export class WebSessions {
       .executeTakeFirst();
     const tokens = row === undefined ? undefined : this.decrypt(row.tokensEncrypted);
     if (tokens !== undefined) {
-      await this.options.revokeGrant(tokens.accessToken);
+      await this.options.revokeGrant(tokens.grantId);
     }
   }
 
-  private stored(response: TokenResponse): StoredTokens {
+  /** The session, or `undefined` if it's gone, expired or unreadable, in which case it's forgotten. */
+  private async load(sessionHash: string): Promise<LoadedSession | undefined> {
+    const row = await this.options.db
+      .selectFrom('webSessions')
+      .select(['id', 'tokensEncrypted', 'lastSeenAt', 'expiresAt'])
+      .where('sessionHash', '=', sessionHash)
+      .executeTakeFirst();
+    if (row === undefined) {
+      return undefined;
+    }
+    const tokens =
+      row.expiresAt.getTime() <= this.options.clock().getTime()
+        ? undefined
+        : this.decrypt(row.tokensEncrypted);
+    if (tokens === undefined) {
+      await this.forget(row.id);
+      return undefined;
+    }
+    return { id: row.id, tokens, lastSeenAt: row.lastSeenAt };
+  }
+
+  private async touch(session: LoadedSession): Promise<void> {
+    const now = this.options.clock();
+    if (now.getTime() - session.lastSeenAt.getTime() < TOUCH_AFTER_MS) {
+      return;
+    }
+    await this.options.db
+      .updateTable('webSessions')
+      .set({ lastSeenAt: now, expiresAt: new Date(now.getTime() + SESSION_IDLE_SECONDS * 1000) })
+      .where('id', '=', session.id)
+      .execute();
+  }
+
+  private async forget(id: string): Promise<void> {
+    await this.options.db.deleteFrom('webSessions').where('id', '=', id).execute();
+  }
+
+  private dueForRefresh(tokens: StoredTokens): boolean {
+    return tokens.accessExpiresAt - REFRESH_MARGIN_MS <= this.options.clock().getTime();
+  }
+
+  private stored(response: TokenResponse, grantId: string): StoredTokens {
     return {
       accessToken: response.access_token,
       refreshToken: response.refresh_token,
       accessExpiresAt: this.options.clock().getTime() + response.expires_in * 1000,
+      grantId,
     };
   }
 
   private encrypt(tokens: StoredTokens): Buffer {
-    return encryptSecret(this.options.encryptionKey, JSON.stringify(tokens));
+    return encryptSecret(this.tokenKey, JSON.stringify(tokens));
   }
 
+  /** `undefined` for a row that won't decrypt, such as one written before the key was rotated. */
   private decrypt(stored: Buffer): StoredTokens | undefined {
-    const tokens = parseJson(decryptSecret(this.options.encryptionKey, stored));
+    let plaintext: string;
+    try {
+      plaintext = decryptSecret(this.tokenKey, stored);
+    } catch {
+      return undefined;
+    }
+    const tokens = parseJson(plaintext);
     return isStoredTokens(tokens) ? tokens : undefined;
   }
 

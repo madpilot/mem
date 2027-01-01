@@ -135,8 +135,10 @@ These aren't in the OpenAPI document:
     sets `__Host-mem_session` and sends the browser to `returnTo`, if it's a path on this origin.
   - `POST /auth/web/logout` revokes the session's grant and clears the cookie. It needs the app's
     own `Origin`.
-  - A session lasts 14 days without use. Its access token is refreshed just before it expires, with
-    the session's row locked so that requests arriving together refresh it only once: a second
-    refresh would present a spent refresh token and revoke the grant.
+  - A session lasts 14 days without use. Its access token is refreshed just before it expires, one
+    refresh at a time, so that requests arriving together refresh it only once: a second refresh
+    would present a spent refresh token and revoke the grant.
+  - `returnTo` is resolved as a browser would resolve it, and anything that isn't on this origin
+    becomes `/`.
 - The MCP endpoint: `/mcp`.
 - Liveness and readiness: `/healthz` and `/readyz`.

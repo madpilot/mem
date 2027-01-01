@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Browser } from './support/http.js';
 import { signInToWeb } from './support/oauth.js';
@@ -27,6 +28,16 @@ const sessionCookie = (setCookie: string | Array<string> | undefined): string | 
     cookie.startsWith('__Host-mem_session='),
   );
 
+/** The ids of oidc-provider rows of one type issued to the web app: grants, or token values. */
+const webAppRows = async (type: string): Promise<Array<string>> => {
+  const rows = await database.migrator
+    .selectFrom('oidcPayloads')
+    .select(['id', 'payload'])
+    .where('type', '=', type)
+    .execute();
+  return rows.filter((row) => row.payload.clientId === 'mem-web').map((row) => row.id);
+};
+
 const readCategories = (browser: Browser) =>
   browser.request({ method: 'GET', url: '/v1/categories' });
 
@@ -53,6 +64,15 @@ describe('signing in on the web', () => {
 
     expect(landedOn).toBe('/');
   });
+
+  it.each(['/\\evil.example', '/\\/evil.example', '/\t/evil.example'])(
+    'never sends the browser to another site through %j, which browsers read as //',
+    async (returnTo) => {
+      const { landedOn } = await signInToWeb(server, returnTo);
+
+      expect(landedOn).toBe('/');
+    },
+  );
 
   it('sets a session cookie that scripts and other sites can’t use', async () => {
     const { sessionCookie } = await signInToWeb(server);
@@ -84,10 +104,14 @@ describe('signing in on the web', () => {
     await signInToWeb(server);
 
     const rows = await database.migrator.selectFrom('webSessions').selectAll().execute();
+    const tokens = [...(await webAppRows('AccessToken')), ...(await webAppRows('RefreshToken'))];
 
     expect(rows.length).toBeGreaterThan(0);
+    expect(tokens.length).toBeGreaterThan(0);
     for (const row of rows) {
-      expect(row.tokensEncrypted.toString('utf8')).not.toContain('accessToken');
+      for (const token of tokens) {
+        expect(row.tokensEncrypted.includes(token)).toBe(false);
+      }
     }
   });
 });
@@ -144,6 +168,36 @@ describe('with a session', () => {
       expect(responses.map((response) => response.statusCode)).toEqual([200, 200, 200]);
       expect(later.statusCode).toBe(200);
     });
+
+    it('serves more requests at once than the database has connections', async () => {
+      const responses = await Promise.all(
+        Array.from({ length: 25 }, () => readCategories(browser)),
+      );
+
+      expect(new Set(responses.map((response) => response.statusCode))).toEqual(new Set([200]));
+    });
+  });
+
+  describe('when its tokens can no longer be decrypted', () => {
+    beforeEach(async () => {
+      await database.migrator
+        .updateTable('webSessions')
+        .set({ tokensEncrypted: Buffer.alloc(64) })
+        .where('sessionHash', '=', sessionHash(browser))
+        .execute();
+    });
+
+    it('is signed out', async () => {
+      const response = await readCategories(browser);
+
+      expect(response.statusCode).toBe(401);
+    });
+
+    it('still signs out', async () => {
+      const response = await signOut(browser);
+
+      expect(response.statusCode).toBe(204);
+    });
   });
 
   describe('after two weeks unused', () => {
@@ -163,15 +217,29 @@ describe('with a session', () => {
       const copy = new Browser(server.app, ORIGIN);
       copy.jar.store(`__Host-mem_session=${sessionValue(browser)}`);
 
-      const response = await browser.request({
-        method: 'POST',
-        url: '/auth/web/logout',
-        headers: { origin: ORIGIN },
-      });
+      const response = await signOut(browser);
 
       expect(response.statusCode).toBe(204);
       expect(sessionCookie(response.headers['set-cookie'])).toContain('Max-Age=0');
       expect((await readCategories(copy)).statusCode).toBe(401);
+    });
+
+    it('revokes the grant once its access token has expired', async () => {
+      const before = new Set(await webAppRows('Grant'));
+      const { browser: signedIn } = await signInToWeb(server);
+      const grants = (await webAppRows('Grant')).filter((id) => !before.has(id));
+      // oidc-provider runs on the real clock, so the token is expired where it's stored.
+      await database.migrator
+        .updateTable('oidcPayloads')
+        .set({ expiresAt: new Date(Date.now() - 1000) })
+        .where('type', '=', 'AccessToken')
+        .where('grantId', 'in', grants)
+        .execute();
+
+      await signOut(signedIn);
+
+      expect(grants).toHaveLength(1);
+      expect(await webAppRows('Grant')).not.toContain(grants[0]);
     });
 
     it('refuses a sign-out from another site', async () => {
@@ -189,3 +257,9 @@ describe('with a session', () => {
 
 const sessionValue = (browser: Browser): string =>
   /__Host-mem_session=([^;]+)/.exec(browser.jar.header())?.[1] ?? '';
+
+const sessionHash = (browser: Browser): string =>
+  createHash('sha256').update(sessionValue(browser)).digest('base64url');
+
+const signOut = (browser: Browser) =>
+  browser.request({ method: 'POST', url: '/auth/web/logout', headers: { origin: ORIGIN } });
