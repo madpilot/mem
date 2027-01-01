@@ -1,28 +1,33 @@
 import Foundation
 
-/// What the app remembers between launches, in the App Group's defaults so extensions can read it.
+/// What the app and its extensions share: settings in the App Group's defaults, and the store's
+/// location in the App Group container.
 // UserDefaults is documented as thread-safe, but isn't marked Sendable in the SDK.
-struct Preferences: @unchecked Sendable {
-    static let appGroup = "group.com.madpilot.mem"
+public struct Preferences: @unchecked Sendable {
+    public static let appGroup = "group.com.madpilot.mem"
 
-    let defaults: UserDefaults
+    public let defaults: UserDefaults
 
-    static let shared = Preferences(defaults: UserDefaults(suiteName: appGroup) ?? .standard)
+    public init(defaults: UserDefaults) {
+        self.defaults = defaults
+    }
 
-    var server: URL? {
+    public static let shared = Preferences(defaults: UserDefaults(suiteName: appGroup) ?? .standard)
+
+    public var server: URL? {
         get { defaults.url(forKey: "server") }
         nonmutating set { defaults.set(newValue, forKey: "server") }
     }
 
     /// The server's ID for this install's push registration.
-    var deviceId: String? {
+    public var deviceId: String? {
         get { defaults.string(forKey: "deviceId") }
         nonmutating set { defaults.set(newValue, forKey: "deviceId") }
     }
 
     /// This install's HLC node ID. Fixed for the life of the install, so two devices never share
     /// one and their stamps never tie.
-    var nodeId: String {
+    public var nodeId: String {
         if let existing = defaults.string(forKey: "nodeId") {
             return existing
         }
@@ -33,7 +38,7 @@ struct Preferences: @unchecked Sendable {
     }
 
     /// Where the store lives: the App Group container, so the widget can read it.
-    static func storeURL() throws -> URL {
+    public static func storeURL() throws -> URL {
         let directory =
             FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
             ?? URL.applicationSupportDirectory

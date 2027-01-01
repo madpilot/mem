@@ -3,6 +3,7 @@
 - `MemKit/`: the Swift package the apps share: store, sync engine, OAuth client and parser
   bridge.
 - `mem.xcodeproj`, `App/`: the iOS app. Sources in `App/` are picked up automatically.
+- `Widget/`: the Today widget extension, embedded in the app.
 
 ## Build and test
 
@@ -15,7 +16,7 @@ xcodebuild build -project apple/mem.xcodeproj -scheme mem \
 ```
 
 Format with `swift format --in-place --recursive` before committing. CI runs
-`swift format lint --strict` on `MemKit` and `App`.
+`swift format lint --strict` on `MemKit`, `App` and `Widget`.
 
 ## Run without a server
 

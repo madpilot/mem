@@ -1,4 +1,5 @@
 import BackgroundTasks
+import MemKit
 import SwiftUI
 
 @main
@@ -25,19 +26,21 @@ struct MemApp: App {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
+                MemStore.resume()
                 model.startLiveUpdates()
                 Task { await model.sync() }
             case .background:
                 // iOS suspends the app shortly after this, which would leave the socket dead.
                 model.stopLiveUpdates()
                 Self.scheduleRefresh()
+                MemStore.suspend()
             default:
                 break
             }
         }
         .backgroundTask(.appRefresh(Self.refreshTask)) {
             Self.scheduleRefresh()
-            await model.sync()
+            await model.whileAwake { await model.sync() }
         }
     }
 

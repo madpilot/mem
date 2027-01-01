@@ -37,7 +37,12 @@ tree order, then manual position.
 
 - Both read from the App Group store and don't make network calls.
 - Timelines reload after every local write or sync, on Focus changes, and at local midnight.
-- Checkboxes complete the task through an App Intent.
+- Checkboxes complete the task through an App Intent, which writes to the App Group store with
+  its own HLC node ID. The write syncs the next time the app runs, in the foreground, from a
+  silent push or from background refresh: the widget never holds tokens, because only the app
+  refreshes them.
+- The app suspends the store when it goes to the background, so it never holds a lock on the
+  shared database while suspended, which iOS punishes by killing the app.
 
 ### CarPlay
 
