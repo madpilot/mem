@@ -20,6 +20,11 @@ final class AppModel {
     private(set) var phase: Phase
     private(set) var today: [TodayEntry] = []
     private(set) var outline: [OutlineRow] = []
+    private(set) var inbox: [TaskItem] = []
+    private(set) var upcoming: [UpcomingDay] = []
+    /// Open tasks in each category, by category ID.
+    private(set) var counts: [String: Int] = [:]
+    private(set) var alarmedTaskIds: Set<String> = []
     private(set) var isSyncing = false
     /// Something the user should know about, such as the server being unreachable.
     var notice: String?
@@ -243,7 +248,15 @@ final class AppModel {
                 WidgetCenter.shared.reloadAllTimelines()
             }
             today = latest
-            outline = Today.outline(try store.categories())
+            let categories = try store.categories()
+            outline = Today.outline(categories)
+            inbox =
+                try categories.first(where: \.isInbox).map {
+                    try store.openTasks(inCategory: $0.id)
+                } ?? []
+            upcoming = try store.upcoming()
+            counts = try store.openTaskCounts()
+            alarmedTaskIds = try store.alarmedTaskIds()
             let alarms = phase == .signedIn ? try store.upcomingAlarms() : []
             notifications?.schedule(alarms)
         } catch {
@@ -314,6 +327,14 @@ final class AppModel {
 
     func delete(_ task: TaskItem) {
         perform { try store.delete(.task, id: task.id) }
+    }
+
+    func schedule(_ task: TaskItem, doDate: TaskDate?) {
+        perform { try store.schedule(taskId: task.id, doDate: doDate) }
+    }
+
+    func search(_ query: String) -> [TaskItem] {
+        (try? store.search(query)) ?? []
     }
 
     func openTasks(in category: CategoryItem) -> [TaskItem] {

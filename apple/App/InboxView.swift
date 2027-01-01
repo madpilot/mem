@@ -1,0 +1,28 @@
+import MemKit
+import SwiftUI
+
+struct InboxView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        List(model.inbox) { task in
+            TaskRow(task: task, showsNotes: true)
+        }
+        .listStyle(.plain)
+        .overlay {
+            if model.inbox.isEmpty {
+                ContentUnavailableView(
+                    "Inbox zero", systemImage: "tray",
+                    description: Text("Tasks added without a category land here."))
+            }
+        }
+        .refreshable { await model.sync() }
+        .navigationTitle("Inbox")
+        .navigationSubtitle(TaskCount.describe(model.inbox.count))
+    }
+}
+
+#Preview {
+    NavigationStack { InboxView() }
+        .environment(AppModel.demo())
+}

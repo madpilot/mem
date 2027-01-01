@@ -165,13 +165,13 @@ public enum SnoozeOption: String, CaseIterable, Sendable {
 }
 
 /// RFC 3339 instants as the server writes them, with or without fractional seconds.
-enum Instant {
-    static func parse(_ text: String) -> Date? {
+public enum Instant {
+    public static func parse(_ text: String) -> Date? {
         (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
             ?? (try? Date(text, strategy: Date.ISO8601FormatStyle()))
     }
 
-    static func format(_ date: Date) -> String {
+    public static func format(_ date: Date) -> String {
         date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
     }
 }
