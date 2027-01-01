@@ -61,6 +61,14 @@ public final class MemStore: Sendable {
                 table.column("value", .text).notNull()
             }
         }
+        migrator.registerMigration("2-outbox-undo") { db in
+            try db.alter(table: "outbox") { table in
+                // What each field this write changed held before it, so the write can be undone.
+                table.add(column: "previous", .text)
+                // Not pushed before this time, while it can still be undone.
+                table.add(column: "holdUntil", .double)
+            }
+        }
         return migrator
     }
 
@@ -85,10 +93,18 @@ public final class MemStore: Sendable {
         try db.read { db in try Self.state(db, "cursor") ?? "0" }
     }
 
-    public func pendingOperations(limit: Int = 100) throws -> [PendingOperation] {
+    /// The writes to push next, in order, leaving out any still held for an undo.
+    public func pendingOperations(limit: Int = 100, now: Date = Date()) throws
+        -> [PendingOperation]
+    {
         try db.read { db in
             try Row.fetchAll(
-                db, sql: "SELECT * FROM outbox ORDER BY id LIMIT ?", arguments: [limit]
+                db,
+                sql: """
+                    SELECT * FROM outbox WHERE holdUntil IS NULL OR holdUntil <= ?
+                    ORDER BY id LIMIT ?
+                    """,
+                arguments: [now.timeIntervalSince1970, limit]
             )
             .map { row in
                 PendingOperation(
@@ -115,20 +131,81 @@ public final class MemStore: Sendable {
                 ?? SyncedRow(entity: entity, id: id, fields: [:], fieldClocks: [:], seq: nil)
             let stamp = clock.tick(observing: row.fieldClocks.values)
             var clocks: [String: String] = [:]
+            var previous: [String: PreviousField] = [:]
             for (field, value) in fields {
+                previous[field] = PreviousField(
+                    isSet: row.fields[field] != nil, value: row.fields[field] ?? .null,
+                    clock: row.fieldClocks[field])
                 row.fields[field] = value
                 row.fieldClocks[field] = stamp
                 clocks[field] = stamp
             }
             try Self.save(db, row)
             try db.execute(
-                sql: "INSERT INTO outbox (entity, rowId, fields, clocks) VALUES (?, ?, ?, ?)",
+                sql: """
+                    INSERT INTO outbox (entity, rowId, fields, clocks, previous)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
                 arguments: [
                     entity.rawValue, id, try Self.encodeJSON(fields), try Self.encodeJSON(clocks),
+                    try Self.encodeJSON(previous),
                 ]
             )
             return row
         }
+    }
+
+    /// Runs `body`'s writes so they can be taken back with `undo(_:)` until `holdUntil`. They
+    /// show on this device at once, but aren't pushed until then: once the server has a delete,
+    /// it can't be undone.
+    public func undoable(holdUntil: Date, _ body: () throws -> Void) throws -> UndoableChange {
+        let before = try lastOutboxId()
+        try body()
+        let ids = try db.write { db in
+            let ids = try Int64.fetchAll(
+                db, sql: "SELECT id FROM outbox WHERE id > ? ORDER BY id", arguments: [before])
+            try db.execute(
+                sql:
+                    "UPDATE outbox SET holdUntil = ? WHERE id IN (\(ids.map { _ in "?" }.joined(separator: ",")))",
+                arguments: StatementArguments(
+                    [holdUntil.timeIntervalSince1970] + ids.map { Double($0) }))
+            return ids
+        }
+        return UndoableChange(outboxIds: ids, holdUntil: holdUntil)
+    }
+
+    /// Takes back an undoable change: each field it wrote goes back to what it held, and its
+    /// writes leave the queue. Fields it didn't write keep any change pulled since. Returns
+    /// `false`, changing nothing, once any of its writes has been pushed.
+    @discardableResult
+    public func undo(_ change: UndoableChange) throws -> Bool {
+        guard !change.outboxIds.isEmpty else { return false }
+        return try db.write { db in
+            let placeholders = change.outboxIds.map { _ in "?" }.joined(separator: ",")
+            let entries = try Row.fetchAll(
+                db, sql: "SELECT * FROM outbox WHERE id IN (\(placeholders)) ORDER BY id DESC",
+                arguments: StatementArguments(change.outboxIds))
+            guard entries.count == change.outboxIds.count else { return false }
+            for entry in entries {
+                let entity = Entity(rawValue: entry["entity"]) ?? .task
+                let previous: [String: PreviousField] =
+                    try (entry["previous"] as String?).map(Self.decodeJSON) ?? [:]
+                guard var row = try Self.fetchRow(db, entity, entry["rowId"]) else { continue }
+                for (field, old) in previous {
+                    row.fields[field] = old.isSet ? old.value : nil
+                    row.fieldClocks[field] = old.clock
+                }
+                try Self.save(db, row)
+            }
+            try db.execute(
+                sql: "DELETE FROM outbox WHERE id IN (\(placeholders))",
+                arguments: StatementArguments(change.outboxIds))
+            return true
+        }
+    }
+
+    private func lastOutboxId() throws -> Int64 {
+        try db.read { db in try Int64.fetchOne(db, sql: "SELECT max(id) FROM outbox") ?? 0 }
     }
 
     /// Merges rows from the server, and moves the cursor if one is given, in one transaction.
@@ -218,4 +295,19 @@ public final class MemStore: Sendable {
     private static func decodeJSON<VALUE: Decodable>(_ text: String) throws -> VALUE {
         try JSONDecoder().decode(VALUE.self, from: Data(text.utf8))
     }
+}
+
+/// Writes that can still be taken back, from `MemStore.undoable(holdUntil:_:)`.
+public struct UndoableChange: Equatable, Sendable {
+    let outboxIds: [Int64]
+    /// When the writes start to sync, after which they can't be undone.
+    public let holdUntil: Date
+}
+
+/// What a field held before a write changed it. A field can hold JSON `null`, which an optional
+/// would decode as not set, so whether it was set is kept apart.
+private struct PreviousField: Codable {
+    var isSet: Bool
+    var value: JSONValue
+    var clock: String?
 }

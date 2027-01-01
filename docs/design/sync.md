@@ -68,6 +68,17 @@ store.
 The server applies each operation in one transaction, then returns the resulting rows and the new
 cursor. A create is an operation on an ID the server hasn't seen.
 
+## Undoing a delete
+
+Delete wins on the server, so a delete can only be undone before the server has it. A device applies
+a task or category delete locally at once, but holds its writes back from the push for the Undo
+window plus a few seconds' grace. Undo puts back only the fields the delete wrote, so anything
+pulled in the meantime survives, and drops the held writes. If the app quits during the hold, the
+delete syncs on the next launch.
+
+The apps show Undo for 5 seconds. The web app, which is online-only, should wait out the same
+window before it sends the delete. The CLI has no deletes.
+
 ## Merge rules
 
 1. **Per-field last-writer-wins.** For each field, the server applies the incoming value only if

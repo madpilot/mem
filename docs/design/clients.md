@@ -138,6 +138,8 @@ WatchConnectivity, and the Watch reads the profile's hidden categories from its 
 - Runs the parser in the browser for the live preview.
 - Includes the account settings: passkeys, TOTP, active grants and the audit log.
 - Includes an editor for focus profiles.
+- Offers Undo after a delete, as the apps do, by waiting out the window before sending it. See
+  [undoing a delete](sync.md#undoing-a-delete).
 - It's how Linux gets mem, as there's no Linux desktop app.
 
 ## CLI

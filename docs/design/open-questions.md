@@ -9,13 +9,8 @@
   every device, and reopening turns them back on. See [notifications](notifications.md#alarm-kinds).
 - **A relative alarm whose anchor is cleared** ([#4](https://github.com/madpilot/mem/issues/4)). The alarm stays stored but is off, and the task page
   shows it as off until the anchor is set again.
-
-## Still to decide
-
-These weren't settled during the design interview. Each has a recommendation.
-
-2. **Undoing a delete** ([#2](https://github.com/madpilot/mem/issues/2)). Tombstones last 30 days, so restoring is possible. Recommendation: offer
-   "Undo" for a few seconds after a delete in every UI, and don't build a Trash view in v1.
+- **Undoing a delete** ([#2](https://github.com/madpilot/mem/issues/2)). Every UI offers Undo for a few seconds after deleting a task or category,
+  and there's no Trash view in v1. See [undoing a delete](sync.md#undoing-a-delete).
 
 ## Assumptions made while writing these documents
 
