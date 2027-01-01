@@ -116,6 +116,8 @@ const COMMANDED: Record<string, Command | undefined> = {
   arrowup: { kind: CommandKind.First },
   arrowdown: { kind: CommandKind.Last },
   z: { kind: CommandKind.Undo },
+  // Takes over the browser's find, as the Mac app's Search replaces Find.
+  f: { kind: CommandKind.Search },
 };
 
 /**
