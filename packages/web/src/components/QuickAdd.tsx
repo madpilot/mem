@@ -2,19 +2,31 @@ import { parse } from '@mem/parser';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, SubmitEvent } from 'react';
-import type { TaskDate } from '../api.js';
+import type { NewAlarm, TaskDate } from '../api.js';
+import { describeTrigger } from '../alarms.js';
 import { describeDate } from '../dates.js';
 import { useDependencies } from '../dependencies.js';
 import { useEdits } from '../edits.js';
 import { outline } from '../lists.js';
-import { useCategories, useTodayDate } from '../queries.js';
+import { useCategories, usePlaces, useTodayDate } from '../queries.js';
 import { newTaskFrom } from '../quick-add.js';
 import type { AddPreset, Choices } from '../quick-add.js';
 import { SuggestionKind, complete, suggestionsAt } from '../suggestions.js';
 import type { CategoryRow, Suggestion } from '../suggestions.js';
-import { CalendarIcon, FlagIcon, HashIcon, InboxIcon, MoreIcon, NotesIcon } from './Icons.js';
+import {
+  AlarmIcon,
+  CalendarIcon,
+  CloseIcon,
+  FlagIcon,
+  HashIcon,
+  InboxIcon,
+  MoreIcon,
+  NotesIcon,
+  PinIcon,
+} from './Icons.js';
 import { Menu } from './Menu.js';
 import styles from './QuickAdd.module.css';
+import { ReminderSheet } from './Reminders.js';
 import { SchedulePicker } from './SchedulePicker.js';
 
 export type QuickAddProps = {
@@ -83,6 +95,9 @@ export const QuickAdd = ({ preset, close }: QuickAddProps) => {
   const [showsNotes, setShowsNotes] = useState(false);
   const [picking, setPicking] = useState<DateField | undefined>();
   const [saving, setSaving] = useState(false);
+  const [reminders, setReminders] = useState<Array<NewAlarm>>([]);
+  const [addingReminder, setAddingReminder] = useState(false);
+  const places = usePlaces().data ?? [];
 
   const live = categories.filter((category) => category.archivedAt === null);
   const inbox = live.find((category) => category.isInbox);
@@ -136,10 +151,16 @@ export const QuickAdd = ({ preset, close }: QuickAddProps) => {
     api
       .createTask(task)
       .then(
-        async () => {
+        async (created) => {
           setText('');
           setChoices({});
           setShowsNotes(false);
+          setReminders([]);
+          try {
+            await Promise.all(reminders.map((alarm) => api.createAlarm(created.id, alarm)));
+          } catch (error: unknown) {
+            failed(error, 'The task was added, but not all of its reminders.');
+          }
           await queryClient.invalidateQueries();
         },
         (error: unknown) => {
@@ -288,6 +309,13 @@ export const QuickAdd = ({ preset, close }: QuickAddProps) => {
                 setChoices({ ...choices, priority });
               },
             })),
+            {
+              label: 'Reminders',
+              icon: <AlarmIcon className={styles.menuIcon} />,
+              onSelect: () => {
+                setAddingReminder(true);
+              },
+            },
             ...(task.deadline === undefined
               ? [
                   {
@@ -359,6 +387,30 @@ export const QuickAdd = ({ preset, close }: QuickAddProps) => {
             {describeDate(task.deadline, today, timeZone, locale)}
           </button>
         )}
+        {reminders.map((alarm, index) => {
+          const described = describeTrigger(alarm, { places, today, timeZone, locale });
+          return (
+            // Two reminders can be alike, and none has an ID until the task is saved.
+            <span key={index} className={styles.chip}>
+              {alarm.kind === 'location' ? (
+                <PinIcon className={styles.chipIcon} />
+              ) : (
+                <AlarmIcon className={styles.chipIcon} />
+              )}
+              {described}
+              <button
+                type="button"
+                className={styles.removeChip}
+                aria-label={`Remove “${described}”`}
+                onClick={() => {
+                  setReminders(reminders.filter((_, at) => at !== index));
+                }}
+              >
+                <CloseIcon className={styles.removeIcon} />
+              </button>
+            </span>
+          );
+        })}
       </div>
       <div className={styles.buttons}>
         <button type="button" className={styles.cancel} onClick={close}>
@@ -368,6 +420,19 @@ export const QuickAdd = ({ preset, close }: QuickAddProps) => {
           Add task
         </button>
       </div>
+      {addingReminder && (
+        <ReminderSheet
+          hasDoDate={task.doDate !== undefined}
+          hasDeadline={task.deadline !== undefined}
+          onAdd={(alarm) => {
+            setReminders([...reminders, alarm]);
+          }}
+          close={() => {
+            setAddingReminder(false);
+            input.current?.focus();
+          }}
+        />
+      )}
       {picking !== undefined && (
         <SchedulePicker
           title={picking === DateField.DoDate ? 'Do Date' : 'Deadline'}

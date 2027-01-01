@@ -63,6 +63,7 @@ class FakeMemApi implements MemApi {
   auditPages = new Map<string, AuditEventPage>();
   placeList: Array<Place> = [];
   createdAlarms: Array<NewAlarm> = [];
+  alarmsFail = false;
   deletedAlarms: Array<string> = [];
   createdPlaces: Array<NewPlace> = [];
   placePatches: Array<PlacePatch> = [];
@@ -194,6 +195,9 @@ class FakeMemApi implements MemApi {
   }
 
   createAlarm(taskId: string, alarm: NewAlarm): Promise<Alarm> {
+    if (this.alarmsFail) {
+      return Promise.reject(new ApiError('The server is down.'));
+    }
     this.createdAlarms.push(alarm);
     const created: Alarm = { ...alarmBase({ taskId }), ...alarm };
     this.tasks = this.tasks.map((task) =>
@@ -548,6 +552,93 @@ describe('App', () => {
 
       await waitFor(() => {
         expect(api.created).toEqual([{ title: 'Buy milk', priority: 3, notes: 'Oat, not soy' }]);
+      });
+    });
+
+    describe('with reminders from More options', () => {
+      const addReminder = async () => {
+        await userEvent.click(screen.getByRole('button', { name: 'More options' }));
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Reminders' }));
+        return screen.getByRole('dialog', { name: 'Reminders' });
+      };
+
+      it('adds them once the task is saved', async () => {
+        subject('/inbox');
+        const input = await openQuickAdd();
+        await userEvent.type(input, 'Buy milk');
+
+        await userEvent.click(
+          within(await addReminder()).getByRole('button', { name: /^Tomorrow/ }),
+        );
+        expect(screen.getByText('Tomorrow 9:00 am')).toBeDefined();
+        expect(api.createdAlarms).toEqual([]);
+        await userEvent.click(
+          within(screen.getByRole('main')).getByRole('button', { name: 'Add task' }),
+        );
+
+        await waitFor(() => {
+          expect(api.createdAlarms).toEqual([
+            {
+              kind: 'absolute',
+              at: { kind: 'floatingDateTime', date: '2027-01-02', time: '09:00' },
+              isPriority: false,
+            },
+          ]);
+        });
+        expect(api.created.map(({ title }) => title)).toEqual(['Buy milk']);
+      });
+
+      it('takes Return in the date field as the reminder, not the task', async () => {
+        subject('/inbox');
+        const input = await openQuickAdd();
+        await userEvent.type(input, 'Buy milk');
+        const sheet = await addReminder();
+
+        await userEvent.click(within(sheet).getByRole('button', { name: 'Add a date and time' }));
+        const field = within(sheet).getByLabelText('Date and time');
+        fireEvent.change(field, { target: { value: '2027-01-05T07:45' } });
+        fireEvent.submit(field.closest('form') ?? field);
+
+        expect(await screen.findByRole('button', { name: /^Remove “.*7:45 am”$/ })).toBeDefined();
+        expect(api.created).toEqual([]);
+      });
+
+      it('says so when a reminder fails after the task is added', async () => {
+        api.alarmsFail = true;
+        subject('/inbox');
+        const input = await openQuickAdd();
+        await userEvent.type(input, 'Buy milk');
+        await userEvent.click(
+          within(await addReminder()).getByRole('button', { name: /^Tomorrow/ }),
+        );
+
+        await userEvent.click(
+          within(screen.getByRole('main')).getByRole('button', { name: 'Add task' }),
+        );
+
+        expect(
+          await screen.findByText('The task was added, but not all of its reminders.'),
+        ).toBeDefined();
+        expect(api.created).toHaveLength(1);
+      });
+
+      it('drops one whose chip is removed', async () => {
+        subject('/inbox');
+        const input = await openQuickAdd();
+        await userEvent.type(input, 'Buy milk');
+        await userEvent.click(
+          within(await addReminder()).getByRole('button', { name: /^Tomorrow/ }),
+        );
+
+        await userEvent.click(screen.getByRole('button', { name: 'Remove “Tomorrow 9:00 am”' }));
+        await userEvent.click(
+          within(screen.getByRole('main')).getByRole('button', { name: 'Add task' }),
+        );
+
+        await waitFor(() => {
+          expect(api.created).toHaveLength(1);
+        });
+        expect(api.createdAlarms).toEqual([]);
       });
     });
 

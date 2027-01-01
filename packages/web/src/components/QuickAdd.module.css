@@ -213,3 +213,26 @@
   opacity: 0.4;
   cursor: default;
 }
+
+.removeChip {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-right: -4px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--secondary);
+  cursor: pointer;
+}
+
+.removeChip:hover {
+  background: var(--hover);
+}
+
+.removeIcon {
+  width: 11px;
+  height: 11px;
+}
