@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { QuickDate, addDays, firstWeekday, monthGrid, quickDay } from './schedule.js';
+import { QuickDate, addDays, firstWeekday, monthGrid, quickDay, weekStart } from './schedule.js';
 
 describe('quickDay', () => {
   // A Friday.
@@ -57,5 +57,19 @@ describe('firstWeekday', () => {
   it('starts Australian weeks on Monday and American ones on Sunday', () => {
     expect(firstWeekday('en-AU')).toBe(1);
     expect(firstWeekday('en-US')).toBe(0);
+  });
+});
+
+describe('weekStart', () => {
+  it('goes back to the Monday for a week starting Monday', () => {
+    expect(weekStart('2027-01-01', 1)).toBe('2026-12-28');
+  });
+
+  it('goes back to the Sunday for a week starting Sunday', () => {
+    expect(weekStart('2027-01-01', 0)).toBe('2026-12-27');
+  });
+
+  it('keeps a day that starts its week', () => {
+    expect(weekStart('2026-12-28', 1)).toBe('2026-12-28');
   });
 });

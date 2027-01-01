@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { AddTaskRow } from '../components/AddTask.js';
+import { taskCount } from '../lists.js';
 import type { AddPreset } from '../quick-add.js';
 import styles from './ListView.module.css';
 
@@ -20,8 +21,6 @@ export type ListViewProps = {
   add?: AddPreset;
   children: ReactNode;
 };
-
-const taskCount = (count: number) => (count === 1 ? '1 task' : `${String(count)} tasks`);
 
 /** A list's title and count, then its tasks, or a line saying why there are none. */
 export const ListView = ({

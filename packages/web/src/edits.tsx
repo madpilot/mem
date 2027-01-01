@@ -2,9 +2,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { SignedOutError } from './api.js';
-import type { Task } from './api.js';
+import type { Task, TaskDate } from './api.js';
 import { DeferredDeletes } from './deferred-deletes.js';
 import { useDependencies } from './dependencies.js';
+import { taskCount } from './lists.js';
 
 /** A line at the foot of the window, with Undo when the change can be taken back. */
 export type Notice = {
@@ -12,12 +13,14 @@ export type Notice = {
   undo?: () => void;
 };
 
-/** Completing and deleting, which hide a task at once and offer Undo. */
+/** Completing, deleting and rescheduling, which offer Undo. */
 export type Edits = {
   /** True while a task is being completed or deleted, so the lists leave it out. */
   isHidden: (id: string) => boolean;
   complete: (task: Task) => void;
   remove: (task: Task) => void;
+  /** Moves each task's do date to `date`, as Today's Reschedule does with the overdue ones. */
+  reschedule: (tasks: Array<Task>, date: TaskDate) => void;
   /** Reports a failed write, or sends the browser to sign in if that's why it failed. */
   failed: (error: unknown, message: string) => void;
   notice: Notice | undefined;
@@ -147,10 +150,33 @@ export const EditsProvider = ({ children }: EditsProviderProps) => {
     });
   };
 
+  const reschedule = (tasks: Array<Task>, date: TaskDate) => {
+    const moveAll = (to: (task: Task) => TaskDate | null) =>
+      Promise.all(tasks.map((task) => api.updateTask(task.id, { doDate: to(task) }))).finally(() =>
+        queryClient.invalidateQueries(),
+      );
+    moveAll(() => date).then(
+      () => {
+        setNotice({
+          message: `${taskCount(tasks.length)} rescheduled`,
+          undo: () => {
+            moveAll((task) => task.doDate).catch((error: unknown) => {
+              failed(error, 'Couldn’t put the tasks back.');
+            });
+          },
+        });
+      },
+      (error: unknown) => {
+        failed(error, 'Couldn’t reschedule the tasks.');
+      },
+    );
+  };
+
   const value: Edits = {
     isHidden: (id) => hidden.has(id),
     complete,
     remove,
+    reschedule,
     failed,
     notice,
     dismiss: () => {

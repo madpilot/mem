@@ -1,3 +1,4 @@
+import type { Task } from './api.js';
 import { describe, expect, it } from 'vitest';
 import { nest, outline, todaySections, upcomingDays } from './lists.js';
 import { buildCategory, buildTask } from './test/fixtures.js';
@@ -49,21 +50,36 @@ describe('todaySections', () => {
 });
 
 describe('upcomingDays', () => {
-  it('groups tasks after today by day, soonest first', () => {
-    const later = buildTask({ doDate: on('2027-01-05') });
-    const soon = buildTask({ doDate: on('2027-01-02') });
-    const today = buildTask({ doDate: on(TODAY) });
+  const days = (tasks: Array<Task>, count = 3) =>
+    upcomingDays(tasks, TODAY, TZ, count).map(({ day, tasks: listed }) => [day, listed]);
 
-    expect(upcomingDays([later, soon, today], TODAY, TZ)).toEqual([
-      { day: '2027-01-02', tasks: [soon] },
-      { day: '2027-01-05', tasks: [later] },
+  it('lists every day from today, with the tasks for each', () => {
+    const today = buildTask({ doDate: on(TODAY) });
+    const soon = buildTask({ doDate: on('2027-01-03') });
+
+    expect(days([soon, today])).toEqual([
+      [TODAY, [today]],
+      ['2027-01-02', []],
+      ['2027-01-03', [soon]],
     ]);
+  });
+
+  it('runs on to the last task’s day', () => {
+    const later = buildTask({ doDate: on('2027-01-05') });
+
+    expect(days([later]).at(-1)).toEqual(['2027-01-05', [later]]);
+  });
+
+  it('leaves out overdue tasks', () => {
+    const late = buildTask({ doDate: on('2026-12-30') });
+
+    expect(upcomingDays([late], TODAY, TZ, 3).flatMap(({ tasks }) => tasks)).toEqual([]);
   });
 
   it('uses the deadline for a task with no do date', () => {
     const task = buildTask({ deadline: on('2027-01-03') });
 
-    expect(upcomingDays([task], TODAY, TZ)).toEqual([{ day: '2027-01-03', tasks: [task] }]);
+    expect(days([task]).at(-1)).toEqual(['2027-01-03', [task]]);
   });
 });
 
