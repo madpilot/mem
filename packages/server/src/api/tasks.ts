@@ -15,7 +15,7 @@ import { lockUserWrites } from '../db/user-lock.js';
 import type { HybridClock } from '../sync/hlc.js';
 import { toAlarm } from './alarm-view.js';
 import type { Authenticator } from './authenticate.js';
-import { inTreeOrder } from './categories.js';
+import { archivedCategoryIds, inTreeOrder } from './categories.js';
 import { fromDateColumns, toDateColumns } from './dates.js';
 import type { components, operations } from './generated/schema.js';
 import { ApiError, badRequest, conflict, notFound } from './problem.js';
@@ -236,9 +236,11 @@ export class TaskService {
       .where('userId', '=', userId)
       .where('deletedAt', 'is', null)
       .execute();
+    const archived = archivedCategoryIds(categories);
     const treeIndex = new Map(inTreeOrder(categories).map((row, index) => [row.id, index]));
     const rank = (row: TaskRow) => treeIndex.get(row.categoryId) ?? Number.MAX_SAFE_INTEGER;
-    rows.sort((a, b) => {
+    const shown = rows.filter((row) => !archived.has(row.categoryId));
+    shown.sort((a, b) => {
       if (a.priority !== b.priority) {
         return a.priority - b.priority;
       }
@@ -251,10 +253,10 @@ export class TaskService {
       return a.id < b.id ? -1 : 1;
     });
 
-    const tasks = await this.present(this.db, userId, rows);
+    const tasks = await this.present(this.db, userId, shown);
     return {
       date,
-      tasks: tasks.map((task, index) => ({ ...task, overdue: rows[index]?.overdue ?? false })),
+      tasks: tasks.map((task, index) => ({ ...task, overdue: shown[index]?.overdue ?? false })),
     } satisfies Schemas['TodayList'];
   }
 
@@ -663,15 +665,16 @@ export class TaskService {
   ): Promise<TaskDraft> {
     const categories = await trx
       .selectFrom('categories')
-      .select(['id', 'name'])
+      .select(['id', 'name', 'parentId', 'archivedAt'])
       .where('userId', '=', userId)
       .where('deletedAt', 'is', null)
       .execute();
+    const archived = archivedCategoryIds(categories);
     const parsed = parseOrRefuse({
       text: body.rawInput,
       now: new Date(body.inputAt),
       tz: body.inputTz,
-      categories,
+      categories: categories.filter((row) => !archived.has(row.id)),
     });
     const title = parsed.title.trim();
     return {

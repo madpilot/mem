@@ -272,6 +272,23 @@ describe('updating a category', () => {
     expect(moved.parentId).toBeNull();
   });
 
+  it('archives it, keeping its tasks and its place in the list', async () => {
+    const archivedAt = '2027-01-01T09:00:00.000Z';
+
+    const archived = (await update(category.id, { archivedAt })).json<Category>();
+
+    expect(archived.archivedAt).toBe(archivedAt);
+    expect((await list()).map((row) => row.id)).toContain(category.id);
+  });
+
+  it('unarchives it', async () => {
+    await update(category.id, { archivedAt: '2027-01-01T09:00:00.000Z' });
+
+    const restored = (await update(category.id, { archivedAt: null })).json<Category>();
+
+    expect(restored.archivedAt).toBeNull();
+  });
+
   describe('when the move would put it inside itself', () => {
     it('refuses it', async () => {
       const child = await createCategory({ parentId: category.id });
@@ -327,6 +344,12 @@ describe('the Inbox', () => {
 
   it('cannot be deleted', async () => {
     const response = await remove((await inbox()).id);
+
+    expect(response.statusCode).toBe(409);
+  });
+
+  it('cannot be archived', async () => {
+    const response = await update((await inbox()).id, { archivedAt: '2027-01-01T09:00:00.000Z' });
 
     expect(response.statusCode).toBe(409);
   });

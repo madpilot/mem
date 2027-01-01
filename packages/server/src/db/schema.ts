@@ -76,6 +76,7 @@ export type CategoriesTable = SyncColumns & {
   name: string;
   position: string;
   isInbox: Generated<boolean>;
+  archivedAt: Timestamp | null;
 };
 
 export type TasksTable = SyncColumns & {

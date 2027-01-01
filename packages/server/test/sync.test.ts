@@ -343,6 +343,31 @@ describe('POST /v1/changes', () => {
       expect(row?.deletedAt).toBeNull();
     });
 
+    it('archives a category and brings it back', async () => {
+      const categoryId = await newCategory();
+      const archivedAt = '2027-01-01T09:00:00.000Z';
+
+      const archived = await rowOf('category', categoryId, { archivedAt });
+      const restored = await rowOf('category', categoryId, { archivedAt: null });
+
+      expect(archived).toMatchObject({ archivedAt });
+      expect(restored).toMatchObject({ archivedAt: null });
+    });
+
+    it('keeps the Inbox unarchived, and re-stamps it', async () => {
+      const sent = device.tick();
+
+      const row = await rowOf(
+        'category',
+        await inboxId(),
+        { archivedAt: '2027-01-01T09:00:00.000Z' },
+        sent,
+      );
+
+      expect(row).toMatchObject({ archivedAt: null });
+      expect((row?.fieldClocks.archivedAt ?? '') > sent).toBe(true);
+    });
+
     it('refuses an unknown parent', async () => {
       const response = await push(
         operation('category', randomUUID(), { name: uniqueName(), parentId: randomUUID() }),

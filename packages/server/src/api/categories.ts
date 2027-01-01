@@ -21,6 +21,7 @@ const CATEGORY_COLUMNS = [
   'parentId',
   'position',
   'isInbox',
+  'archivedAt',
   'fieldClocks',
   'createdAt',
   'updatedAt',
@@ -33,6 +34,7 @@ export const toCategory = (row: Pick<CategoryRow, (typeof CATEGORY_COLUMNS)[numb
     parentId: row.parentId,
     position: row.position,
     isInbox: row.isInbox,
+    archivedAt: row.archivedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   }) satisfies Schemas['Category'];
@@ -72,6 +74,30 @@ export const inTreeOrder = (rows: Array<CategoryRow>): Array<CategoryRow> => {
     visit(root.id);
   }
   return ordered;
+};
+
+type ArchivableCategory = Pick<CategoryRow, 'id' | 'parentId' | 'archivedAt'>;
+
+/**
+ * The categories that are archived, or sit beneath one that is. A sub-category keeps its own
+ * `archivedAt`, so archiving a parent hides the subtree without rewriting it.
+ */
+export const archivedCategoryIds = (rows: Array<ArchivableCategory>): Set<string> => {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const archived = new Set<string>();
+  for (const row of rows) {
+    const seen = new Set<string>();
+    let current: ArchivableCategory | undefined = row;
+    while (current !== undefined && !seen.has(current.id)) {
+      if (current.archivedAt !== null) {
+        archived.add(row.id);
+        break;
+      }
+      seen.add(current.id);
+      current = current.parentId === null ? undefined : byId.get(current.parentId);
+    }
+  }
+  return archived;
 };
 
 const isUniqueViolation = (error: unknown, constraint: string): boolean =>
@@ -166,7 +192,8 @@ export class CategoryService {
       .execute(async (trx) => {
         await lockUserWrites(trx, userId);
         const current = await this.liveCategory(trx, userId, id, notFound('category'));
-        const changes: Partial<Pick<CategoryRow, 'name' | 'parentId' | 'position'>> = {};
+        const changes: Partial<Pick<CategoryRow, 'name' | 'parentId' | 'position' | 'archivedAt'>> =
+          {};
 
         if (patch.name !== undefined && patch.name !== current.name) {
           if (current.isInbox) {
@@ -188,6 +215,16 @@ export class CategoryService {
             patch.position ?? (await this.endOfSiblings(trx, userId, patch.parentId));
         } else if (patch.position !== undefined) {
           changes.position = patch.position;
+        }
+
+        if (patch.archivedAt !== undefined) {
+          const archivedAt = patch.archivedAt === null ? null : new Date(patch.archivedAt);
+          if (archivedAt !== null && current.isInbox) {
+            throw conflict("The Inbox can't be archived.");
+          }
+          if (archivedAt?.getTime() !== current.archivedAt?.getTime()) {
+            changes.archivedAt = archivedAt;
+          }
         }
 
         if (Object.keys(changes).length === 0) {

@@ -2,6 +2,7 @@ import { parse } from '@mem/parser';
 import { generateKeyBetween } from 'fractional-indexing';
 import { sql } from 'kysely';
 import type { Transaction, Updateable } from 'kysely';
+import { archivedCategoryIds } from '../api/categories.js';
 import { toDateColumns } from '../api/dates.js';
 import { badRequest } from '../api/problem.js';
 import { fromParsedDate } from '../api/tasks.js';
@@ -250,17 +251,18 @@ const parseDeferred = async (
 ): Promise<{ changes: Updateable<TasksTable>; fields: Array<string> }> => {
   const categories = await ctx.trx
     .selectFrom('categories')
-    .select(['id', 'name'])
+    .select(['id', 'name', 'parentId', 'archivedAt'])
     .where('userId', '=', ctx.userId)
     .where('deletedAt', 'is', null)
     .execute();
+  const archived = archivedCategoryIds(categories);
   let parsed;
   try {
     parsed = parse({
       text: pending.rawInput,
       now: pending.inputAt,
       tz: pending.inputTz,
-      categories,
+      categories: categories.filter((row) => !archived.has(row.id)),
     });
   } catch (error) {
     // A time zone this server doesn't know. Leaving the flag set would retry it on every push,

@@ -555,6 +555,8 @@ export interface components {
             parentId: components["schemas"]["Uuid"] | null;
             position: components["schemas"]["Position"];
             isInbox: boolean;
+            /** @description When the category was archived, or null. An archived category's tasks, and those of every category beneath it, are left out of Today and aren't matched by `#name`. Its sub-categories keep their own value, so unarchiving brings back the same tree. */
+            archivedAt: components["schemas"]["NullableInstant"];
             createdAt: components["schemas"]["Instant"];
             updatedAt: components["schemas"]["Instant"];
         };
@@ -570,6 +572,8 @@ export interface components {
             name?: components["schemas"]["CategoryName"];
             parentId?: components["schemas"]["Uuid"] | null;
             position?: components["schemas"]["Position"];
+            /** @description An instant to archive the category, or null to unarchive it. The Inbox can't be archived. */
+            archivedAt?: components["schemas"]["NullableInstant"];
         };
         CategoryList: {
             items: components["schemas"]["Category"][];
@@ -873,6 +877,7 @@ export interface components {
             name?: components["schemas"]["CategoryName"];
             parentId?: components["schemas"]["Uuid"] | null;
             position?: components["schemas"]["Position"];
+            archivedAt?: components["schemas"]["NullableInstant"];
             deletedAt?: components["schemas"]["NullableInstant"];
         };
         TaskFields: {
