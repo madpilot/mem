@@ -32,12 +32,14 @@ final class WatchModel: NSObject, WCSessionDelegate {
     @ObservationIgnored private var server: URL?
     @ObservationIgnored private var session: AuthSession?
     @ObservationIgnored private var pushToken: Data?
+    @ObservationIgnored private var notifications: WatchNotifications?
 
     init(store: MemStore, preferences: Preferences, tokens: any TokenStore) {
         self.store = store
         self.preferences = preferences
         self.tokens = tokens
         super.init()
+        notifications = WatchNotifications(model: self)
         if let server = preferences.server, (try? tokens.load()) != nil {
             connect(to: server)
         }
@@ -73,6 +75,8 @@ final class WatchModel: NSObject, WCSessionDelegate {
         self.server = server
         self.session = session
         isSignedIn = true
+        // Asked once signed in, when there are alarms to show; watchOS only prompts the first time.
+        Task { await notifications?.requestAuthorization() }
         if let pushToken {
             Task { await registerForPushes(token: pushToken) }
         }
@@ -100,6 +104,20 @@ final class WatchModel: NSObject, WCSessionDelegate {
         inbox = categories.first(where: \.isInbox).map { tasks(inCategory: $0.id) } ?? []
         upcoming = (try? store.upcoming(focus: focus)) ?? []
         revision += 1
+        let alarms = isSignedIn ? (try? store.upcomingAlarms(focus: focus)) ?? [] : []
+        notifications?.schedule(alarms)
+    }
+
+    /// Acts on a button pressed on an alarm notification, then syncs so the phone hears.
+    func handleAlarmAction(_ action: String, alarmId: String, taskId: String) async {
+        if action == AlarmNotifications.doneAction {
+            try? store.complete(taskId: taskId)
+        } else if let option = SnoozeOption(rawValue: action) {
+            try? store.snooze(
+                alarmId: alarmId, until: option.until(now: Date(), timeZone: .current))
+        }
+        reload()
+        await sync()
     }
 
     /// The open tasks filed in a category, without their sub-tasks.

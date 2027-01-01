@@ -469,9 +469,9 @@ public final class AppModel {
 
     /// Runs what the user chose on an alarm's notification.
     func handleAlarmAction(_ action: String, alarmId: String, taskId: String) {
-        if action == Notifications.doneAction {
+        if action == AlarmNotifications.doneAction {
             perform { try store.complete(taskId: taskId) }
-        } else if action == Notifications.customSnoozeAction {
+        } else if action == AlarmNotifications.customSnoozeAction {
             customSnooze = CustomSnooze(id: alarmId)
         } else if let option = SnoozeOption(rawValue: action) {
             snooze(alarmId: alarmId, until: option.until(now: Date(), timeZone: .current))

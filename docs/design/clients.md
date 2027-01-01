@@ -134,6 +134,9 @@ on top of the web app, and online-only. Linux uses the web app instead.
   task added from Today gets today's do date, and one added from a category is filed there.
 - Tapping a task opens it: its category, dates, notes, sub-tasks (which you can tick) and
   reminders, with Complete or Reopen, Snooze and Reschedule. Swiping a task marks it done.
+- Schedules its own alarm notifications, with Mark as Done and the snoozes, so reminders fire
+  when the phone is out of range. They use the phone's notification identifiers, which is how
+  watchOS recognises the same alarm from both devices. Location alarms stay on the iPhone.
 - Tapping a complication opens Today.
 
 ### Complications
