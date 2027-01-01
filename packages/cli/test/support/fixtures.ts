@@ -14,6 +14,7 @@ export const buildCategory = (overrides: Partial<Category> = {}): Category => ({
   parentId: null,
   position: 'a0',
   isInbox: false,
+  archivedAt: null,
   createdAt: instant(),
   updatedAt: instant(),
   ...overrides,
