@@ -73,6 +73,19 @@ public struct Preferences: @unchecked Sendable {
         nonmutating set { defaults.set(newValue, forKey: "focusActivatedAt") }
     }
 
+    /// Whether the phone was last inside each watched place. Kept across launches, because iOS
+    /// relaunches the app in the background to report a crossing.
+    public var regionStates: RegionStates {
+        get {
+            defaults.data(forKey: "regionStates")
+                .flatMap { try? JSONDecoder().decode(RegionStates.self, from: $0) }
+                ?? RegionStates()
+        }
+        nonmutating set {
+            defaults.set(try? JSONEncoder().encode(newValue), forKey: "regionStates")
+        }
+    }
+
     /// When a sync last reached the server.
     public var lastSyncedAt: Date? {
         get { defaults.object(forKey: "lastSyncedAt") as? Date }
