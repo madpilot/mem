@@ -33,6 +33,30 @@ describe('newTaskFrom', () => {
     });
   });
 
+  describe('with chip choices', () => {
+    it('lets a chip beat the text', () => {
+      expect(
+        newTaskFrom(
+          draft('Send the report #Work tomorrow'),
+          {},
+          {
+            categoryId: { value: undefined },
+            doDate: { value: null },
+            priority: 2,
+          },
+        ),
+      ).toEqual({ title: 'Send the report', priority: 2 });
+    });
+
+    it('adds a description', () => {
+      expect(newTaskFrom(draft('Call Sam'), {}, { notes: ' About the car ' })).toEqual({
+        title: 'Call Sam',
+        priority: 3,
+        notes: 'About the car',
+      });
+    });
+  });
+
   describe('from the Inbox', () => {
     it('leaves the category out, so the server files it in the Inbox', () => {
       expect(newTaskFrom(draft('Buy milk'), {})).toEqual({ title: 'Buy milk', priority: 3 });
