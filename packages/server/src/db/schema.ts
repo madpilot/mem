@@ -1,4 +1,5 @@
 import type { ColumnType, Generated } from 'kysely';
+import type { AdapterPayload } from 'oidc-provider';
 
 // Types for Kysely, in camelCase. The CamelCasePlugin maps them to the snake_case columns the
 // migrations create. See docs/design/data-model.md for what each table holds.
@@ -150,6 +151,7 @@ export type TotpSecretsTable = {
   userId: string;
   secretEncrypted: Buffer;
   confirmedAt: Timestamp | null;
+  lastUsedStep: BigIntString | null;
 };
 
 export type RecoveryCodesTable = {
@@ -189,14 +191,15 @@ export type AuditEventsTable = {
   clientId: string | null;
   ip: string | null;
   userAgent: string | null;
-  details: Generated<Record<string, unknown>>;
+  details: ColumnType<Record<string, unknown>, string | undefined, string>;
   createdAt: CreatedAt;
 };
 
 export type OidcPayloadsTable = {
   id: string;
   type: string;
-  payload: Record<string, unknown>;
+  // Written as a JSON string, so any payload shape oidc-provider stores round-trips unchanged.
+  payload: ColumnType<AdapterPayload, string, string>;
   grantId: string | null;
   userCode: string | null;
   uid: string | null;

@@ -1,0 +1,80 @@
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import type { JWK } from 'oidc-provider';
+import { buildApp } from '../../src/app.js';
+import type { App } from '../../src/app.js';
+import { bootstrapOwner } from '../../src/auth/owner.js';
+import { generateTotpSecret, totpFor } from '../../src/auth/totp.js';
+import type { ServerConfig } from '../../src/config.js';
+import { TlsMode } from '../../src/db/config.js';
+import type { TestDatabase } from './postgres.js';
+
+export const ORIGIN = 'http://localhost:3000';
+export const OWNER_PASSWORD = 'correct horse battery staple';
+
+/** A clock tests move forward, so each sign-in uses a fresh TOTP window. */
+export class FakeClock {
+  private current = new Date();
+
+  now = (): Date => this.current;
+
+  advance(seconds: number): void {
+    this.current = new Date(this.current.getTime() + seconds * 1000);
+  }
+}
+
+export type TestServer = App & {
+  clock: FakeClock;
+  ownerId: string;
+  recoveryCodes: Array<string>;
+  config: ServerConfig;
+  /** The current authenticator code. Moves the clock on first, so it's never a replay. */
+  nextTotpCode: () => string;
+};
+
+const signingKey = (): JWK => {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  return { ...privateKey.export({ format: 'jwk' }), kid: 'test', use: 'sig', alg: 'RS256' };
+};
+
+export const startServer = async (database: TestDatabase): Promise<TestServer> => {
+  const config: ServerConfig = {
+    publicUrl: new URL(ORIGIN),
+    host: '127.0.0.1',
+    port: 3000,
+    trustProxy: 0,
+    cookieKeys: [randomBytes(32).toString('hex')],
+    jwks: { keys: [signingKey()] },
+    totpKey: randomBytes(32),
+    database: {
+      host: 'unused',
+      port: 5432,
+      database: 'mem',
+      user: 'mem_app',
+      password: 'unused',
+      tls: { mode: TlsMode.Disable },
+    },
+  };
+
+  const totpSecret = generateTotpSecret();
+  const owner = await bootstrapOwner(database.app, config.totpKey, {
+    displayName: 'Owner',
+    password: OWNER_PASSWORD,
+    totpSecret,
+  });
+
+  const clock = new FakeClock();
+  const app = await buildApp({ db: database.app, config, clock: clock.now });
+  const totp = totpFor(totpSecret, 'Owner');
+
+  return {
+    ...app,
+    clock,
+    config,
+    ownerId: owner.userId,
+    recoveryCodes: owner.recoveryCodes,
+    nextTotpCode: () => {
+      clock.advance(30);
+      return totp.generate({ timestamp: clock.now().getTime() });
+    },
+  };
+};

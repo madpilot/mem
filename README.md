@@ -29,6 +29,13 @@ docker compose up -d --wait
 pnpm --filter @mem/server migrate
 ```
 
+To run the server locally, create the owner account once, then start it on http://localhost:3000:
+
+```sh
+pnpm --filter @mem/server bootstrap-owner
+pnpm --filter @mem/server start
+```
+
 The server tests start their own throwaway Postgres with Testcontainers, so they only need Docker
 running.
 

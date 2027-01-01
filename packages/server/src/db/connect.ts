@@ -29,5 +29,7 @@ export const createDatabase = (config: DatabaseConfig): Kysely<Database> =>
         types,
       }),
     }),
-    plugins: [new CamelCasePlugin()],
+    // Only column names are converted. Keys inside JSON columns, such as oidc-provider payloads,
+    // must come back exactly as they were written.
+    plugins: [new CamelCasePlugin({ maintainNestedObjectKeys: true })],
   });

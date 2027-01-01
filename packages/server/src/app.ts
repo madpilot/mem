@@ -1,0 +1,114 @@
+import formbody from '@fastify/formbody';
+import middie from '@fastify/middie';
+import Fastify from 'fastify';
+import type { FastifyInstance } from 'fastify';
+import type { Kysely } from 'kysely';
+import type Provider from 'oidc-provider';
+import type { ServerConfig } from './config.js';
+import type { Database } from './db/schema.js';
+import { registerInteractions } from './auth/interactions.js';
+import type { Clock } from './auth/interactions.js';
+import { apiResource, createProvider, PROVIDER_PATH_PREFIX } from './auth/provider.js';
+import { API_SCOPES } from './auth/scopes.js';
+import { AUTH_CSS } from './auth/views.js';
+
+export type AppDependencies = {
+  db: Kysely<Database>;
+  config: ServerConfig;
+  clock?: Clock;
+  logger?: boolean;
+};
+
+export type App = {
+  app: FastifyInstance;
+  provider: Provider;
+};
+
+const SECURITY_HEADERS: Record<string, string> = {
+  // No form-action: after sign-in the browser is redirected to the client's own redirect URI,
+  // which form-action would block in some browsers.
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; " +
+    "object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+  // No preload: joining the browsers' preload list is the operator's decision, not mem's.
+  'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+};
+
+const OPENID_CONFIGURATION = '/.well-known/openid-configuration';
+// RFC 8414 metadata. MCP clients look here first. oidc-provider serves the same document only
+// under the OpenID Connect name, so requests here are rewritten to it.
+const AUTHORIZATION_SERVER_METADATA = '/.well-known/oauth-authorization-server';
+
+/** Builds the HTTP server: OAuth, sign-in pages and metadata. */
+export const buildApp = async ({
+  db,
+  config,
+  clock = () => new Date(),
+  logger = false,
+}: AppDependencies): Promise<App> => {
+  // What Fastify does with a hop count, which its types don't accept: trust the nearest n hops.
+  const trustProxy = (_address: string, hop: number) => hop < config.trustProxy;
+  const app = Fastify({ trustProxy, logger });
+  await app.register(middie);
+  await app.register(formbody);
+
+  const provider = createProvider({ db, config });
+  const handleOAuth = provider.callback();
+
+  app.use((_req, res, next) => {
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+      res.setHeader(name, value);
+    }
+    next();
+  });
+
+  app.use((req, res, next) => {
+    const [path = '', query] = (req.url ?? '').split('?', 2);
+    if (path === AUTHORIZATION_SERVER_METADATA) {
+      req.url = query === undefined ? OPENID_CONFIGURATION : `${OPENID_CONFIGURATION}?${query}`;
+    }
+    if (
+      path.startsWith(PROVIDER_PATH_PREFIX) ||
+      req.url === OPENID_CONFIGURATION ||
+      path === AUTHORIZATION_SERVER_METADATA
+    ) {
+      void handleOAuth(req, res);
+      return;
+    }
+    next();
+  });
+
+  const resource = apiResource(config.publicUrl);
+  const protectedResourceMetadata = {
+    resource,
+    authorization_servers: [config.publicUrl.origin],
+    scopes_supported: API_SCOPES,
+    bearer_methods_supported: ['header'],
+    resource_name: 'mem API',
+  };
+  // RFC 9728 puts the metadata for https://host/v1 at /.well-known/oauth-protected-resource/v1.
+  // Some clients only try the root, so both are served.
+  app.get('/.well-known/oauth-protected-resource', () => protectedResourceMetadata);
+  app.get('/.well-known/oauth-protected-resource/v1', () => protectedResourceMetadata);
+
+  app.get('/assets/auth.css', (_request, reply) =>
+    reply
+      .type('text/css; charset=utf-8')
+      .header('Cache-Control', 'public, max-age=3600')
+      .send(AUTH_CSS),
+  );
+  app.get('/healthz', () => ({ status: 'ok' }));
+
+  registerInteractions(app, {
+    db,
+    provider,
+    totpKey: config.totpKey,
+    clock,
+    origin: config.publicUrl.origin,
+  });
+
+  return { app, provider };
+};
