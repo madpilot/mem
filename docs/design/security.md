@@ -196,8 +196,11 @@ anyone can register a client, and the rules below limit what one can do:
 Postgres runs on a separate host, so the connection crosses a network.
 
 - The host is configurable.
-- The connection requires TLS with `sslmode=verify-full` and a pinned CA certificate.
-- The connection string and password come from Docker secrets, not environment files.
+- The connection uses TLS with `sslmode=verify-full` and a pinned CA certificate by default. An
+  operator can choose `require`, or `disable` for a network they trust, local or remote. A client
+  certificate adds mutual TLS.
+- The password comes from a Docker secret by default. `DATABASE_PASSWORD` is accepted for setups
+  that can't mount files, at the cost of showing in `docker inspect`.
 - There are two roles:
   - **Migration role**: owns the schema and can run DDL. Used only by the one-shot `migrate`
     container.
@@ -218,7 +221,7 @@ Postgres runs on a separate host, so the connection crosses a network.
   the TOTP encryption key and the APNs key.
 - The image is built from a base pinned by digest, with a runtime stage that has no npm. Every
   Linux capability is dropped and `no-new-privileges` is set. [Installing mem](../install/README.md)
-  walks through it, using the files in [`deploy`](../../deploy).
+  walks through it.
 
 ## Supply chain
 

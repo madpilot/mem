@@ -41,6 +41,38 @@ describe('loadDatabaseConfig', () => {
     it('reads the password from its file', () => {
       expect(subject().password).toBe('hunter2');
     });
+  });
+
+  describe('with the password in the environment', () => {
+    beforeEach(() => {
+      delete env.DATABASE_PASSWORD_FILE;
+      env.DATABASE_PASSWORD = 'correct horse';
+    });
+
+    it('uses it', () => {
+      expect(subject().password).toBe('correct horse');
+    });
+
+    describe('and a password file', () => {
+      beforeEach(() => {
+        env.DATABASE_PASSWORD_FILE = '/run/secrets/db_password';
+      });
+
+      it('prefers the environment', () => {
+        expect(subject().password).toBe('correct horse');
+      });
+    });
+
+    describe('and it is empty', () => {
+      beforeEach(() => {
+        env.DATABASE_PASSWORD = '';
+        env.DATABASE_PASSWORD_FILE = '/run/secrets/db_password';
+      });
+
+      it('falls back to the file', () => {
+        expect(subject().password).toBe('hunter2');
+      });
+    });
 
     it('defaults the port and database name', () => {
       expect(subject()).toMatchObject({ port: 5432, database: 'mem' });
@@ -117,8 +149,23 @@ describe('loadDatabaseConfig', () => {
 
       it('refuses a certificate it would never send', () => {
         expect(subject).toThrow(
-          new DatabaseConfigError('A client certificate needs DATABASE_TLS=verify-full'),
+          new DatabaseConfigError(
+            'A client certificate needs TLS: DATABASE_TLS must not be disable',
+          ),
         );
+      });
+    });
+
+    describe('and TLS without verification', () => {
+      beforeEach(() => {
+        env.DATABASE_TLS = 'require';
+      });
+
+      it('still presents the certificate', () => {
+        expect(subject().tls).toEqual({
+          mode: TlsMode.Require,
+          clientCertificate: { cert: 'client certificate', key: 'client key' },
+        });
       });
     });
   });
@@ -129,7 +176,9 @@ describe('loadDatabaseConfig', () => {
     });
 
     it('requires the password', () => {
-      expect(subject).toThrow(new DatabaseConfigError('DATABASE_PASSWORD_FILE must be set'));
+      expect(subject).toThrow(
+        new DatabaseConfigError('DATABASE_PASSWORD or DATABASE_PASSWORD_FILE must be set'),
+      );
     });
   });
 
@@ -138,18 +187,19 @@ describe('loadDatabaseConfig', () => {
       env.DATABASE_TLS = 'disable';
     });
 
-    it('refuses a remote host', () => {
-      expect(subject).toThrow(DatabaseConfigError);
+    it('connects to a remote host without TLS', () => {
+      expect(subject().tls).toEqual({ mode: TlsMode.Disable });
+    });
+  });
+
+  describe('when TLS is required without verification', () => {
+    beforeEach(() => {
+      env.DATABASE_TLS = 'require';
+      delete env.DATABASE_CA_FILE;
     });
 
-    describe('and the host is loopback', () => {
-      beforeEach(() => {
-        env.DATABASE_HOST = '127.0.0.1';
-      });
-
-      it('connects without TLS', () => {
-        expect(subject().tls).toEqual({ mode: TlsMode.Disable });
-      });
+    it('connects over TLS without a CA', () => {
+      expect(subject().tls).toEqual({ mode: TlsMode.Require });
     });
   });
 
