@@ -10,6 +10,8 @@ export type Principal = {
   grantId: string;
   clientId: string | null;
   scopes: ReadonlySet<string>;
+  /** Seconds the access token had left when the request was authenticated. */
+  expiresInSeconds: number;
 };
 
 export type AuthenticatorOptions = {
@@ -77,6 +79,9 @@ export class Authenticator {
       grantId: token.grantId,
       clientId: token.clientId ?? null,
       scopes: new Set((token.scope ?? '').split(' ').filter((scope) => scope !== '')),
+      // Read from the token rather than the server's clock: oidc-provider stamps expiry with its
+      // own, so this stays right even where tests move the server's clock.
+      expiresInSeconds: token.remainingTTL,
     });
   };
 
@@ -87,6 +92,11 @@ export class Authenticator {
       throw this.unauthorized('Send an access token in the Authorization header.');
     }
     return principal;
+  }
+
+  /** Whether the grant a principal acts for has been revoked since it was authenticated. */
+  async isRevoked(principal: Principal): Promise<boolean> {
+    return (await this.options.provider.Grant.find(principal.grantId)) === undefined;
   }
 
   /** Handlers for the security schemes in the OpenAPI document, named as it names them. */

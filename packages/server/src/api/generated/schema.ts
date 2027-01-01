@@ -373,6 +373,10 @@ export interface paths {
          *     - `4003`: the grant or session was revoked. Don't reconnect.
          *     - `4029`: too many open sockets for this grant.
          *
+         *     The server checks the grant, and re-reads the current sequence number, on every ping. A
+         *     revoked grant's sockets close within 30 seconds, and a message missed while the server's
+         *     own listener was reconnecting arrives within the same interval.
+         *
          *     Native clients authenticate with the `Authorization` header. The web app authenticates
          *     with its session cookie, and the upgrade must come from the app's own `Origin`.
          */
@@ -1903,6 +1907,15 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            /** @description The request isn't a WebSocket upgrade. */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             429: components["responses"]["TooManyRequests"];
         };
     };

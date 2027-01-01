@@ -125,10 +125,17 @@ path, and costs one extra round trip.
 
 ### Fan-out
 
-Every write transaction runs `NOTIFY changes, '<user_id>:<seq>'`. Postgres delivers the
+The trigger that assigns `seq` also runs `pg_notify('changes', '<user_id>:<seq>')`, so every
+write announces itself, including writes from psql or another instance. Postgres delivers the
 notification only when the transaction commits, so a client never learns about a write that was
 rolled back. Each server instance holds one `LISTEN changes` connection and forwards notifications
-to its sockets. The same listener triggers the silent APNs pushes.
+to its sockets. A batch sends one notification per row, so the listener coalesces each user's
+notifications to the highest `seq` before passing them on. The same listener triggers the silent
+APNs pushes.
+
+If the listener's connection drops, it reconnects with backoff from 1 to 60 seconds. Notifications
+sent while it was down are lost, so each socket also re-reads the user's current `seq` on every
+ping, and a client hears about a missed write within 30 seconds.
 
 Rejected: an in-process event emitter. It's enough for one container, but it misses writes made by
 other instances or by the migrate container, and it would have to be replaced before the server
@@ -139,13 +146,17 @@ could run more than one replica.
 - The server sends a ping every 30 seconds. nginx-proxy's default read timeout is 60 seconds, so a
   quiet connection stays open.
 - The connection lasts no longer than its access token. When the token expires, the server closes
-  the socket with code `4001`. The client refreshes the token and reconnects. Revoking a grant
-  closes its sockets immediately with code `4003`, and the client doesn't reconnect.
+  the socket with code `4001`. The client refreshes the token and reconnects. The server checks the
+  grant on every ping, so a revoked grant's sockets close within 30 seconds with code `4003`, and
+  the client doesn't reconnect.
+- Authentication and the scope check run before the upgrade, so a refused client gets an HTTP
+  `401` or `403`, not a socket that closes at once. A request that isn't an upgrade gets `426`.
+- Clients send nothing but pongs, so the server refuses frames larger than 1 KiB.
 - On connect, the server sends the current `seq` straight away, so a client that missed messages
   while disconnected catches up.
 - Reconnects use exponential backoff with jitter, from 1 second up to 60 seconds.
 - While a socket is down, the client polls `GET /v1/changes` every 60 seconds.
-- The server allows at most 10 open sockets per grant.
+- The server allows at most 10 open sockets per grant. The next one is closed with code `4029`.
 
 ### Which clients use it
 

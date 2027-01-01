@@ -18,6 +18,9 @@ import type { Clock } from './auth/interactions.js';
 import { apiResource, createProvider, PROVIDER_PATH_PREFIX } from './auth/provider.js';
 import { API_SCOPES } from './auth/scopes.js';
 import { AUTH_CSS } from './auth/views.js';
+import type { ChangeFeed } from './sync/change-listener.js';
+import { DEFAULT_STREAM_OPTIONS } from './sync/stream.js';
+import type { StreamOptions } from './sync/stream.js';
 
 export type RateLimits = LockoutLimits & {
   /** Requests each address may make to the OAuth and sign-in endpoints in a minute. */
@@ -43,6 +46,9 @@ export const DEFAULT_RATE_LIMITS: RateLimits = {
 export type AppDependencies = {
   db: Kysely<Database>;
   config: ServerConfig;
+  /** Where the change stream hears about committed writes. */
+  changes: ChangeFeed;
+  stream?: StreamOptions;
   clock?: Clock;
   logger?: boolean;
   limits?: RateLimits;
@@ -84,6 +90,8 @@ const decodedPath = (url: string): string => {
 export const buildApp = async ({
   db,
   config,
+  changes,
+  stream = DEFAULT_STREAM_OPTIONS,
   clock = () => new Date(),
   logger = false,
   limits = DEFAULT_RATE_LIMITS,
@@ -190,6 +198,8 @@ export const buildApp = async ({
     resourceMetadataUrl: `${config.publicUrl.origin}/.well-known/oauth-protected-resource/v1`,
     requestsPerMinutePerGrant: limits.apiRequestsPerMinutePerGrant,
     authFailuresPerMinute: limits.apiAuthFailuresPerMinute,
+    changes,
+    stream,
   });
 
   registerInteractions(app, {

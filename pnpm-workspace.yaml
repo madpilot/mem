@@ -19,3 +19,7 @@ allowBuilds:
   cpu-features: false
   protobufjs: false
   ssh2: false
+
+# @fastify/websocket 11.3.8 allows ws releases with known denial-of-service bugs.
+overrides:
+  ws: 8.23.4
