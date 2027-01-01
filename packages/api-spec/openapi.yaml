@@ -356,7 +356,16 @@ paths:
       tags: [Tasks]
       operationId: completeTask
       summary: Complete a task
-      description: Idempotent. Completing a completed task keeps its original `completedAt`.
+      description: >-
+        Idempotent. Completing a completed task keeps its original `completedAt`. Its open sub-tasks
+        stay open unless `subtasks` is true.
+      parameters:
+        - name: subtasks
+          in: query
+          description: Also complete the task's open sub-tasks.
+          schema:
+            type: boolean
+            default: false
       security:
         - oauth2: [tasks:write]
         - session: []
@@ -1305,6 +1314,7 @@ components:
       required:
         - id
         - categoryId
+        - parentTaskId
         - title
         - notes
         - priority
@@ -1322,6 +1332,13 @@ components:
           $ref: '#/components/schemas/Uuid'
         categoryId:
           $ref: '#/components/schemas/Uuid'
+        parentTaskId:
+          description: >-
+            The task this is a sub-task of, or `null` for a top-level task. Sub-tasks go one level
+            deep, share their parent's category and are ordered among their siblings.
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
         title:
           type: string
         notes:
@@ -1415,7 +1432,13 @@ components:
         notes:
           $ref: '#/components/schemas/TaskNotes'
         categoryId:
-          description: Defaults to the Inbox.
+          description: Defaults to the Inbox. Ignored for a sub-task, which takes its parent's.
+          allOf:
+            - $ref: '#/components/schemas/Uuid'
+        parentTaskId:
+          description: >-
+            Makes the task a sub-task of this one, which must be a live top-level task. Refused with
+            `400` otherwise.
           allOf:
             - $ref: '#/components/schemas/Uuid'
         priority:
@@ -1423,7 +1446,8 @@ components:
             - $ref: '#/components/schemas/Priority'
           default: 3
         position:
-          description: Defaults to the end of its category and priority.
+          description: >-
+            Defaults to the end of its category and priority, or of its parent's sub-tasks.
           allOf:
             - $ref: '#/components/schemas/Position'
         doDate:
@@ -1460,7 +1484,18 @@ components:
           type: [string, 'null']
           maxLength: 10000
         categoryId:
-          $ref: '#/components/schemas/Uuid'
+          description: >-
+            Moves the task and its sub-tasks. Refused with `400` for a sub-task, which moves with
+            its parent, unless `parentTaskId` is `null` in the same patch.
+          allOf:
+            - $ref: '#/components/schemas/Uuid'
+        parentTaskId:
+          description: >-
+            Makes the task a sub-task of a live top-level task, taking its category, or `null` to
+            make it a top-level task again. A task with sub-tasks can't become a sub-task.
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
         priority:
           $ref: '#/components/schemas/Priority'
         position:
@@ -1910,6 +1945,14 @@ components:
       properties:
         categoryId:
           $ref: '#/components/schemas/Uuid'
+        parentTaskId:
+          description: >-
+            A parent that isn't a task of this user is refused with `400`. A write that would nest
+            more than one level keeps the task where it was, and a parent deleted on another device
+            leaves the task at the top level. Either way the field comes back with a server stamp.
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
         title:
           $ref: '#/components/schemas/TaskTitle'
         notes:

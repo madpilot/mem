@@ -375,6 +375,118 @@ describe('deleting a task', () => {
   });
 });
 
+describe('sub-tasks', () => {
+  const completeWithSubTasks = (ref: string) =>
+    api.call('completeTask', { method: 'POST', url: `/v1/tasks/${ref}/complete?subtasks=true` });
+
+  it("puts a sub-task in its parent's category, after its siblings", async () => {
+    const category = await createCategory({ name: faker.string.alphanumeric(10) });
+    const parent = await createTask({ categoryId: category.id });
+    const first = await createTask({ parentTaskId: parent.id, priority: 1 });
+
+    const second = await createTask({ parentTaskId: parent.id, priority: 4 });
+
+    expect(second).toMatchObject({ parentTaskId: parent.id, categoryId: category.id });
+    expect(second.position > first.position).toBe(true);
+  });
+
+  it('moves sub-tasks with their parent', async () => {
+    const parent = await createTask();
+    const child = await createTask({ parentTaskId: parent.id });
+    const category = await createCategory({ name: faker.string.alphanumeric(10) });
+
+    await update(parent.id, { categoryId: category.id });
+
+    expect((await get(child.id)).json<Task>().categoryId).toBe(category.id);
+  });
+
+  it('makes a sub-task a top-level task again', async () => {
+    const parent = await createTask();
+    const child = await createTask({ parentTaskId: parent.id });
+
+    const response = await update(child.id, { parentTaskId: null });
+
+    expect(response.json<Task>().parentTaskId).toBeNull();
+  });
+
+  it('deletes sub-tasks with their parent', async () => {
+    const parent = await createTask();
+    const child = await createTask({ parentTaskId: parent.id });
+
+    await remove(parent.id);
+
+    expect((await get(child.id)).statusCode).toBe(404);
+  });
+
+  describe('completing a parent', () => {
+    it('leaves its sub-tasks open by default', async () => {
+      const parent = await createTask();
+      const child = await createTask({ parentTaskId: parent.id });
+
+      await complete(parent.id);
+
+      expect((await get(child.id)).json<Task>().completedAt).toBeNull();
+    });
+
+    it('completes its open sub-tasks when asked', async () => {
+      const parent = await createTask();
+      const child = await createTask({ parentTaskId: parent.id });
+
+      await completeWithSubTasks(parent.id);
+
+      expect((await get(child.id)).json<Task>().completedAt).not.toBeNull();
+    });
+
+    it('keeps when an already completed sub-task was completed', async () => {
+      const parent = await createTask();
+      const child = await createTask({ parentTaskId: parent.id });
+      const done = (await complete(child.id)).json<Task>().completedAt;
+      server.clock.set(new Date(NOW.getTime() + 60_000));
+
+      await completeWithSubTasks(parent.id);
+
+      expect((await get(child.id)).json<Task>().completedAt).toBe(done);
+    });
+  });
+
+  describe('refused', () => {
+    it('refuses a parent that is a sub-task', async () => {
+      const parent = await createTask();
+      const child = await createTask({ parentTaskId: parent.id });
+
+      expect((await create({ title: 'Deep', parentTaskId: child.id })).statusCode).toBe(400);
+    });
+
+    it('refuses to make a task with sub-tasks a sub-task', async () => {
+      const parent = await createTask();
+      await createTask({ parentTaskId: parent.id });
+      const other = await createTask();
+
+      expect((await update(parent.id, { parentTaskId: other.id })).statusCode).toBe(400);
+    });
+
+    it('refuses to move a sub-task away from its parent', async () => {
+      const parent = await createTask();
+      const child = await createTask({ parentTaskId: parent.id });
+      const category = await createCategory({ name: faker.string.alphanumeric(10) });
+
+      expect((await update(child.id, { categoryId: category.id })).statusCode).toBe(400);
+    });
+
+    it('refuses a parent that does not exist', async () => {
+      expect((await create({ title: 'Lost', parentTaskId: faker.string.uuid() })).statusCode).toBe(
+        400,
+      );
+    });
+
+    it('refuses a task as its own parent', async () => {
+      const task = await createTask();
+
+      expect((await update(task.id, { parentTaskId: task.id })).statusCode).toBe(400);
+    });
+  });
+});
+
 describe('listing tasks', () => {
   it('lists open tasks by default', async () => {
     const open = await createTask();

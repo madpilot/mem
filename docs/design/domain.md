@@ -44,6 +44,20 @@ Inbox comes first.
   Logbook.
 - Deleting a task leaves a tombstone, which is purged after 30 days.
 
+## Sub-tasks
+
+- A task can hold sub-tasks through `parent_task_id`. They go one level deep: a sub-task can't have
+  sub-tasks, and a task with sub-tasks can't become one.
+- A sub-task shares its parent's category. Moving the parent moves its sub-tasks. A sub-task can't
+  move on its own without first becoming a top-level task again.
+- Sub-tasks keep their own priority, dates and alarms. Their `position` orders them among their
+  siblings, whatever their priority.
+- Completing a parent leaves its sub-tasks as they are unless the client asks to complete them
+  too. The iPhone asks; the CLI and MCP take a flag. Reopening a parent leaves its sub-tasks alone.
+- Deleting a parent deletes its sub-tasks and their alarms.
+- Today, Upcoming and search list a sub-task by its own dates, with its parent's title as context.
+  Category lists nest sub-tasks under their parent.
+
 ## Recurrence (reserved)
 
 Recurring tasks are out of scope for v1. Two nullable columns are reserved for them, so that adding

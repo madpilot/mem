@@ -85,9 +85,12 @@ cursor. A create is an operation on an ID the server hasn't seen.
    merging the two sets.
 6. **Cycle conflicts.** If two offline moves would create a cycle in the category tree, the server
    applies the earlier one and rejects the move in the later one, leaving that category where it
-   was.
+   was. Sub-tasks work the same way: a write that would nest tasks two levels deep leaves the task
+   where it was. A sub-task always takes its parent's category. The server writes a parent's new
+   category to its sub-tasks, and puts a sub-task moved on its own back in its parent's.
 7. **Writes into deleted rows.** A task written into a category another device deleted moves to
-   the Inbox. A category whose parent was deleted moves to the top level. An alarm added to a
+   the Inbox. A category whose parent was deleted moves to the top level, and so does a sub-task
+   whose parent task was deleted. An alarm added to a
    deleted task or place is stored already deleted, so the device that added it learns it's gone.
 8. **Deletes the REST API refuses.** Deleting the Inbox, or a category with live children or open
    tasks, is refused, as it is over REST, until issue #1 decides what such a delete should do.
