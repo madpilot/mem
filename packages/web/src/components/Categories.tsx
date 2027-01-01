@@ -399,7 +399,7 @@ export const Categories = ({ counts }: CategoriesProps) => {
   return (
     <>
       <div className={layoutStyles.heading}>
-        <h2 className={layoutStyles.headingText}>My Categories</h2>
+        <h2 className={layoutStyles.headingText}>Categories</h2>
         <button
           type="button"
           className={layoutStyles.toggle}

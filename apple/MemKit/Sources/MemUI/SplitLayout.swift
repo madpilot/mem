@@ -153,7 +153,7 @@ struct SplitLayout: View {
                     CategoryRows(isCompact: true) { SidebarItem.category($0) }
                 }
             } header: {
-                SidebarSectionHeader(title: "My Categories", isExpanded: $showsCategories) {
+                SidebarSectionHeader(title: "Categories", isExpanded: $showsCategories) {
                     model.categoryDraft = CategoryDraft(parentId: nil)
                 }
             }
