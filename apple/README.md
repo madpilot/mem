@@ -56,9 +56,18 @@ The simulator gets a real APNs token, so the app registers with the server's `/v
 
 ## Signing
 
-The project has no development team set. Pick yours under Signing & Capabilities to run on a
-device. The app uses the App Group `group.au.id.eftos.myles.mem`, which has to be registered to your
-team.
+The project names no development team. Set yours in a file git ignores:
+
+```sh
+cp Config/Signing.example.xcconfig Config/Signing.xcconfig
+```
+
+Then put your team ID in it. Every target inherits it through `Config/Base.xcconfig`. Don't pick a
+team under Signing & Capabilities: Xcode writes that into the project file, which would commit it.
+
+The app uses the App Group `group.au.id.eftos.myles.mem`, which has to be registered to your team.
+In App Store Connect, the iPhone and Mac apps share one app record, `6855100662`, because they
+share the bundle ID `au.id.eftos.myles.mem`.
 
 The Mac app is sandboxed and uses the same App Group and keychain group, which ad-hoc signing
 can't carry. To run it unsigned, pass an entitlements file with only
