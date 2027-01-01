@@ -194,6 +194,50 @@
   color: var(--secondary);
 }
 
+.reminder {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 32px;
+}
+
+.reminderText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.inactive {
+  color: var(--secondary);
+}
+
+.reason {
+  color: var(--secondary);
+  font-size: 0.75rem;
+}
+
+.removeReminder {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--secondary);
+  cursor: pointer;
+}
+
+.removeReminder:hover {
+  background: var(--hover);
+}
+
+.removeIcon {
+  width: 14px;
+  height: 14px;
+}
+
 .overdue {
   color: var(--danger);
 }

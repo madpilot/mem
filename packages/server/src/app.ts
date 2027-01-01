@@ -74,7 +74,9 @@ const SECURITY_HEADERS: Record<string, string> = {
   'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  // The web app's own pages may ask where the browser is, to save a place for a location
+  // reminder. Nothing framed or from elsewhere can.
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self), payment=()',
 };
 
 const OPENID_CONFIGURATION = '/.well-known/openid-configuration';

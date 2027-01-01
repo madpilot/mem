@@ -2,6 +2,11 @@ import { createContext, useContext } from 'react';
 import type { MemApi } from './api.js';
 import type { OpenSocket } from './live.js';
 
+export type Coordinates = {
+  latitude: number;
+  longitude: number;
+};
+
 /** What the app needs from outside itself, so tests can hand it fakes. */
 export type Dependencies = {
   api: MemApi;
@@ -15,6 +20,8 @@ export type Dependencies = {
   now: () => Date;
   /** How long Undo is offered, and a delete held back. */
   undoWindowMs: number;
+  /** Where the browser is, or undefined when it can't or won't say. */
+  locate: () => Promise<Coordinates | undefined>;
 };
 
 export const DependenciesContext = createContext<Dependencies | undefined>(undefined);

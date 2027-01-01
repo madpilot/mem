@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, SignedOutError } from './api.js';
 import type {
+  Alarm,
   AuditEvent,
   AuditEventPage,
   Category,
@@ -11,17 +12,22 @@ import type {
   FocusProfilePatch,
   Grant,
   MemApi,
+  NewAlarm,
   NewCategory,
   NewFocusProfile,
+  NewPlace,
   NewTask,
   Passkey,
+  Place,
+  PlacePatch,
   Task,
   TaskPatch,
   TodayList,
 } from './api.js';
 import { App } from './App.js';
+import type { Coordinates } from './dependencies.js';
 import type { LiveSocket } from './live.js';
-import { buildCategory, buildTask } from './test/fixtures.js';
+import { alarmBase, buildCategory, buildPlace, buildTask } from './test/fixtures.js';
 
 const TZ = 'Australia/Melbourne';
 const TODAY = '2027-01-01';
@@ -55,6 +61,12 @@ class FakeMemApi implements MemApi {
   revoked: Array<string> = [];
   passkeyList: Array<Passkey> = [];
   auditPages = new Map<string, AuditEventPage>();
+  placeList: Array<Place> = [];
+  createdAlarms: Array<NewAlarm> = [];
+  deletedAlarms: Array<string> = [];
+  createdPlaces: Array<NewPlace> = [];
+  placePatches: Array<PlacePatch> = [];
+  deletedPlaces: Array<string> = [];
 
   categories(): Promise<Array<Category>> {
     return this.answer(this.categoryList);
@@ -181,6 +193,49 @@ class FakeMemApi implements MemApi {
     return Promise.resolve();
   }
 
+  createAlarm(taskId: string, alarm: NewAlarm): Promise<Alarm> {
+    this.createdAlarms.push(alarm);
+    const created: Alarm = { ...alarmBase({ taskId }), ...alarm };
+    this.tasks = this.tasks.map((task) =>
+      task.id === taskId ? { ...task, alarms: [...task.alarms, created] } : task,
+    );
+    return this.answer(created);
+  }
+
+  async deleteAlarm(id: string): Promise<void> {
+    this.deletedAlarms.push(id);
+    this.tasks = this.tasks.map((task) => ({
+      ...task,
+      alarms: task.alarms.filter((alarm) => alarm.id !== id),
+    }));
+    await this.answer(undefined);
+  }
+
+  places(): Promise<Array<Place>> {
+    return this.answer(this.placeList);
+  }
+
+  createPlace(place: NewPlace): Promise<Place> {
+    this.createdPlaces.push(place);
+    const created = buildPlace({ ...place, address: place.address ?? null });
+    this.placeList = [...this.placeList, created];
+    return this.answer(created);
+  }
+
+  updatePlace(id: string, patch: PlacePatch): Promise<Place> {
+    this.placePatches.push(patch);
+    this.placeList = this.placeList.map((place) =>
+      place.id === id ? { ...place, ...patch } : place,
+    );
+    return this.answer(this.placeList.find((place) => place.id === id) ?? buildPlace());
+  }
+
+  async deletePlace(id: string): Promise<void> {
+    this.deletedPlaces.push(id);
+    this.placeList = this.placeList.filter((place) => place.id !== id);
+    await this.answer(undefined);
+  }
+
   private takeOut(id: string): Promise<Task> {
     const task = this.tasks.find((candidate) => candidate.id === id) ?? buildTask({ id });
     this.tasks = this.tasks.filter((candidate) => candidate.id !== id);
@@ -235,6 +290,7 @@ describe('App', () => {
   let signIns: number;
   let inbox: Category;
   let work: Category;
+  let here: Coordinates | undefined;
 
   const subject = (path = '/today') =>
     render(
@@ -255,11 +311,13 @@ describe('App', () => {
           locale: 'en-AU',
           now: () => new Date(NOW),
           undoWindowMs: UNDO_WINDOW_MS,
+          locate: () => Promise.resolve(here),
         }}
       />,
     );
 
   beforeEach(() => {
+    here = undefined;
     api = new FakeMemApi();
     sockets = [];
     signIns = 0;
@@ -665,6 +723,210 @@ describe('App', () => {
     });
   });
 
+  describe('reminders on a task', () => {
+    let task: Task;
+    let home: Place;
+
+    beforeEach(() => {
+      home = buildPlace({ name: 'Home', radiusM: 200 });
+      api.placeList = [home];
+      task = buildTask({ title: 'Renew the passport', categoryId: inbox.id });
+      api.tasks = [task];
+    });
+
+    const openDetail = async () => {
+      await userEvent.click(await screen.findByRole('link', { name: 'Renew the passport' }));
+      return screen.findByRole('complementary', { name: 'Task' });
+    };
+
+    const openSheet = async () => {
+      const detail = await openDetail();
+      await userEvent.click(await within(detail).findByRole('button', { name: 'Reminders' }));
+      return screen.getByRole('dialog', { name: 'Reminders' });
+    };
+
+    describe('with reminders set', () => {
+      beforeEach(() => {
+        task.alarms = [
+          { ...alarmBase({ taskId: task.id }), kind: 'relative', anchor: 'do', offsetMinutes: -30 },
+          {
+            ...alarmBase({ taskId: task.id, isPriority: true }),
+            kind: 'location',
+            placeId: home.id,
+            trigger: 'leave',
+          },
+        ];
+      });
+
+      it('lists them, saying why one is off', async () => {
+        subject('/inbox');
+        const detail = await openDetail();
+
+        expect(await within(detail).findByText('30 min before the do date')).toBeDefined();
+        expect(within(detail).getByText('Off until the task has a do date')).toBeDefined();
+        expect(await within(detail).findByText('Leaving Home')).toBeDefined();
+        expect(within(detail).getByText('Priority')).toBeDefined();
+        expect(within(detail).getByRole('button', { name: 'Add Reminder' })).toBeDefined();
+      });
+
+      it('deletes one, and Undo adds it back', async () => {
+        subject('/inbox');
+        const detail = await openDetail();
+        await within(detail).findByText('Leaving Home');
+
+        await userEvent.click(
+          within(detail).getAllByRole('button', { name: 'Delete Reminder' })[1] ?? detail,
+        );
+
+        await waitFor(() => {
+          expect(within(detail).queryByText('Leaving Home')).toBeNull();
+        });
+        expect(api.deletedAlarms).toEqual([task.alarms[1]?.id]);
+        await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+        await waitFor(() => {
+          expect(api.createdAlarms).toEqual([
+            { kind: 'location', placeId: home.id, trigger: 'leave', isPriority: true },
+          ]);
+        });
+      });
+    });
+
+    it('adds a suggested time', async () => {
+      subject('/inbox');
+      const sheet = await openSheet();
+
+      await userEvent.click(within(sheet).getByRole('button', { name: /^Tomorrow/ }));
+
+      await waitFor(() => {
+        expect(api.createdAlarms).toEqual([
+          {
+            kind: 'absolute',
+            at: { kind: 'floatingDateTime', date: '2027-01-02', time: '09:00' },
+            isPriority: false,
+          },
+        ]);
+      });
+      expect(screen.queryByRole('dialog', { name: 'Reminders' })).toBeNull();
+    });
+
+    it('adds a chosen date and time as a priority reminder', async () => {
+      subject('/inbox');
+      const sheet = await openSheet();
+
+      await userEvent.click(within(sheet).getByRole('switch'));
+      await userEvent.click(within(sheet).getByRole('button', { name: 'Add a date and time' }));
+      fireEvent.change(within(sheet).getByLabelText('Date and time'), {
+        target: { value: '2027-01-05T07:45' },
+      });
+      await userEvent.click(within(sheet).getByRole('button', { name: 'Add Reminder' }));
+
+      await waitFor(() => {
+        expect(api.createdAlarms).toEqual([
+          {
+            kind: 'absolute',
+            at: { kind: 'floatingDateTime', date: '2027-01-05', time: '07:45' },
+            isPriority: true,
+          },
+        ]);
+      });
+    });
+
+    describe('without a do date', () => {
+      it('asks for one before offering times before the task', async () => {
+        subject('/inbox');
+        const sheet = await openSheet();
+
+        expect(within(sheet).getByRole('button', { name: 'Add before the task' })).toHaveProperty(
+          'disabled',
+          true,
+        );
+        expect(within(sheet).getByText('Add a do date to the task first.')).toBeDefined();
+      });
+    });
+
+    describe('with a do date', () => {
+      beforeEach(() => {
+        task.doDate = on('2027-01-03');
+      });
+
+      it('adds a reminder before it', async () => {
+        subject('/inbox');
+        const sheet = await openSheet();
+
+        await userEvent.click(within(sheet).getByRole('button', { name: 'Add before the task' }));
+        await userEvent.click(
+          within(sheet).getByRole('button', { name: '30 min before the do date' }),
+        );
+
+        await waitFor(() => {
+          expect(api.createdAlarms).toEqual([
+            { kind: 'relative', anchor: 'do', offsetMinutes: -30, isPriority: false },
+          ]);
+        });
+      });
+    });
+
+    describe('at a place', () => {
+      const openPicker = async () => {
+        const detail = await openDetail();
+        await userEvent.click(await within(detail).findByRole('button', { name: 'Location' }));
+        return screen.getByRole('dialog', { name: 'Location Reminders' });
+      };
+
+      it('saves where the browser is as a new place', async () => {
+        here = { latitude: -37.81, longitude: 144.96 };
+        subject('/inbox');
+        const picker = await openPicker();
+
+        const current = await within(picker).findByRole('radio', { name: /Current Location/ });
+        await waitFor(() => {
+          expect(current).toHaveProperty('disabled', false);
+        });
+        await userEvent.click(current);
+        const name = within(picker).getByRole('textbox', { name: 'Place name' });
+        await userEvent.clear(name);
+        await userEvent.type(name, 'Office');
+        await userEvent.click(within(picker).getByRole('radio', { name: 'Leaving' }));
+        await userEvent.click(within(picker).getByRole('button', { name: 'Save' }));
+
+        await waitFor(() => {
+          expect(api.createdAlarms).toHaveLength(1);
+        });
+        expect(api.createdPlaces).toEqual([
+          { name: 'Office', latitude: -37.81, longitude: 144.96, radiusM: 150 },
+        ]);
+        expect(api.createdAlarms[0]).toMatchObject({ kind: 'location', trigger: 'leave' });
+      });
+
+      it('says so when the browser won’t say where it is', async () => {
+        subject('/inbox');
+        const picker = await openPicker();
+
+        expect(await within(picker).findByText('Location isn’t available')).toBeDefined();
+        expect(within(picker).getByRole('radio', { name: /Current Location/ })).toHaveProperty(
+          'disabled',
+          true,
+        );
+      });
+
+      it('uses a saved place as it is', async () => {
+        subject('/inbox');
+        const picker = await openPicker();
+
+        await userEvent.click(await within(picker).findByRole('radio', { name: /Home/ }));
+        expect(within(picker).getByText('200 m')).toBeDefined();
+        await userEvent.click(within(picker).getByRole('button', { name: 'Save' }));
+
+        await waitFor(() => {
+          expect(api.createdAlarms).toEqual([
+            { kind: 'location', placeId: home.id, trigger: 'arrive', isPriority: false },
+          ]);
+        });
+        expect(api.placePatches).toEqual([]);
+      });
+    });
+  });
+
   describe('from a task’s menu', () => {
     let task: Task;
 
@@ -737,6 +999,23 @@ describe('App', () => {
 
       expect(screen.queryByText('Renew the passport')).toBeNull();
       expect(screen.getByText('Task deleted')).toBeDefined();
+    });
+
+    it('copies the task’s reminders with it', async () => {
+      task.alarms = [
+        { ...alarmBase({ taskId: task.id }), kind: 'relative', anchor: 'do', offsetMinutes: 0 },
+      ];
+      subject('/inbox');
+
+      await userEvent.click(
+        within(await openMenu()).getByRole('menuitem', { name: 'Duplicate Task' }),
+      );
+
+      await waitFor(() => {
+        expect(api.createdAlarms).toEqual([
+          { kind: 'relative', anchor: 'do', offsetMinutes: 0, isPriority: false },
+        ]);
+      });
     });
 
     it('duplicates the task with its open sub-tasks under the copy', async () => {
@@ -1094,6 +1373,42 @@ describe('App', () => {
 
         expect(await screen.findByText('App disconnected')).toBeDefined();
         expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
+      });
+    });
+
+    describe('with saved locations', () => {
+      let home: Place;
+
+      beforeEach(() => {
+        home = buildPlace({ name: 'Home', address: '1 Main St', radiusM: 1500 });
+        api.placeList = [home];
+        api.tasks = [
+          buildTask({
+            alarms: [{ ...alarmBase(), kind: 'location', placeId: home.id, trigger: 'arrive' }],
+          }),
+        ];
+      });
+
+      it('lists each with its address and distance', async () => {
+        subject('/settings');
+
+        const section = await screen.findByRole('region', { name: 'Saved Locations' });
+        expect(await within(section).findByText('Home')).toBeDefined();
+        expect(within(section).getByText('1 Main St')).toBeDefined();
+        expect(within(section).getByText('1.5 km')).toBeDefined();
+      });
+
+      it('deletes one after saying which reminders go with it', async () => {
+        subject('/settings');
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Delete Home' }));
+        const dialog = screen.getByRole('dialog', { name: 'Delete Home?' });
+        expect(within(dialog).getByText('Its 1 reminder will be deleted too.')).toBeDefined();
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Delete Location' }));
+
+        await waitFor(() => {
+          expect(api.deletedPlaces).toEqual([home.id]);
+        });
       });
     });
 

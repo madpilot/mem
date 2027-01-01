@@ -28,3 +28,8 @@ export const useCategoryNames = (): Map<string, string> => {
   const categories = useCategories().data ?? [];
   return new Map(categories.map((category) => [category.id, category.name]));
 };
+
+export const usePlaces = () => {
+  const { api } = useDependencies();
+  return useQuery({ queryKey: ['places'], queryFn: () => api.places() });
+};

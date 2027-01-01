@@ -2,15 +2,17 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import type { Task, TaskDate } from '../api.js';
+import type { Alarm, Task, TaskDate } from '../api.js';
+import { alarmState, describeTrigger, inactiveReason } from '../alarms.js';
 import { dayOf, describeDate } from '../dates.js';
 import { useDependencies } from '../dependencies.js';
 import { useEdits } from '../edits.js';
-import { useCategories, useTodayDate } from '../queries.js';
+import { useCategories, usePlaces, useTodayDate } from '../queries.js';
 import { QuickAdd } from './QuickAdd.js';
 import { Dialog } from './Dialog.js';
 import dialogStyles from './Dialog.module.css';
 import {
+  AlarmIcon,
   CalendarIcon,
   ChevronIcon,
   CloseIcon,
@@ -20,10 +22,13 @@ import {
   InboxIcon,
   MoveIcon,
   NotesIcon,
+  PinIcon,
   PlusIcon,
+  PriorityAlarmIcon,
   TrashIcon,
 } from './Icons.js';
 import { Menu } from './Menu.js';
+import { ReminderSheet } from './Reminders.js';
 import { SchedulePicker } from './SchedulePicker.js';
 import { CategoryChooser, SubTaskPrompt } from './TaskActions.js';
 import styles from './TaskDetail.module.css';
@@ -40,6 +45,8 @@ enum Sheet {
   Category = 'category',
   SubTasks = 'subTasks',
   Delete = 'delete',
+  Reminder = 'reminder',
+  Location = 'location',
 }
 
 const FLAG_CLASS: Record<number, string | undefined> = {
@@ -66,6 +73,54 @@ const Row = ({ icon, children }: RowProps) => (
     <div className={styles.rowValue}>{children}</div>
   </div>
 );
+
+type ReminderRowProps = {
+  alarm: Alarm;
+  task: Task;
+};
+
+const alarmIcon = (alarm: Alarm) => {
+  if (alarm.kind === 'location') {
+    return <PinIcon className={styles.icon} />;
+  }
+  return alarm.isPriority ? (
+    <PriorityAlarmIcon className={styles.icon} />
+  ) : (
+    <AlarmIcon className={styles.icon} />
+  );
+};
+
+/** A reminder on the card, dimmed with the reason when it won't go off. */
+const ReminderRow = ({ alarm, task }: ReminderRowProps) => {
+  const { timeZone, locale } = useDependencies();
+  const { removeAlarm } = useEdits();
+  const today = useTodayDate();
+  const places = usePlaces().data ?? [];
+  const reason = inactiveReason(alarmState(alarm, task));
+  return (
+    <Row icon={alarmIcon(alarm)}>
+      <div className={styles.reminder}>
+        <span className={styles.reminderText}>
+          <span className={reason === undefined ? '' : styles.inactive}>
+            {describeTrigger(alarm, { places, today, timeZone, locale })}
+          </span>
+          {reason !== undefined && <span className={styles.reason}>{reason}</span>}
+        </span>
+        {alarm.isPriority && <span className={styles.reason}>Priority</span>}
+        <button
+          type="button"
+          className={styles.removeReminder}
+          aria-label="Delete Reminder"
+          onClick={() => {
+            removeAlarm(alarm);
+          }}
+        >
+          <CloseIcon className={styles.removeIcon} />
+        </button>
+      </div>
+    </Row>
+  );
+};
 
 type SubTasksProps = {
   parent: Task;
@@ -368,7 +423,30 @@ const Card = ({ task, close }: CardProps) => {
             }))}
           />
         </Row>
+        {task.alarms.map((alarm) => (
+          <ReminderRow key={alarm.id} alarm={alarm} task={task} />
+        ))}
         <div className={styles.chips}>
+          <button
+            type="button"
+            className={styles.chip}
+            onClick={() => {
+              setSheet(Sheet.Reminder);
+            }}
+          >
+            <AlarmIcon className={styles.chipIcon} />
+            {task.alarms.length === 0 ? 'Reminders' : 'Add Reminder'}
+          </button>
+          <button
+            type="button"
+            className={styles.chip}
+            onClick={() => {
+              setSheet(Sheet.Location);
+            }}
+          >
+            <PinIcon className={styles.chipIcon} />
+            Location
+          </button>
           {!isSubTask && (
             <button
               type="button"
@@ -404,6 +482,13 @@ const Card = ({ task, close }: CardProps) => {
           onPick={(date) => {
             edit([task], sheet === Sheet.DoDate ? { doDate: date } : { deadline: date });
           }}
+          close={closeSheet}
+        />
+      )}
+      {(sheet === Sheet.Reminder || sheet === Sheet.Location) && (
+        <ReminderSheet
+          task={task}
+          startsWithLocation={sheet === Sheet.Location}
           close={closeSheet}
         />
       )}
