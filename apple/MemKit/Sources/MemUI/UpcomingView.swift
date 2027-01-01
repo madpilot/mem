@@ -239,7 +239,9 @@ private struct MonthPicker: View {
     }
 }
 
-#Preview {
-    NavigationStack { UpcomingView() }
-        .environment(AppModel.demo())
-}
+#if DEBUG
+    #Preview {
+        NavigationStack { UpcomingView() }
+            .environment(AppModel.demo())
+    }
+#endif

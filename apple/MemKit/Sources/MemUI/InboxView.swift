@@ -24,7 +24,9 @@ struct InboxView: View {
     }
 }
 
-#Preview {
-    NavigationStack { InboxView() }
-        .environment(AppModel.demo())
-}
+#if DEBUG
+    #Preview {
+        NavigationStack { InboxView() }
+            .environment(AppModel.demo())
+    }
+#endif

@@ -562,9 +562,11 @@ private struct ChipLabel: View {
     }
 }
 
-#Preview {
-    Color.clear.sheet(isPresented: .constant(true)) {
-        AddTaskView()
+#if DEBUG
+    #Preview {
+        Color.clear.sheet(isPresented: .constant(true)) {
+            AddTaskView()
+        }
+        .environment(AppModel.demo())
     }
-    .environment(AppModel.demo())
-}
+#endif

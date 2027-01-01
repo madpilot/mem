@@ -90,7 +90,9 @@ enum TaskCount {
     }
 }
 
-#Preview {
-    NavigationStack { TodayView() }
-        .environment(AppModel.demo())
-}
+#if DEBUG
+    #Preview {
+        NavigationStack { TodayView() }
+            .environment(AppModel.demo())
+    }
+#endif

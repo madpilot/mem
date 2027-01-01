@@ -147,7 +147,9 @@ struct CategoryTasksView: View {
     }
 }
 
-#Preview {
-    NavigationStack { BrowseView() }
-        .environment(AppModel.demo())
-}
+#if DEBUG
+    #Preview {
+        NavigationStack { BrowseView() }
+            .environment(AppModel.demo())
+    }
+#endif
