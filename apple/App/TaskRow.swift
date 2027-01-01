@@ -16,6 +16,7 @@ struct TaskRow: View {
             CheckCircle(priority: task.priority, isCompleted: task.isCompleted) {
                 model.toggle(task)
             }
+            .labelStyle(.iconOnly)
             VStack(alignment: .leading, spacing: 3) {
                 Text(task.title)
                     .strikethrough(task.isCompleted)
@@ -36,11 +37,14 @@ struct TaskRow: View {
             Button(task.isCompleted ? "Not Done" : "Done", systemImage: "checkmark") {
                 model.toggle(task)
             }
+            .labelStyle(.iconOnly)
             .tint(Theme.today)
         }
         .swipeActions(edge: .trailing) {
             Button("Delete", systemImage: "trash", role: .destructive) { model.delete(task) }
+                .labelStyle(.iconOnly)
             Button("Schedule", systemImage: "calendar") { scheduling = true }
+                .labelStyle(.iconOnly)
                 .tint(Theme.accent)
         }
         .sheet(isPresented: $scheduling) {
