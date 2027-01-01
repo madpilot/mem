@@ -2,9 +2,10 @@ import MemKit
 import Observation
 import WatchConnectivity
 import WatchKit
+import WidgetKit
 
 /// The Watch's state. It keeps its own store and syncs straight with the server, using tokens the
-/// phone signed in for it.
+/// phone signed in for it, or through the phone when it has no network.
 @MainActor
 @Observable
 final class WatchModel: NSObject, WCSessionDelegate {
@@ -19,6 +20,9 @@ final class WatchModel: NSObject, WCSessionDelegate {
     @ObservationIgnored private let preferences: Preferences
     @ObservationIgnored private let tokens: any TokenStore
     @ObservationIgnored private var engine: SyncEngine?
+    @ObservationIgnored private var server: URL?
+    @ObservationIgnored private var session: AuthSession?
+    @ObservationIgnored private var pushToken: Data?
 
     init(store: MemStore, preferences: Preferences, tokens: any TokenStore) {
         self.store = store
@@ -36,15 +40,12 @@ final class WatchModel: NSObject, WCSessionDelegate {
     }
 
     static func live() -> WatchModel {
-        // The Watch shares no App Group with the phone: it has a store and settings of its own.
-        let preferences = Preferences(defaults: .standard)
+        // An App Group container is per device, so this is the Watch's own store and settings,
+        // shared only with its complications.
+        let preferences = Preferences.shared
         do {
-            let directory = URL.applicationSupportDirectory
-            try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true)
             let store = try MemStore(
-                url: directory.appending(path: "mem.sqlite"),
-                clock: HybridClock(nodeId: preferences.nodeId))
+                url: try Preferences.storeURL(), clock: HybridClock(nodeId: preferences.nodeId))
             return WatchModel(store: store, preferences: preferences, tokens: KeychainTokenStore())
         } catch {
             // The store is the app: without it there's nothing to show.
@@ -55,15 +56,34 @@ final class WatchModel: NSObject, WCSessionDelegate {
     private func connect(to server: URL) {
         let session = AuthSession(
             client: OAuthClient(server: server, clientId: WatchMessages.clientId), store: tokens)
-        engine = SyncEngine(
-            store: store,
-            transport: HTTPSyncTransport(baseURL: server) { try await session.accessToken() })
+        let direct = HTTPSyncTransport(baseURL: server) { try await session.accessToken() }
+        let transport = FallbackSyncTransport(primary: direct) {
+            WCSession.default.isReachable ? RelayedSyncTransport(send: Self.sendToPhone) : nil
+        }
+        engine = SyncEngine(store: store, transport: transport)
+        self.server = server
+        self.session = session
         isSignedIn = true
+        if let pushToken {
+            Task { await registerForPushes(token: pushToken) }
+        }
+    }
+
+    private static func sendToPhone(_ data: Data) async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
+            WCSession.default.sendMessageData(
+                data, replyHandler: { continuation.resume(returning: $0) },
+                errorHandler: { continuation.resume(throwing: $0) })
+        }
     }
 
     func reload() {
         focus = (try? store.focus(profileId: preferences.activeFocusProfileId)) ?? .none
+        let previous = today
         today = (try? store.today(focus: focus)) ?? []
+        if today != previous {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
 
     func sync() async {
@@ -77,6 +97,8 @@ final class WatchModel: NSObject, WCSessionDelegate {
             // The grant was revoked or expired: the phone has to sign the Watch in again.
             try? tokens.clear()
             self.engine = nil
+            session = nil
+            preferences.deviceId = nil
             isSignedIn = false
         } catch {
             syncError = "Couldn't reach the server."
@@ -105,6 +127,25 @@ final class WatchModel: NSObject, WCSessionDelegate {
         WKApplication.shared().scheduleBackgroundRefresh(
             withPreferredDate: Date().addingTimeInterval(30 * 60), userInfo: nil
         ) { _ in }
+    }
+
+    /// Registers the Watch for silent pushes, as the phone does. Run on every launch: watchOS can
+    /// change the token, and registering again ties the device to the current grant.
+    func registerForPushes(token: Data) async {
+        pushToken = token
+        guard let server, let session else { return }
+        let registrar = DeviceRegistrar(server: server, platform: .watchos) {
+            try await session.accessToken()
+        }
+        #if DEBUG
+            let environment = APNsEnvironment.sandbox
+        #else
+            let environment = APNsEnvironment.production
+        #endif
+        // Without a registration the Watch still syncs when it opens and on background refresh.
+        if let id = try? await registrar.register(token: token, environment: environment) {
+            preferences.deviceId = id
+        }
     }
 
     private func signIn(_ message: WatchMessages.SignIn) async {

@@ -7,7 +7,7 @@ public enum Entity: String, Codable, CaseIterable, Sendable {
 
 /// One synced row: its fields, the stamp of the last write to each, and the `seq` the server
 /// gave it. `deletedAt` is a field like any other, so deleting is a field write.
-public struct SyncedRow: Equatable, Sendable {
+public struct SyncedRow: Codable, Equatable, Sendable {
     public var entity: Entity
     public var id: String
     public var fields: [String: JSONValue]
@@ -59,7 +59,7 @@ public struct SyncedRow: Equatable, Sendable {
 }
 
 /// A local write waiting to be pushed.
-public struct PendingOperation: Equatable, Sendable {
+public struct PendingOperation: Codable, Equatable, Sendable {
     /// Its place in the outbox. Operations are pushed in this order.
     public var outboxId: Int64
     public var entity: Entity
@@ -69,7 +69,7 @@ public struct PendingOperation: Equatable, Sendable {
 }
 
 /// A page of the change feed.
-public struct ChangePage: Equatable, Sendable {
+public struct ChangePage: Codable, Equatable, Sendable {
     public var rows: [SyncedRow]
     public var cursor: String
     public var hasMore: Bool

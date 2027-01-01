@@ -1,7 +1,7 @@
 import Foundation
 
 /// Why the server refused a sync request.
-public enum SyncError: Error, Equatable {
+public enum SyncError: Error, Codable, Equatable {
     /// The cursor is older than the server's purge horizon. Discard everything and start over.
     case gone
     /// The server refused the batch as malformed, with its explanation.

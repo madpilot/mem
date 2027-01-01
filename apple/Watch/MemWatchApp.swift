@@ -1,10 +1,35 @@
 import MemKit
 import SwiftUI
+import WatchKit
+
+/// Receives the APNs token and silent pushes, which SwiftUI has no hooks for. It owns the model,
+/// because a silent push can launch the app in the background without building any scene.
+final class WatchAppDelegate: NSObject, WKApplicationDelegate {
+    let model = WatchModel.live()
+
+    func applicationDidFinishLaunching() {
+        // Silent pushes need no permission prompt, unlike alerts.
+        WKApplication.shared().registerForRemoteNotifications()
+    }
+
+    func didRegisterForRemoteNotifications(withDeviceToken deviceToken: Data) {
+        Task { await model.registerForPushes(token: deviceToken) }
+    }
+
+    func didReceiveRemoteNotification(
+        _ userInfo: [AnyHashable: Any]
+    ) async -> WKBackgroundFetchResult {
+        await model.sync()
+        return model.syncError == nil ? .newData : .failed
+    }
+}
 
 @main
 struct MemWatchApp: App {
-    @State private var model = WatchModel.live()
+    @WKApplicationDelegateAdaptor private var delegate: WatchAppDelegate
     @Environment(\.scenePhase) private var scenePhase
+
+    private var model: WatchModel { delegate.model }
 
     var body: some Scene {
         WindowGroup {

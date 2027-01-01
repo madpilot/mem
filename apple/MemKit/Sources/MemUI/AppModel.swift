@@ -154,6 +154,7 @@ public final class AppModel {
     private let tokens: any TokenStore
     private var session: AuthSession?
     private var engine: SyncEngine?
+    private var transport: (any SyncTransport)?
     private var server: URL?
     @ObservationIgnored private var notifications: Notifications?
     #if os(iOS)
@@ -186,9 +187,11 @@ public final class AppModel {
             notifications = Notifications(model: self)
             #if os(iOS)
                 priorityAlarms = PriorityAlarms()
-                watchLink = WatchLink { [weak self] in
-                    self?.isWatchReady = self?.watchLink?.isWatchReady ?? false
-                }
+                watchLink = WatchLink(
+                    changed: { [weak self] in
+                        self?.isWatchReady = self?.watchLink?.isWatchReady ?? false
+                    },
+                    relay: { [weak self] in SyncRelay(transport: self?.transport) })
                 watchLink?.updateFocus(preferences.activeFocusProfileId)
                 // Only the iPhone fires location alarms, so an iPad beside it doesn't repeat them.
                 if UIDevice.current.userInterfaceIdiom == .phone {
@@ -298,6 +301,7 @@ public final class AppModel {
         try? tokens.clear()
         session = nil
         engine = nil
+        transport = nil
         phase = .signedOut
     }
 
@@ -306,6 +310,7 @@ public final class AppModel {
         let transport = HTTPSyncTransport(baseURL: server) { try await session.accessToken() }
         self.server = server
         self.session = session
+        self.transport = transport
         engine = SyncEngine(store: store, transport: transport)
     }
 
