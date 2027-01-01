@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Dialog } from './Dialog.js';
 import { useDependencies } from '../dependencies.js';
 import { addDays, firstWeekday, weekStart } from '../schedule.js';
 import { ChevronIcon } from './Icons.js';
@@ -23,6 +24,7 @@ export const WeekStrip = ({ selected, today, busy, onSelect }: WeekStripProps) =
   const { locale } = useDependencies();
   const firstDay = firstWeekday(locale);
   const [start, setStart] = useState(() => weekStart(selected, firstDay));
+  const [goingTo, setGoingTo] = useState<string | undefined>();
   const firstStart = weekStart(today, firstDay);
 
   useEffect(() => {
@@ -64,7 +66,17 @@ export const WeekStrip = ({ selected, today, busy, onSelect }: WeekStripProps) =
     <div className={styles.strip}>
       <div className={styles.bar}>
         <h2 className={styles.month}>
-          {format({ month: 'long', year: 'numeric' }).format(noon(named))}
+          <button
+            type="button"
+            className={styles.monthButton}
+            aria-label={`Go to Day, ${format({ month: 'long', year: 'numeric' }).format(noon(named))}`}
+            onClick={() => {
+              setGoingTo(selected);
+            }}
+          >
+            {format({ month: 'long', year: 'numeric' }).format(noon(named))}
+            <ChevronIcon className={styles.monthChevron} />
+          </button>
         </h2>
         <button
           type="button"
@@ -98,6 +110,40 @@ export const WeekStrip = ({ selected, today, busy, onSelect }: WeekStripProps) =
           <ChevronIcon className={styles.forward} />
         </button>
       </div>
+      {goingTo !== undefined && (
+        <Dialog
+          title="Go to Day"
+          close={() => {
+            setGoingTo(undefined);
+          }}
+        >
+          <form
+            className={styles.goTo}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (goingTo >= today) {
+                setStart(weekStart(goingTo, firstDay));
+                onSelect(goingTo);
+                setGoingTo(undefined);
+              }
+            }}
+          >
+            <input
+              className={styles.dayField}
+              type="date"
+              aria-label="Day"
+              min={today}
+              value={goingTo}
+              onChange={(event) => {
+                setGoingTo(event.target.value);
+              }}
+            />
+            <button type="submit" className={styles.go} disabled={goingTo < today}>
+              Go
+            </button>
+          </form>
+        </Dialog>
+      )}
       <div className={styles.week}>
         {days.map((day) => (
           <button
