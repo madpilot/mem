@@ -1,5 +1,5 @@
 # Runs mem on an app host that already runs nginx-proxy and acme-companion on the `proxy` network.
-# Postgres runs on another host. See docs/deployment.md.
+# Postgres runs on another host. See docs/install/docker-compose.md.
 name: mem
 
 x-hardening: &hardening

@@ -21,7 +21,7 @@ export const connectionConfig = (config: DatabaseConfig): pg.ClientConfig => ({
   password: config.password,
   ssl:
     config.tls.mode === TlsMode.VerifyFull
-      ? { ca: config.tls.ca, rejectUnauthorized: true }
+      ? { ca: config.tls.ca, ...config.tls.clientCertificate, rejectUnauthorized: true }
       : false,
   types,
 });
