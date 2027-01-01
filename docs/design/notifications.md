@@ -54,6 +54,16 @@ security apps, which a todo app won't get.
 
 AlarmKit is iOS-only, so on the Mac a priority alarm is a time-sensitive notification.
 
+- The app asks for AlarmKit access the first time there's a priority alarm to schedule. Until it's
+  given, or if it's refused, priority alarms stay time-sensitive notifications, which get past
+  notification summaries and Focus modes that allow them but don't sound in silent mode.
+- Each firing gets a UUID derived from the alarm's ID and fire time, because AlarmKit keeps no data
+  of its own to match on. After every sync or local write, the app cancels the AlarmKit alarms that
+  are no longer wanted and schedules the missing ones.
+- The alarm shows the task's title, with Stop and Snooze. Snooze moves it 15 minutes and syncs, so
+  every device moves it too.
+- The simulator refuses AlarmKit access, so priority alarms can only be tested on a device.
+
 ## Snooze
 
 Snooze is synced state, not a device-only reschedule. Snoozing sets `alarms.snoozed_until`, which
@@ -75,9 +85,7 @@ snooze left over from before the alarm's time is ignored.
   same zone.
 - Notifications offer Mark as Done alongside the snooze options. Both run in the background and
   sync straight away.
-- Until AlarmKit schedules them (phase 3), priority alarms are time-sensitive notifications, which
-  get past notification summaries and Focus modes that allow them. They don't sound in silent
-  mode.
+- Priority alarms go to AlarmKit when it's allowed. See [Priority alarms](#priority-alarms).
 
 ## Location reminders
 

@@ -283,3 +283,37 @@ struct SnoozeOptionTests {
             } == [300, 900, 3600])
     }
 }
+
+@Suite("AlarmKit")
+struct AlarmKitTests {
+    let task = TaskItem(
+        row: SyncedRow(
+            entity: .task, id: "t1", fields: ["title": .string("Pay rent")], fieldClocks: [:],
+            seq: nil))!
+
+    func firing(_ alarmId: String, at seconds: TimeInterval) -> ScheduledAlarm {
+        ScheduledAlarm(
+            alarmId: alarmId, task: task, fireDate: Date(timeIntervalSince1970: seconds),
+            isPriority: true)
+    }
+
+    @Test("gives a firing the same ID every time, and a rescheduled one a new ID")
+    func ids() {
+        #expect(firing("a1", at: 100).alarmKitId == firing("a1", at: 100).alarmKitId)
+        #expect(firing("a1", at: 100).alarmKitId != firing("a1", at: 200).alarmKitId)
+        #expect(firing("a1", at: 100).alarmKitId != firing("a2", at: 100).alarmKitId)
+    }
+
+    @Test("cancels what's no longer wanted and adds only what's missing")
+    func plan() {
+        let kept = firing("a1", at: 100)
+        let moved = firing("a2", at: 200)
+        let before = firing("a2", at: 150)
+
+        let plan = AlarmKitPlan(
+            scheduled: [kept.alarmKitId, before.alarmKitId], wanted: [kept, moved])
+
+        #expect(plan.cancel == [before.alarmKitId])
+        #expect(plan.add == [moved])
+    }
+}

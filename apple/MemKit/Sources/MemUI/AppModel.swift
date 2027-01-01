@@ -158,6 +158,7 @@ public final class AppModel {
     @ObservationIgnored private var notifications: Notifications?
     #if os(iOS)
         @ObservationIgnored private var locationAlarms: LocationAlarms?
+        @ObservationIgnored private var priorityAlarms: PriorityAlarms?
     #endif
     private var live: Task<Void, Never>?
 
@@ -181,6 +182,7 @@ public final class AppModel {
         if !demo {
             notifications = Notifications(model: self)
             #if os(iOS)
+                priorityAlarms = PriorityAlarms()
                 // Only the iPhone fires location alarms, so an iPad beside it doesn't repeat them.
                 if UIDevice.current.userInterfaceIdiom == .phone {
                     locationAlarms = LocationAlarms(
@@ -402,7 +404,7 @@ public final class AppModel {
             alarmedTaskIds = try store.alarmedTaskIds()
             places = try store.places()
             let alarms = phase == .signedIn ? try store.upcomingAlarms(focus: focus) : []
-            notifications?.schedule(alarms)
+            scheduleAlarms(alarms)
             watchPlaces()
         } catch {
             notice = Self.describe(error)
@@ -869,6 +871,21 @@ public final class AppModel {
 
     func deleteAlarm(_ alarm: AlarmItem) {
         perform { try store.delete(.alarm, id: alarm.id) }
+    }
+
+    /// Priority alarms go to AlarmKit where it's allowed, and the rest are notifications.
+    private func scheduleAlarms(_ alarms: [ScheduledAlarm]) {
+        #if os(iOS)
+            if let priorityAlarms {
+                priorityAlarms.requestAccessIfNeeded(for: alarms)
+                if priorityAlarms.isAuthorized {
+                    priorityAlarms.schedule(alarms.filter(\.isPriority))
+                    notifications?.schedule(alarms.filter { !$0.isPriority })
+                    return
+                }
+            }
+        #endif
+        notifications?.schedule(alarms)
     }
 
     // MARK: Location alarms

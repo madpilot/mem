@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// An alarm, read from its synced row.
@@ -61,6 +62,36 @@ public struct ScheduledAlarm: Identifiable, Equatable, Sendable {
 
     /// Changes when the fire date does, so a rescheduled alarm replaces its old request.
     public var id: String { "\(alarmId)@\(Int(fireDate.timeIntervalSince1970))" }
+}
+
+extension ScheduledAlarm {
+    /// The ID AlarmKit knows this firing by. AlarmKit wants a UUID and keeps no data of its own
+    /// to match on, so it's derived from `id`: the same firing always gets the same UUID, and a
+    /// rescheduled one gets a new one.
+    public var alarmKitId: UUID {
+        var bytes = Array(SHA256.hash(data: Data(id.utf8)).prefix(16))
+        // Marked as a name-based (version 5 style) UUID, so it can't pass for a random one.
+        bytes[6] = (bytes[6] & 0x0F) | 0x50
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        return UUID(
+            uuid: (
+                bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14],
+                bytes[15]
+            ))
+    }
+}
+
+/// What to change in AlarmKit so it holds exactly the wanted priority alarms.
+public struct AlarmKitPlan: Equatable, Sendable {
+    public var cancel: Set<UUID>
+    public var add: [ScheduledAlarm]
+
+    public init(scheduled: Set<UUID>, wanted: [ScheduledAlarm]) {
+        let wantedIds = Set(wanted.map(\.alarmKitId))
+        cancel = scheduled.subtracting(wantedIds)
+        add = wanted.filter { !scheduled.contains($0.alarmKitId) }
+    }
 }
 
 /// Works out when each time-based alarm fires next.
