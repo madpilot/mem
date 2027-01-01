@@ -273,12 +273,59 @@ describe('App', () => {
       ).toBeDefined();
     });
 
+    it('moves late do dates to the day picked, leaving deadlines, and back on Undo', async () => {
+      api.tasks = api.todayList.tasks;
+      subject();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Reschedule' }));
+      const picker = screen.getByRole('dialog', { name: 'Do Date' });
+      await userEvent.click(within(picker).getByRole('button', { name: /^Tomorrow/ }));
+
+      expect(await screen.findByText('1 task rescheduled')).toBeDefined();
+      expect(api.patches).toEqual([{ doDate: on('2027-01-02') }]);
+      await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      await waitFor(() => {
+        expect(api.patches).toEqual([{ doDate: on('2027-01-02') }, { doDate: on('2026-12-31') }]);
+      });
+    });
+
     it('names each task’s category', async () => {
       subject();
 
       const main = screen.getByRole('main');
 
       expect(await within(main).findByText('Work')).toBeDefined();
+    });
+  });
+
+  describe('on Upcoming', () => {
+    it('lists every day from today, each adding tasks for that day', async () => {
+      subject('/upcoming');
+
+      const tomorrow = await screen.findByRole('region', { name: '2 Jan · Tomorrow · Saturday' });
+      await userEvent.click(within(tomorrow).getByRole('button', { name: 'Add task' }));
+      await userEvent.type(
+        within(tomorrow).getByRole('textbox', { name: 'New task' }),
+        'Pack{Enter}',
+      );
+
+      await waitFor(() => {
+        expect(api.created).toEqual([{ title: 'Pack', priority: 3, doDate: on('2027-01-02') }]);
+      });
+    });
+
+    it('marks days with tasks on the week strip, and selects the day clicked', async () => {
+      api.tasks = [buildTask({ title: 'Book the dentist', doDate: on('2027-01-03') })];
+      subject('/upcoming');
+      expect(await screen.findByText('Book the dentist')).toBeDefined();
+
+      const sunday = screen.getByRole('button', { name: /3 January/ });
+      await userEvent.click(sunday);
+
+      expect(sunday.getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('button', { name: /1 January/ }).getAttribute('aria-pressed')).toBe(
+        'false',
+      );
     });
   });
 
@@ -463,6 +510,21 @@ describe('App', () => {
       });
       expect(api.patches).toEqual([{ title: 'Renew both passports', priority: 2 }]);
       expect(await screen.findByText('Renew both passports')).toBeDefined();
+    });
+
+    it('sets a date from the schedule picker', async () => {
+      subject('/inbox');
+
+      await userEvent.click(await screen.findByRole('link', { name: 'Renew the passport' }));
+      const dialog = await screen.findByRole('complementary', { name: 'Task' });
+      await userEvent.click(await within(dialog).findByRole('button', { name: 'Deadline' }));
+      const picker = screen.getByRole('dialog', { name: 'Deadline' });
+      await userEvent.click(within(picker).getByRole('button', { name: /^Next Week/ }));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => {
+        expect(api.patches).toEqual([{ deadline: on('2027-01-04') }]);
+      });
     });
 
     it('closes without saving when nothing changed', async () => {

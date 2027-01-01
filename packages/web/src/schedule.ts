@@ -102,3 +102,7 @@ export const monthGrid = (
 
 /** Whether `day` is before `today`, for greying out past days. */
 export const isPast = (day: string, today: string): boolean => daysBetween(today, day) < 0;
+
+/** The first day of the week `day` is in, for a week starting on `firstDay` (0 for Sunday). */
+export const weekStart = (day: string, firstDay: number): string =>
+  addDays(day, -((weekdayOf(day) - firstDay + 7) % 7));
