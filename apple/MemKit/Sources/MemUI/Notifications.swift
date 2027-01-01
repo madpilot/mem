@@ -6,6 +6,8 @@ import UserNotifications
 @MainActor
 final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     static let category = "alarm"
+    /// Location alarms can't be snoozed: they have no time to move.
+    static let locationCategory = "location"
     static let doneAction = "done"
     static let customSnoozeAction = "snooze.custom"
 
@@ -18,7 +20,13 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         self.model = model
         super.init()
         center.delegate = self
-        center.setNotificationCategories([Self.alarmCategory()])
+        center.setNotificationCategories([
+            Self.alarmCategory(),
+            UNNotificationCategory(
+                identifier: Self.locationCategory,
+                actions: [UNNotificationAction(identifier: Self.doneAction, title: "Mark as Done")],
+                intentIdentifiers: []),
+        ])
     }
 
     func requestAuthorization() async {
@@ -48,6 +56,24 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
             center.add(
                 UNNotificationRequest(
                     identifier: request.identifier, content: request.content, trigger: nil))
+        }
+    }
+
+    /// Announces location alarms set off by arriving at or leaving a place.
+    func deliver(_ firings: [LocationFiring]) {
+        for firing in firings {
+            let content = UNMutableNotificationContent()
+            content.title = firing.task.title
+            content.body =
+                firing.crossing == .arrived
+                ? "Arrived at \(firing.place.name)" : "Left \(firing.place.name)"
+            content.sound = .default
+            content.categoryIdentifier = Self.locationCategory
+            content.userInfo = ["alarmId": firing.alarmId, "taskId": firing.task.id]
+            center.add(
+                UNNotificationRequest(
+                    identifier: "\(firing.alarmId)@\(Date().timeIntervalSince1970)",
+                    content: content, trigger: nil))
         }
     }
 

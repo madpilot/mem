@@ -85,7 +85,19 @@ snooze left over from before the alarm's time is ignored.
 - A location alarm fires on arriving at or leaving a place.
 - iOS monitors at most 20 regions per app. The app monitors the 20 nearest places that have open
   tasks with location alarms, and recomputes that set on significant location changes.
-- Location alarms are iOS-only. Other clients show them but never fire them.
+- Location alarms are iOS-only, and only the iPhone fires them, so an iPad beside it doesn't
+  repeat them. Other clients show them but never fire them.
+- Watching uses `CLMonitor`, under a fixed name so iOS keeps the places across launches and
+  relaunches the app in the background to report a crossing. The app holds a `CLServiceSession`
+  for Always access while there's a place to watch, and stops location services when there isn't.
+- The app remembers whether the phone was last inside each place. The first reading for a place
+  only records that, so a place added while you're already there doesn't announce an arrival.
+- The notification says "Arrived at Shop" or "Left Home", and offers Mark as Done only: a location
+  alarm has no time to snooze to.
+- Alarms on tasks the active focus profile hides don't fire. Unlike timed alarms, they aren't
+  delivered later, because the crossing has passed.
+- The simulator reports geographic conditions as unsupported, so location alarms can only be
+  tested on a device.
 
 ## Focus profiles and filters
 

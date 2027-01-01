@@ -156,6 +156,9 @@ public final class AppModel {
     private var engine: SyncEngine?
     private var server: URL?
     @ObservationIgnored private var notifications: Notifications?
+    #if os(iOS)
+        @ObservationIgnored private var locationAlarms: LocationAlarms?
+    #endif
     private var live: Task<Void, Never>?
 
     init(
@@ -177,6 +180,20 @@ public final class AppModel {
         }
         if !demo {
             notifications = Notifications(model: self)
+            #if os(iOS)
+                // Only the iPhone fires location alarms, so an iPad beside it doesn't repeat them.
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    locationAlarms = LocationAlarms(
+                        preferences: preferences,
+                        onCrossing: { [weak self] placeId, crossing in
+                            self?.crossed(placeId, crossing)
+                        },
+                        onMove: { [weak self] in
+                            guard let self else { return }
+                            Task { await self.whileAwake { self.watchPlaces() } }
+                        })
+                }
+            #endif
         }
         reload()
         if phase == .signedIn {
@@ -386,6 +403,7 @@ public final class AppModel {
             places = try store.places()
             let alarms = phase == .signedIn ? try store.upcomingAlarms(focus: focus) : []
             notifications?.schedule(alarms)
+            watchPlaces()
         } catch {
             notice = Self.describe(error)
         }
@@ -851,6 +869,35 @@ public final class AppModel {
 
     func deleteAlarm(_ alarm: AlarmItem) {
         perform { try store.delete(.alarm, id: alarm.id) }
+    }
+
+    // MARK: Location alarms
+
+    /// Watches the nearest places that open tasks' location alarms use.
+    private func watchPlaces() {
+        #if os(iOS)
+            guard let locationAlarms else { return }
+            guard phase == .signedIn else {
+                locationAlarms.watch([])
+                return
+            }
+            let here = locationAlarms.lastLocation
+            if let places = try? store.watchedPlaces(
+                latitude: here?.latitude, longitude: here?.longitude)
+            {
+                locationAlarms.watch(places)
+            }
+        #endif
+    }
+
+    private func crossed(_ placeId: String, _ crossing: Crossing) {
+        Task {
+            await whileAwake {
+                if let firings = try? store.locationFirings(at: placeId, crossing, focus: focus) {
+                    notifications?.deliver(firings)
+                }
+            }
+        }
     }
 
     // MARK: Focus

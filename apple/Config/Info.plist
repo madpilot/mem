@@ -22,6 +22,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>mem watches the places your location reminders use, so they go off when you arrive or leave, even while mem is closed.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>mem uses your location to set a reminder for where you are now.</string>
 	<key>UIBackgroundModes</key>
