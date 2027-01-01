@@ -76,10 +76,26 @@
                         "taskId": .string("t1"), "kind": .string("relative"),
                         "anchor": .string("do"), "offsetMinutes": .number(0),
                     ], fieldClocks: [:], seq: "3"),
+                SyncedRow(
+                    entity: .focusProfile, id: "driving",
+                    fields: [
+                        "name": .string("Driving"), "hiddenCategoryIds": .array([.string("work")]),
+                        "notifyOnActivate": .bool(true),
+                    ], fieldClocks: [:], seq: "4"),
+                SyncedRow(
+                    entity: .focusProfile, id: "work",
+                    fields: [
+                        "name": .string("Work"), "hiddenCategoryIds": .array([.string("home")]),
+                        "notifyOnActivate": .bool(false),
+                    ], fieldClocks: [:], seq: "4"),
             ])
-            return AppModel(
+            let model = AppModel(
                 store: store, parser: try? TaskParser(), preferences: .shared,
                 tokens: DemoTokens(), demo: true)
+            // `-demoFocus driving` shows the app as the Driving Focus would, since the simulator
+            // can't turn a Focus on.
+            model.applyFocus(profileId: UserDefaults.standard.string(forKey: "demoFocus"))
+            return model
         }
     }
 

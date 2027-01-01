@@ -98,14 +98,17 @@ applies one profile.
 
 - The filter is a `SetFocusFilterIntent` with a single parameter: the focus profile, as an
   `AppEntity`.
-- `suggestedFocusFilters(for:)` suggests the profile whose name matches the Focus, so linking
-  "Work" to the "Work" profile is close to one tap.
-- When a Focus turns on or off, iOS calls the intent's `perform()`. The app writes the active
-  profile ID to the App Group, reloads the widget timelines, and sends the active profile ID to the
-  Watch over WatchConnectivity.
+- `suggestedFocusFilters(for:)` offers one filter per profile, so linking a Focus to a profile is
+  one tap. The suggestion context doesn't say which Focus is being set up, so the app can't pick
+  the profile whose name matches.
+- When a Focus turns on or off, iOS calls the intent's `perform()`, with no profile when it turns
+  off. The app writes the active profile ID to the App Group, reloads the widget timelines, and
+  sends the active profile ID to the Watch over WatchConnectivity.
 - The profile's hidden categories, and their descendants, are removed from the app, the widgets
-  (including CarPlay), the complications and Siri results. Alarms in hidden categories are held
-  back while the profile is active.
+  (including CarPlay), the complications and Siri results. Today's subtitle names the active
+  profile, so a shorter list isn't a mystery.
+- Alarms in hidden categories are held back while the profile is active. When it ends, the ones
+  that came due meanwhile are delivered straight away, unless the next profile hides them too.
 - If the profile has `notify_on_activate` set, the app posts "N tasks for Today in <visible
   categories>" when the Focus turns on. N counts only visible tasks.
 

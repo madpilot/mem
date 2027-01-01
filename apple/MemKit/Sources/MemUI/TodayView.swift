@@ -36,7 +36,16 @@ struct TodayView: View {
         .refreshable { await model.sync() }
         .selectionMode(taskIds: (overdue + due).map(\.id))
         .navigationTitle("Today")
-        .navigationSubtitle(TaskCount.describe(overdue.count + due.count))
+        .navigationSubtitle(subtitle(count: overdue.count + due.count))
+    }
+}
+
+extension TodayView {
+    /// Names the active focus profile, so a shorter list isn't a mystery.
+    fileprivate func subtitle(count: Int) -> String {
+        let tasks = TaskCount.describe(count)
+        guard let profile = model.focus.profile else { return tasks }
+        return "\(tasks) · \(profile.name) profile on"
     }
 }
 

@@ -59,6 +59,20 @@ public struct Preferences: @unchecked Sendable {
         defaults.set(timeZone.identifier, forKey: "declinedTimeZone")
     }
 
+    /// The focus profile the current Focus applies, written by the Focus filter. The app, widget
+    /// and Siri all read it here.
+    public var activeFocusProfileId: String? {
+        get { defaults.string(forKey: "activeFocusProfileId") }
+        nonmutating set { defaults.set(newValue, forKey: "activeFocusProfileId") }
+    }
+
+    /// When the active focus profile turned on, so the alarms it held back can be delivered once
+    /// it ends.
+    public var focusActivatedAt: Date? {
+        get { defaults.object(forKey: "focusActivatedAt") as? Date }
+        nonmutating set { defaults.set(newValue, forKey: "focusActivatedAt") }
+    }
+
     /// When a sync last reached the server.
     public var lastSyncedAt: Date? {
         get { defaults.object(forKey: "lastSyncedAt") as? Date }

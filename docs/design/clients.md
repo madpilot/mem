@@ -31,6 +31,9 @@
 - Inbox, Today, Upcoming and the categories, as tabs or in the sidebar. Upcoming, search and the
   per-category counts are computed from the local store, so they work offline and need no
   endpoints of their own.
+- Focus profiles are edited in Settings, on the iPhone, iPad and Mac. The Focus filter, and later
+  Siri, run in the app's process and act through the same model as the UI, so a change shows
+  straight away.
 - The parser runs the bundled TypeScript parser in JavaScriptCore. `pnpm generate` bundles it with
   esbuild into `apple/MemKit/Sources/MemKit/Resources/generated/parser.js`, and CI fails if the
   committed bundle is stale. The Swift tests run the shared parser fixtures through the bridge.

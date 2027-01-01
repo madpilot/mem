@@ -10,21 +10,26 @@ extension MemStore {
         try rows(.task).compactMap(TaskItem.init(row:))
     }
 
-    public func today(now: Date = Date(), timeZone: TimeZone = .current) throws -> [TodayEntry] {
+    public func today(now: Date = Date(), timeZone: TimeZone = .current, focus: Focus = .none)
+        throws -> [TodayEntry]
+    {
         Today.entries(
-            tasks: try tasks(), categories: try categories(), now: now, timeZone: timeZone)
+            tasks: try tasks().filter(focus.shows), categories: try categories(), now: now,
+            timeZone: timeZone)
     }
 
     public func alarms() throws -> [AlarmItem] {
         try rows(.alarm).compactMap(AlarmItem.init(row:))
     }
 
-    /// The alarms to schedule as local notifications, soonest first.
-    public func upcomingAlarms(now: Date = Date(), timeZone: TimeZone = .current) throws
-        -> [ScheduledAlarm]
-    {
+    /// The alarms to schedule as local notifications, soonest first. Alarms on tasks the focus
+    /// hides are held back.
+    public func upcomingAlarms(
+        now: Date = Date(), timeZone: TimeZone = .current, focus: Focus = .none
+    ) throws -> [ScheduledAlarm] {
         AlarmSchedule.upcoming(
-            alarms: try alarms(), tasks: try tasks(), now: now, timeZone: timeZone)
+            alarms: try alarms(), tasks: try tasks().filter(focus.shows), now: now,
+            timeZone: timeZone)
     }
 
     /// Snoozes an alarm on every device: the snooze syncs, and each reschedules to match.
