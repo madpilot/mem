@@ -124,10 +124,15 @@ class FakeMemApi implements MemApi {
 
   updateTask(id: string, patch: TaskPatch): Promise<Task> {
     this.patches.push(patch);
-    const { title, priority } = patch;
+    const { title, priority, categoryId } = patch;
     this.tasks = this.tasks.map((task) =>
       task.id === id
-        ? { ...task, title: title ?? task.title, priority: priority ?? task.priority }
+        ? {
+            ...task,
+            title: title ?? task.title,
+            priority: priority ?? task.priority,
+            categoryId: categoryId ?? task.categoryId,
+          }
         : task,
     );
     return this.task(id);
@@ -273,6 +278,25 @@ const buildEvent = (overrides: Partial<AuditEvent> = {}): AuditEvent => ({
   createdAt: '2027-01-01T00:00:00Z',
   ...overrides,
 });
+
+// jsdom has no DataTransfer, so drag events carry this in its place.
+class FakeDataTransfer {
+  dropEffect = 'none';
+  effectAllowed = 'uninitialized';
+  private data = new Map<string, string>();
+
+  get types(): Array<string> {
+    return [...this.data.keys()];
+  }
+
+  setData(format: string, value: string): void {
+    this.data.set(format, value);
+  }
+
+  getData(format: string): string {
+    return this.data.get(format) ?? '';
+  }
+}
 
 class FakeSocket implements LiveSocket {
   onopen: ((event: Event) => void) | null = null;
@@ -1325,6 +1349,44 @@ describe('App', () => {
       // An event whose default wasn't prevented tells the browser it can't land there.
       expect(allowed).toBe(true);
       expect(api.patches).toEqual([]);
+    });
+
+    describe('onto a category in the sidebar', () => {
+      const dropOn = async (categoryName: string) => {
+        const target = (
+          await within(screen.getByRole('navigation', { name: 'Lists' })).findByText(categoryName)
+        ).closest('li');
+        if (target === null) {
+          throw new Error(`${categoryName} isn’t in the sidebar.`);
+        }
+        const dataTransfer = new FakeDataTransfer();
+        fireEvent.dragStart(rowOf('Fix the gate'), { dataTransfer });
+        const allowed = fireEvent.dragOver(target, { dataTransfer });
+        fireEvent.drop(target, { dataTransfer });
+        return allowed;
+      };
+
+      it('moves the task into the category', async () => {
+        subject('/inbox');
+        await screen.findByText('Fix the gate');
+
+        await dropOn('Work');
+
+        await waitFor(() => {
+          expect(screen.queryByText('Fix the gate')).toBeNull();
+        });
+        expect(api.patches).toEqual([{ categoryId: work.id }]);
+      });
+
+      it('leaves a task dropped on the category it’s already in', async () => {
+        api.tasks = [buildTask({ title: 'Fix the gate', categoryId: work.id })];
+        subject(`/categories/${work.id}`);
+        await screen.findByText('Fix the gate');
+
+        await dropOn('Work');
+
+        expect(api.patches).toEqual([]);
+      });
     });
   });
 

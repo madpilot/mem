@@ -40,6 +40,9 @@ export type TaskRowProps = {
   drag?: RowDrag | undefined;
 };
 
+/** The drag data a task row carries: its ID, under a type only mem's drop targets accept. */
+export const TASK_DRAG_TYPE = 'application/x-mem-task';
+
 /** Where a dragged task would land, drawn as a line on this row. */
 export enum DropLine {
   Above = 'above',
@@ -117,6 +120,7 @@ export const TaskRow = ({
       onDragStart={(event) => {
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', task.title);
+        event.dataTransfer.setData(TASK_DRAG_TYPE, task.id);
         drag?.start();
       }}
       onDragEnd={drag?.end}

@@ -124,3 +124,9 @@
   opacity: 0.4;
   cursor: default;
 }
+
+.taskTarget > a,
+.taskTarget > a:hover {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}

@@ -18,6 +18,7 @@ import dialogStyles from './Dialog.module.css';
 import { ArchiveIcon, ChevronIcon, EllipsisIcon, HashIcon, PlusIcon, TrashIcon } from './Icons.js';
 import layoutStyles from './Layout.module.css';
 import { Menu } from './Menu.js';
+import { TASK_DRAG_TYPE } from './TaskRow.js';
 
 /** How far each level of the outline is indented, in pixels, as the apps' sidebar indents. */
 const INDENT = 18;
@@ -218,6 +219,11 @@ type CategoryItemProps = {
   lineClass: string;
   dragStart: (event: DragEvent) => void;
   dragEnd: () => void;
+  /** A dragged task is over the category, which would take it if it were dropped. */
+  isTaskTarget: boolean;
+  taskOver: (event: DragEvent) => void;
+  taskLeave: (event: DragEvent) => void;
+  taskDrop: (event: DragEvent) => void;
 };
 
 const CategoryItem = ({
@@ -231,17 +237,29 @@ const CategoryItem = ({
   lineClass,
   dragStart,
   dragEnd,
+  isTaskTarget,
+  taskOver,
+  taskLeave,
+  taskDrop,
 }: CategoryItemProps) => {
   const { archiveCategory } = useEdits();
   const [menuOpen, setMenuOpen] = useState(false);
   const { category, depth } = row;
   return (
     <li
-      className={[DEPTH_CLASS[Math.min(depth, 4)] ?? '', styles.item, lineClass].join(' ')}
+      className={[
+        DEPTH_CLASS[Math.min(depth, 4)] ?? '',
+        styles.item,
+        lineClass,
+        isTaskTarget ? styles.taskTarget : '',
+      ].join(' ')}
       data-category-id={category.id}
       draggable
       onDragStart={dragStart}
       onDragEnd={dragEnd}
+      onDragOver={taskOver}
+      onDragLeave={taskLeave}
+      onDrop={taskDrop}
       onContextMenu={(event) => {
         event.preventDefault();
         setMenuOpen(true);
@@ -320,7 +338,8 @@ export type CategoriesProps = {
  * re-parented by dragging, with actions in a menu, and the archived ones at the foot.
  */
 export const Categories = ({ counts }: CategoriesProps) => {
-  const { isHidden, moveCategory, archiveCategory } = useEdits();
+  const { isHidden, moveCategory, archiveCategory, edit } = useEdits();
+  const openTasks = useOpenTasks().data ?? [];
   const categories = (useCategories().data ?? []).filter((category) => !isHidden(category.id));
   const [sections, toggleSection] = useStoredSet('collapsedSections');
   const [collapsed, toggle] = useStoredSet('collapsedCategories');
@@ -328,6 +347,7 @@ export const Categories = ({ counts }: CategoriesProps) => {
   const [deleting, setDeleting] = useState<Category | undefined>();
   const [dragging, setDragging] = useState<Dragging | undefined>();
   const [dropping, setDropping] = useState<Dropping | undefined>();
+  const [taskTarget, setTaskTarget] = useState<string | undefined>();
   const archived = categories.filter((category) => category.archivedAt !== null);
   // Archived starts collapsed, as in the apps, so its stored state records it being opened.
   const archivedOpen = sections.has('archived');
@@ -378,6 +398,40 @@ export const Categories = ({ counts }: CategoriesProps) => {
     }
     setDragging(undefined);
     setDropping(undefined);
+  };
+
+  // Only the type is readable until the drop, so the task itself is looked up then.
+  const isTaskDrag = (event: DragEvent) =>
+    dragging === undefined && event.dataTransfer.types.includes(TASK_DRAG_TYPE);
+
+  const taskOver = (category: Category) => (event: DragEvent) => {
+    if (!isTaskDrag(event)) {
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    setTaskTarget(category.id);
+  };
+
+  const taskLeave = (event: DragEvent) => {
+    // Moving onto the row's own icon or name leaves the row, but not the target.
+    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) {
+      return;
+    }
+    setTaskTarget(undefined);
+  };
+
+  const taskDrop = (category: Category) => (event: DragEvent) => {
+    if (!isTaskDrag(event)) {
+      return;
+    }
+    event.preventDefault();
+    setTaskTarget(undefined);
+    const taskId = event.dataTransfer.getData(TASK_DRAG_TYPE);
+    const task = openTasks.find((candidate) => candidate.id === taskId);
+    if (task !== undefined && task.categoryId !== category.id) {
+      edit([task], { categoryId: category.id });
+    }
   };
 
   // The line sits on the top of the row below the gap, or the bottom of the last row.
@@ -442,6 +496,10 @@ export const Categories = ({ counts }: CategoriesProps) => {
                 setDragging(undefined);
                 setDropping(undefined);
               }}
+              isTaskTarget={taskTarget === row.category.id}
+              taskOver={taskOver(row.category)}
+              taskLeave={taskLeave}
+              taskDrop={taskDrop(row.category)}
             />
           ))}
         </ul>
