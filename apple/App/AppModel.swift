@@ -2,6 +2,8 @@ import AuthenticationServices
 import Foundation
 import MemKit
 import Observation
+import UIKit
+import WidgetKit
 
 /// The app's state: who's signed in, the local store, and what the screens show.
 @MainActor
@@ -234,13 +236,33 @@ final class AppModel {
 
     func reload() {
         do {
-            today = try store.today()
+            let latest = try store.today()
+            // Reloads count against the widget's daily budget in the background, so only ask
+            // when what it shows has changed.
+            if latest != today {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+            today = latest
             outline = Today.outline(try store.categories())
             let alarms = phase == .signedIn ? try store.upcomingAlarms() : []
             notifications?.schedule(alarms)
         } catch {
             notice = Self.describe(error)
         }
+    }
+
+    // MARK: Background work
+
+    /// Runs work that can arrive while the app is suspended, such as a silent push. The store is
+    /// suspended in the background, so this resumes it, then suspends it again unless the app has
+    /// come to the foreground meanwhile.
+    func whileAwake<RESULT>(_ work: @MainActor () async -> RESULT) async -> RESULT {
+        MemStore.resume()
+        let result = await work()
+        if UIApplication.shared.applicationState == .background {
+            MemStore.suspend()
+        }
+        return result
     }
 
     // MARK: Alarms

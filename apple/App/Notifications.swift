@@ -90,10 +90,11 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         guard let alarmId = info["alarmId"] as? String, let taskId = info["taskId"] as? String
         else { return }
         let action = response.actionIdentifier
-        await MainActor.run {
-            model?.handleAlarmAction(action, alarmId: alarmId, taskId: taskId)
+        guard let model = await model else { return }
+        await model.whileAwake {
+            model.handleAlarmAction(action, alarmId: alarmId, taskId: taskId)
+            // A background action gets a few seconds to run; sync now so the other devices hear.
+            await model.sync()
         }
-        // A background action gets a few seconds to run; sync now so the other devices hear.
-        await model?.sync()
     }
 }
