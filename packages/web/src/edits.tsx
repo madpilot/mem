@@ -2,7 +2,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { SignedOutError } from './api.js';
-import type { Task, TaskDate, TaskPatch } from './api.js';
+import type { Category, CategoryPatch, Task, TaskDate, TaskPatch } from './api.js';
+import { categoryPosition } from './category-moves.js';
+import type { CategoryDrop } from './category-moves.js';
 import { DeferredDeletes } from './deferred-deletes.js';
 import { useDependencies } from './dependencies.js';
 import { taskCount } from './lists.js';
@@ -13,9 +15,14 @@ export type Notice = {
   undo?: () => void;
 };
 
-/** Completing, deleting and rescheduling, which offer Undo. */
+/** Changes to tasks and categories, with Undo for those that can be taken back. */
 export type Edits = {
-  /** True while a task is being completed or deleted, so the lists leave it out. */
+  /** Deletes a category once Undo has gone, moving its tasks up as the server does. */
+  removeCategory: (category: Category) => void;
+  archiveCategory: (category: Category, archived: boolean) => void;
+  /** Moves a category where a drag dropped it, among `categories`, the whole tree. */
+  moveCategory: (category: Category, drop: CategoryDrop, categories: Array<Category>) => void;
+  /** True while a task or category is being completed or deleted, so lists leave it out. */
   isHidden: (id: string) => boolean;
   /** Completes the task, and these open sub-tasks of it with it. */
   complete: (task: Task, subTasks?: Array<Task>) => void;
@@ -51,7 +58,7 @@ type EditsProviderProps = {
 };
 
 export const EditsProvider = ({ children }: EditsProviderProps) => {
-  const { api, signIn, undoWindowMs } = useDependencies();
+  const { api, signIn, undoWindowMs, now } = useDependencies();
   const queryClient = useQueryClient();
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [notice, setNotice] = useState<Notice | undefined>();
@@ -99,9 +106,28 @@ export const EditsProvider = ({ children }: EditsProviderProps) => {
     },
   );
 
+  const categorySettledRef = useRef<(id: string, error: unknown) => void>(() => undefined);
+  categorySettledRef.current = (id, error) => {
+    if (error !== undefined) {
+      show(id);
+      failed(error, 'Couldn’t delete the category.');
+      return;
+    }
+    void refreshThenShow(id);
+  };
+  const categoryDeletesRef = useRef<DeferredDeletes | undefined>(undefined);
+  categoryDeletesRef.current ??= new DeferredDeletes(
+    (id, keepalive) => api.deleteCategory(id, keepalive),
+    undoWindowMs,
+    (id, error) => {
+      categorySettledRef.current(id, error);
+    },
+  );
+
   useEffect(() => {
     const flush = () => {
       deletesRef.current?.flush();
+      categoryDeletesRef.current?.flush();
     };
     window.addEventListener('pagehide', flush);
     return () => {
@@ -255,7 +281,48 @@ export const EditsProvider = ({ children }: EditsProviderProps) => {
     );
   };
 
+  const removeCategory = (category: Category) => {
+    hide(category.id);
+    categoryDeletesRef.current?.hold(category.id);
+    setNotice({
+      message: `${category.name} deleted`,
+      undo: () => {
+        if (categoryDeletesRef.current?.undo(category.id) === true) {
+          show(category.id);
+        }
+      },
+    });
+  };
+
+  const patchCategory = (category: Category, patch: CategoryPatch) =>
+    api
+      .updateCategory(category.id, patch)
+      .finally(() => queryClient.invalidateQueries())
+      .catch((error: unknown) => {
+        failed(error, 'Couldn’t change the category.');
+      });
+
+  const archiveCategory = (category: Category, archived: boolean) => {
+    void patchCategory(category, { archivedAt: archived ? now().toISOString() : null });
+    setNotice({
+      message: `${category.name} ${archived ? 'archived' : 'unarchived'}`,
+      undo: () => {
+        void patchCategory(category, { archivedAt: category.archivedAt });
+      },
+    });
+  };
+
+  const moveCategory = (category: Category, drop: CategoryDrop, categories: Array<Category>) => {
+    void patchCategory(category, {
+      parentId: drop.parentId,
+      position: categoryPosition(category.id, drop, categories),
+    });
+  };
+
   const value: Edits = {
+    removeCategory,
+    archiveCategory,
+    moveCategory,
     isHidden: (id) => hidden.has(id),
     complete,
     completeAll,

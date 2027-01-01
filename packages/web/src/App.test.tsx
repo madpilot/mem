@@ -6,10 +6,12 @@ import type {
   AuditEvent,
   AuditEventPage,
   Category,
+  CategoryPatch,
   FocusProfile,
   FocusProfilePatch,
   Grant,
   MemApi,
+  NewCategory,
   NewFocusProfile,
   NewTask,
   Passkey,
@@ -26,12 +28,16 @@ const TODAY = '2027-01-01';
 const on = (date: string) => ({ kind: 'floatingDate', date }) as const;
 // Short, so a test can wait it out, but long enough for a click to land inside it.
 const UNDO_WINDOW_MS = 300;
+const NOW = `${TODAY}T01:00:00.000Z`;
 
 class FakeMemApi implements MemApi {
   categoryList: Array<Category> = [];
   todayList: TodayList = { date: TODAY, tasks: [] };
   tasks: Array<Task> = [];
   completedTasks: Array<Task> = [];
+  createdCategories: Array<NewCategory> = [];
+  categoryPatches: Array<CategoryPatch> = [];
+  deletedCategories: Array<string> = [];
   signedOut = false;
   todayCalls = 0;
   signOutCalls = 0;
@@ -52,6 +58,27 @@ class FakeMemApi implements MemApi {
 
   categories(): Promise<Array<Category>> {
     return this.answer(this.categoryList);
+  }
+
+  createCategory(category: NewCategory): Promise<Category> {
+    this.createdCategories.push(category);
+    const created = buildCategory({ name: category.name, parentId: category.parentId ?? null });
+    this.categoryList = [...this.categoryList, created];
+    return this.answer(created);
+  }
+
+  updateCategory(id: string, patch: CategoryPatch): Promise<Category> {
+    this.categoryPatches.push(patch);
+    this.categoryList = this.categoryList.map((category) =>
+      category.id === id ? { ...category, ...patch } : category,
+    );
+    return this.answer(this.categoryList.find((category) => category.id === id) ?? buildCategory());
+  }
+
+  async deleteCategory(id: string): Promise<void> {
+    this.deletedCategories.push(id);
+    this.categoryList = this.categoryList.filter((category) => category.id !== id);
+    await this.answer(undefined);
   }
 
   today(): Promise<TodayList> {
@@ -226,7 +253,7 @@ describe('App', () => {
           },
           timeZone: TZ,
           locale: 'en-AU',
-          now: () => new Date(`${TODAY}T01:00:00Z`),
+          now: () => new Date(NOW),
           undoWindowMs: UNDO_WINDOW_MS,
         }}
       />,
@@ -1181,6 +1208,177 @@ describe('App', () => {
       expect(within(nav).queryByText('Old job')).toBeNull();
       await userEvent.click(within(nav).getByRole('button', { name: 'Show Archived' }));
       expect(within(nav).getByRole('link', { name: 'Old job' })).toBeDefined();
+    });
+
+    const sidebar = () => screen.getByRole('navigation', { name: 'Lists' });
+
+    const chooseAction = async (category: string, action: string) => {
+      await userEvent.click(
+        await within(sidebar()).findByRole('button', { name: `Actions for “${category}”` }),
+      );
+      await userEvent.click(screen.getByRole('menuitem', { name: action }));
+    };
+
+    describe('adding a category', () => {
+      it('saves the name and parent', async () => {
+        subject();
+        await within(sidebar()).findByText('Reports');
+
+        await userEvent.click(within(sidebar()).getByRole('button', { name: 'Add Category' }));
+        const dialog = screen.getByRole('dialog', { name: 'Add Category' });
+        await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Clients');
+        await userEvent.selectOptions(within(dialog).getByRole('combobox'), work.id);
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+        expect(api.createdCategories).toEqual([{ name: 'Clients', parentId: work.id }]);
+        expect(await within(sidebar()).findByText('Clients')).toBeDefined();
+      });
+
+      it('refuses a name another category has', async () => {
+        subject();
+        await within(sidebar()).findByText('Reports');
+
+        await userEvent.click(within(sidebar()).getByRole('button', { name: 'Add Category' }));
+        const dialog = screen.getByRole('dialog', { name: 'Add Category' });
+        await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'work');
+
+        expect(within(dialog).getByText('Another category is already called work.')).toBeDefined();
+        expect(within(dialog).getByRole('button', { name: 'Save' })).toHaveProperty(
+          'disabled',
+          true,
+        );
+      });
+
+      it('starts a sub-category under the one it was asked from', async () => {
+        subject();
+
+        await chooseAction('Work', 'Add Sub-category');
+
+        expect(
+          within(screen.getByRole('dialog', { name: 'Add Category' })).getByRole('combobox'),
+        ).toHaveProperty('value', work.id);
+      });
+    });
+
+    it('renames a category', async () => {
+      subject();
+
+      await chooseAction('Reports', 'Edit');
+      const dialog = screen.getByRole('dialog', { name: 'Edit Category' });
+      const name = within(dialog).getByRole('textbox', { name: 'Name' });
+      await userEvent.clear(name);
+      await userEvent.type(name, 'Quarterly reports');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      expect(api.categoryPatches).toEqual([{ name: 'Quarterly reports' }]);
+      expect(await within(sidebar()).findByText('Quarterly reports')).toBeDefined();
+    });
+
+    describe('archiving', () => {
+      it('moves the category under Archived, and Undo brings it back', async () => {
+        subject();
+
+        await chooseAction('Reports', 'Archive');
+
+        await waitFor(() => {
+          expect(api.categoryPatches.map((patch) => patch.archivedAt)).toEqual([NOW]);
+        });
+        expect(screen.getByText('Reports archived')).toBeDefined();
+        await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+        await waitFor(() => {
+          expect(api.categoryPatches.map((patch) => patch.archivedAt)).toEqual([NOW, null]);
+        });
+      });
+
+      it('unarchives from the Archived menu', async () => {
+        const old = buildCategory({ name: 'Old job', archivedAt: TODAY });
+        api.categoryList = [inbox, work, old];
+        subject();
+        await userEvent.click(
+          await within(sidebar()).findByRole('button', { name: 'Show Archived' }),
+        );
+
+        await chooseAction('Old job', 'Unarchive');
+
+        await waitFor(() => {
+          expect(api.categoryPatches).toEqual([{ archivedAt: null }]);
+        });
+      });
+    });
+
+    describe('deleting', () => {
+      const deleteWork = async () => {
+        await chooseAction('Work', 'Delete');
+        await userEvent.click(
+          within(screen.getByRole('dialog', { name: 'Delete Work?' })).getByRole('button', {
+            name: 'Delete Category',
+          }),
+        );
+      };
+
+      beforeEach(() => {
+        api.tasks = [buildTask({ title: 'File the expenses', categoryId: work.id })];
+      });
+
+      it('says where its tasks and sub-categories go', async () => {
+        subject();
+
+        await chooseAction('Work', 'Delete');
+
+        expect(
+          screen.getByText('Its task moves to Inbox. Its sub-category moves up a level.'),
+        ).toBeDefined();
+      });
+
+      it('hides it at once, then sends the delete when Undo has gone', async () => {
+        subject();
+
+        await deleteWork();
+
+        expect(within(sidebar()).queryByText('Work')).toBeNull();
+        expect(api.deletedCategories).toEqual([]);
+        await waitFor(() => {
+          expect(api.deletedCategories).toEqual([work.id]);
+        });
+      });
+
+      it('puts it back on Undo, and never sends the delete', async () => {
+        subject();
+        await deleteWork();
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+
+        expect(await within(sidebar()).findByText('Work')).toBeDefined();
+        await new Promise((resolve) => setTimeout(resolve, UNDO_WINDOW_MS * 2));
+        expect(api.deletedCategories).toEqual([]);
+      });
+    });
+
+    it('moves a dragged category out from under its parent', async () => {
+      subject();
+      const reportsItem = (await within(sidebar()).findByText('Reports')).closest('li');
+      const list = reportsItem?.closest('ul');
+      if (reportsItem === null || list === null || list === undefined) {
+        throw new Error('The category list is missing.');
+      }
+      list.querySelectorAll<HTMLElement>('li[data-category-id]').forEach((item, index) => {
+        item.getBoundingClientRect = () => DOMRect.fromRect({ y: index * 40, height: 40 });
+      });
+
+      fireEvent.dragStart(reportsItem, {
+        clientX: 100,
+        dataTransfer: { setData: () => undefined, effectAllowed: 'all' },
+      });
+      // Below Work, and two indents left of where the drag started.
+      fireEvent(
+        list,
+        new MouseEvent('dragover', { bubbles: true, cancelable: true, clientX: 64, clientY: 400 }),
+      );
+      fireEvent(list, new MouseEvent('drop', { bubbles: true, cancelable: true }));
+
+      await waitFor(() => {
+        expect(api.categoryPatches.map((patch) => patch.parentId)).toEqual([null]);
+      });
     });
 
     it('adds a task to the open category from Add task', async () => {

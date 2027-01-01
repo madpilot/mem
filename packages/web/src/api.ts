@@ -1,6 +1,8 @@
 import type { MemClient, Schemas } from '@mem/client-ts';
 
 export type Category = Schemas['Category'];
+export type NewCategory = Schemas['CategoryCreate'];
+export type CategoryPatch = Schemas['CategoryPatch'];
 export type Task = Schemas['Task'];
 export type TodayList = Schemas['TodayList'];
 export type TaskDate = Schemas['TaskDate'];
@@ -42,6 +44,10 @@ export interface MemApi {
   reopenTask(id: string): Promise<Task>;
   /** `keepalive` lets the request outlive the page, for a delete sent as the tab closes. */
   deleteTask(id: string, keepalive?: boolean): Promise<void>;
+  createCategory(category: NewCategory): Promise<Category>;
+  updateCategory(id: string, patch: CategoryPatch): Promise<Category>;
+  /** Moves its tasks to its parent, or the Inbox, and its children up a level. */
+  deleteCategory(id: string, keepalive?: boolean): Promise<void>;
   focusProfiles(): Promise<Array<FocusProfile>>;
   createFocusProfile(profile: NewFocusProfile): Promise<FocusProfile>;
   updateFocusProfile(id: string, patch: FocusProfilePatch): Promise<FocusProfile>;
@@ -135,6 +141,24 @@ export class HttpMemApi implements MemApi {
 
   async deleteTask(id: string, keepalive = false): Promise<void> {
     const { response } = await this.client.DELETE('/v1/tasks/{id}', {
+      params: { path: { id } },
+      keepalive,
+    });
+    this.checkGone(response);
+  }
+
+  async createCategory(category: NewCategory): Promise<Category> {
+    return this.unwrap(await this.client.POST('/v1/categories', { body: category }));
+  }
+
+  async updateCategory(id: string, patch: CategoryPatch): Promise<Category> {
+    return this.unwrap(
+      await this.client.PATCH('/v1/categories/{id}', { params: { path: { id } }, body: patch }),
+    );
+  }
+
+  async deleteCategory(id: string, keepalive = false): Promise<void> {
+    const { response } = await this.client.DELETE('/v1/categories/{id}', {
       params: { path: { id } },
       keepalive,
     });
