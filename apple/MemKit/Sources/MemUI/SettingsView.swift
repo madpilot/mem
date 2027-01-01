@@ -1,3 +1,4 @@
+import AuthenticationServices
 import CoreLocation
 import MemKit
 import SwiftUI
@@ -9,6 +10,10 @@ public struct SettingsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(Appearance.key) private var appearance = Appearance.system
     @State private var status = DeviceStatus()
+    #if os(iOS)
+        @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+        @State private var watchSignIn = WatchSignIn.idle
+    #endif
 
     public init() {}
 
@@ -83,6 +88,31 @@ public struct SettingsView: View {
                 Text("Hide categories while a Focus is on.")
             }
 
+            #if os(iOS)
+                if model.isWatchReady {
+                    Section {
+                        Button {
+                            Task { await signInWatch() }
+                        } label: {
+                            LabeledContent("Sign In on Apple Watch") {
+                                switch watchSignIn {
+                                case .idle: EmptyView()
+                                case .signingIn: ProgressView()
+                                case .sent: Text("Sent")
+                                }
+                            }
+                        }
+                        .disabled(watchSignIn == .signingIn)
+                    } header: {
+                        Text("Apple Watch")
+                    } footer: {
+                        Text(
+                            "Signs your Watch in to this server, so it keeps Today up to date on its own, even away from your iPhone."
+                        )
+                    }
+                }
+            #endif
+
             Section("Locations") {
                 NavigationLink {
                     PlacesView()
@@ -150,6 +180,22 @@ public struct SettingsView: View {
             }
         }
     }
+
+    #if os(iOS)
+        private enum WatchSignIn {
+            case idle, signingIn, sent
+        }
+
+        private func signInWatch() async {
+            watchSignIn = .signingIn
+            let sent = await model.signInWatch { url in
+                try await webAuthenticationSession.authenticate(
+                    using: url, callback: .customScheme("au.id.eftos.myles.mem"),
+                    preferredBrowserSession: .ephemeral, additionalHeaderFields: [:])
+            }
+            watchSignIn = sent ? .sent : .idle
+        }
+    #endif
 
     private func open(_ address: String) {
         if let url = URL(string: address) {

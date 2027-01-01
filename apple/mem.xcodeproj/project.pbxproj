@@ -17,6 +17,8 @@
 		CC0000000000000000000024 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000023 /* Assets.xcassets */; };
 		DD0000000000000000000010 /* MemKit in Frameworks */ = {isa = PBXBuildFile; productRef = DD0000000000000000000011 /* MemKit */; };
 		DD0000000000000000000012 /* MemWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DD0000000000000000000001 /* MemWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		FF0000000000000000000010 /* MemKit in Frameworks */ = {isa = PBXBuildFile; productRef = FF0000000000000000000011 /* MemKit */; };
+		FF0000000000000000000012 /* MemWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = FF0000000000000000000001 /* MemWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -33,6 +35,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = DD0000000000000000000020;
 			remoteInfo = "MemWidget-macOS";
+		};
+		FF0000000000000000000032 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0000000000000000000070 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FF0000000000000000000020;
+			remoteInfo = MemWatch;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -59,6 +68,17 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FF0000000000000000000030 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				FF0000000000000000000012 /* MemWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -74,6 +94,7 @@
 		CC0000000000000000000022 /* MacInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = MacInfo.plist; sourceTree = "<group>"; };
 		DD0000000000000000000001 /* MemWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MemWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		DD0000000000000000000004 /* MemWidget-macOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "MemWidget-macOS.entitlements"; sourceTree = "<group>"; };
+		FF0000000000000000000001 /* MemWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MemWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -81,6 +102,7 @@
 		BB0000000000000000000002 /* Widget */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Widget; sourceTree = "<group>"; };
 		CC0000000000000000000030 /* Mac */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Mac; sourceTree = "<group>"; };
 		EE0000000000000000000001 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
+		FF0000000000000000000002 /* Watch */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Watch; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -118,6 +140,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FF0000000000000000000022 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FF0000000000000000000010 /* MemKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -127,6 +157,7 @@
 				AA0000000000000000000030 /* App */,
 				CC0000000000000000000030 /* Mac */,
 				EE0000000000000000000001 /* Shared */,
+				FF0000000000000000000002 /* Watch */,
 				BB0000000000000000000002 /* Widget */,
 				AA0000000000000000000023 /* Assets.xcassets */,
 				AA0000000000000000000052 /* Config */,
@@ -141,6 +172,7 @@
 				BB0000000000000000000001 /* MemWidget.appex */,
 				CC0000000000000000000020 /* mem.app */,
 				DD0000000000000000000001 /* MemWidget.appex */,
+				FF0000000000000000000001 /* MemWatch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -170,11 +202,13 @@
 				AA0000000000000000000040 /* Frameworks */,
 				AA0000000000000000000062 /* Resources */,
 				BB0000000000000000000030 /* Embed Foundation Extensions */,
+				FF0000000000000000000030 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				BB0000000000000000000031 /* PBXTargetDependency */,
+				FF0000000000000000000031 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				AA0000000000000000000030 /* App */,
@@ -262,6 +296,29 @@
 			productReference = DD0000000000000000000001 /* MemWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		FF0000000000000000000020 /* MemWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FF0000000000000000000040 /* Build configuration list for PBXNativeTarget "MemWatch" */;
+			buildPhases = (
+				FF0000000000000000000021 /* Sources */,
+				FF0000000000000000000022 /* Frameworks */,
+				FF0000000000000000000023 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				FF0000000000000000000002 /* Watch */,
+			);
+			name = MemWatch;
+			packageProductDependencies = (
+				FF0000000000000000000011 /* MemKit */,
+			);
+			productName = MemWatch;
+			productReference = FF0000000000000000000001 /* MemWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -293,6 +350,7 @@
 				BB0000000000000000000020 /* MemWidget */,
 				CC0000000000000000000060 /* mem-macOS */,
 				DD0000000000000000000020 /* MemWidget-macOS */,
+				FF0000000000000000000020 /* MemWatch */,
 			);
 		};
 /* End PBXProject section */
@@ -322,6 +380,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		DD0000000000000000000023 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FF0000000000000000000023 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -359,6 +424,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FF0000000000000000000021 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -371,6 +443,11 @@
 			isa = PBXTargetDependency;
 			target = DD0000000000000000000020 /* MemWidget-macOS */;
 			targetProxy = DD0000000000000000000032 /* PBXContainerItemProxy */;
+		};
+		FF0000000000000000000031 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FF0000000000000000000020 /* MemWatch */;
+			targetProxy = FF0000000000000000000032 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -629,6 +706,58 @@
 			};
 			name = Release;
 		};
+		FF0000000000000000000041 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = mem;
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = au.id.eftos.myles.mem;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = au.id.eftos.myles.mem.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
+		FF0000000000000000000042 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = mem;
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = au.id.eftos.myles.mem;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = au.id.eftos.myles.mem.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -677,6 +806,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		FF0000000000000000000040 /* Build configuration list for PBXNativeTarget "MemWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FF0000000000000000000041 /* Debug */,
+				FF0000000000000000000042 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -708,6 +846,10 @@
 			productName = MemUI;
 		};
 		DD0000000000000000000011 /* MemKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MemKit;
+		};
+		FF0000000000000000000011 /* MemKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = MemKit;
 		};

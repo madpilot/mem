@@ -67,7 +67,7 @@ exception: it uses the device authorization grant.
 | Client | Flow | Token storage |
 | --- | --- | --- |
 | iOS | `ASWebAuthenticationSession` | App Group keychain |
-| Watch | Refresh token handed over by the phone through WatchConnectivity | Watch keychain |
+| Watch | The phone signs in as `mem-watchos` and hands the tokens over through WatchConnectivity | Watch keychain |
 | Mac | `ASWebAuthenticationSession` | App Group keychain |
 | CLI | Device authorization grant | OS keychain, or a `0600` file |
 | Web | BFF: the server runs the flow | Encrypted in `web_sessions` |
@@ -105,7 +105,8 @@ anyone can register a client, and the rules below limit what one can do:
 - Every login needs both factors. A TOTP code is accepted once: a code replayed within its window
   is refused.
 - First-party clients are registered statically in `packages/server/src/auth/provider.ts`. The iOS
-  app (`mem-ios`) and the Mac app (`mem-macos`) redirect to the private-use scheme `au.id.eftos.myles.mem:/oauth/callback`. Universal
+  app (`mem-ios`), the Mac app (`mem-macos`) and the Watch (`mem-watchos`, signed in by the phone)
+  redirect to the private-use scheme `au.id.eftos.myles.mem:/oauth/callback`. Universal
   links would need an associated domain compiled into the app, which a self-hosted server can't
   provide.
 - The account settings page lists active grants per client and can revoke them.
