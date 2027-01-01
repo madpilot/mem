@@ -105,6 +105,7 @@
 		AA0000000000000000000020 /* mem.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = mem.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000021 /* mem.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = mem.entitlements; sourceTree = "<group>"; };
 		AA0000000000000000000023 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		AA0000000000000000000025 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		AA0000000000000000000022 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		BB0000000000000000000001 /* MemWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MemWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB0000000000000000000003 /* WidgetInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = WidgetInfo.plist; sourceTree = "<group>"; };
@@ -213,6 +214,7 @@
 		AA0000000000000000000052 /* Config */ = {
 			isa = PBXGroup;
 			children = (
+				AA0000000000000000000025 /* Base.xcconfig */,
 				AA0000000000000000000021 /* mem.entitlements */,
 				AA0000000000000000000022 /* Info.plist */,
 				BB0000000000000000000003 /* WidgetInfo.plist */,
@@ -589,6 +591,7 @@
 		};
 		AA0000000000000000000091 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = AA0000000000000000000025 /* Base.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
@@ -608,6 +611,7 @@
 		};
 		AA0000000000000000000092 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = AA0000000000000000000025 /* Base.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;

@@ -1,0 +1,6 @@
+// Project-wide settings every target inherits.
+
+// The signing team lives in a file each developer keeps to themselves, so the repo never names
+// one. Optional, so CI and unsigned builds work without it. Copy Signing.example.xcconfig to
+// Signing.xcconfig and put your team ID in it.
+#include? "Signing.xcconfig"

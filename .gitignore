@@ -16,3 +16,6 @@ deploy/secrets/
 .swiftpm/
 
 xcuserdata/
+
+# Each developer's signing team, so the repo names none
+apple/Config/Signing.xcconfig
