@@ -11,6 +11,8 @@ struct CategoryRows<VALUE: Hashable>: View {
     let isCompact: Bool
     let value: (String) -> VALUE
     @State private var drag: CategoryDrag?
+    /// The category a dragged task is over, which would take the task if it were dropped.
+    @State private var taskTarget: String?
     @State private var rowHeight: CGFloat = 48
     @AppStorage(collapsedKey) private var storedCollapsedIds = ""
     // Writing to AppStorage drops the animation, so the rows collapse from a copy in State.
@@ -21,6 +23,7 @@ struct CategoryRows<VALUE: Hashable>: View {
         let rows = rows
         let parents = Set(model.outline.compactMap(\.category.parentId))
         let collapsed = collapsed
+        let draggedTask = model.taskDrag.flatMap { model.task(id: $0.id) }
         ForEach(rows) { row in
             CategoryRow(
                 row: row, value: value(row.id), count: counts[row.id],
@@ -37,21 +40,26 @@ struct CategoryRows<VALUE: Hashable>: View {
                 DropLines(
                     above: lineDepth(above: row, in: rows),
                     below: lineDepth(below: row, in: rows),
-                    // A sidebar draws its own selection, which a colour would cover.
-                    background: isCompact ? Color.clear : Color.cardBackground,
+                    background: background(of: row),
                     indent: indent)
             )
             .onDrag {
+                // A cancelled drag is never cleared, so each kind clears the other as it starts.
+                model.taskDrag = nil
                 drag = CategoryDrag(id: row.id, depth: row.depth)
                 return NSItemProvider(object: row.id as NSString)
             }
             .onDrop(
                 of: [.text],
                 delegate: RowDrop(
-                    row: row, rows: rows, rowHeight: rowHeight, indent: indent, drag: $drag
-                ) { id, drop in
-                    model.moveCategory(id, to: drop)
-                }
+                    row: row, rows: rows, rowHeight: rowHeight, indent: indent, drag: $drag,
+                    task: draggedTask,
+                    taskTarget: $taskTarget,
+                    commit: { id, drop in model.moveCategory(id, to: drop) },
+                    moveTask: { task in
+                        model.taskDrag = nil
+                        model.edit(task.id, .category(row.id))
+                    })
             )
             .swipeActions(edge: .trailing) {
                 Button {
@@ -95,6 +103,19 @@ struct CategoryRows<VALUE: Hashable>: View {
             .tag(value(row.id))
         }
         .onChange(of: collapsedIds) { storedCollapsedIds = collapsedIds }
+        .onChange(of: model.taskDrag?.id) { _, id in
+            if id != nil {
+                drag = nil
+            }
+        }
+    }
+
+    private func background(of row: OutlineRow) -> Color {
+        if taskTarget == row.id {
+            return Theme.accent.opacity(0.2)
+        }
+        // A sidebar draws its own selection, which a colour would cover.
+        return isCompact ? Color.clear : Color.cardBackground
     }
 
     private var indent: CGFloat {
@@ -334,13 +355,27 @@ private struct RowDrop: DropDelegate {
     let rowHeight: CGFloat
     let indent: CGFloat
     @Binding var drag: CategoryDrag?
+    /// A task dragged from a list, which a category takes rather than making room for it.
+    let task: TaskItem?
+    @Binding var taskTarget: String?
     let commit: (String, CategoryDrop) -> Void
+    let moveTask: (TaskItem) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
-        drag != nil
+        drag != nil || task != nil
+    }
+
+    func dropEntered(info: DropInfo) {
+        if let task, task.categoryId != row.id {
+            taskTarget = row.id
+        }
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
+        if let task {
+            // Dropping a task where it already is would do nothing, so it's refused.
+            return DropProposal(operation: task.categoryId == row.id ? .forbidden : .move)
+        }
         guard var current = drag else { return nil }
         let remaining = Today.removingSubtree(of: current.id, from: rows)
         let gap: Int
@@ -365,9 +400,18 @@ private struct RowDrop: DropDelegate {
 
     func dropExited(info: DropInfo) {
         drag?.gap = nil
+        if taskTarget == row.id {
+            taskTarget = nil
+        }
     }
 
     func performDrop(info: DropInfo) -> Bool {
+        if let task {
+            taskTarget = nil
+            guard task.categoryId != row.id else { return false }
+            moveTask(task)
+            return true
+        }
         guard let current = drag, let gap = current.gap else { return false }
         let remaining = Today.removingSubtree(of: current.id, from: rows)
         commit(current.id, Today.drop(at: gap, depth: current.dropDepth, in: remaining))
