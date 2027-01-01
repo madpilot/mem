@@ -39,16 +39,25 @@ extension MemStore {
         }
     }
 
-    /// Moves a category among its siblings so that `index` of them sit before it.
-    public func moveCategory(id: String, toSiblingIndex index: Int) throws {
+    /// Moves a category under `parentId`, straight after the sibling `afterId`, or first when
+    /// `afterId` is `nil`.
+    public func moveCategory(id: String, into parentId: String?, after afterId: String?) throws {
         guard let current = try categories().first(where: { $0.id == id }) else { return }
-        let siblings = try placedSiblings(of: id, under: current.parentId)
-        let slot = min(max(index, 0), siblings.count)
+        let siblings = try placedSiblings(of: id, under: parentId)
+        var slot = 0
+        if let afterId {
+            // A sibling with no position yet sorts last, so the category goes last too.
+            slot = siblings.firstIndex { $0.id == afterId }.map { $0 + 1 } ?? siblings.count
+        }
         let before = slot > 0 ? siblings[slot - 1].position : nil
         let after = slot < siblings.count ? siblings[slot].position : nil
-        try write(
-            .category, id: id,
-            fields: ["position": .string(try FractionalIndex.between(before, after))])
+        var fields: [String: JSONValue] = [
+            "position": .string(try FractionalIndex.between(before, after))
+        ]
+        if parentId != current.parentId {
+            fields["parentId"] = parentId.map(JSONValue.string) ?? .null
+        }
+        try write(.category, id: id, fields: fields)
     }
 
     /// Whether the server will accept deleting a category. It refuses the Inbox, and, until
@@ -81,16 +90,56 @@ extension MemStore {
     }
 }
 
+/// Where a dragged category lands: under which parent, and after which sibling.
+public struct CategoryDrop: Equatable, Sendable {
+    public var parentId: String?
+    /// The sibling it goes straight after, or `nil` to go first.
+    public var afterId: String?
+
+    public init(parentId: String?, afterId: String?) {
+        self.parentId = parentId
+        self.afterId = afterId
+    }
+}
+
+/// Dropping a dragged category into an outline. `rows` is the outline as shown, less the dragged
+/// category and everything beneath it, so it can't land inside itself. A gap is a place between
+/// rows: gap 0 is above the first row, and gap `rows.count` is below the last.
 extension Today {
-    /// How many of a category's siblings sit above the spot it was dropped at in `rows`. Dropping
-    /// between another parent's children keeps the category under its own parent, at the nearest
-    /// place among its siblings.
-    public static func siblingIndex(of id: String, droppedAt offset: Int, in rows: [OutlineRow])
-        -> Int
-    {
-        guard let moved = rows.first(where: { $0.id == id })?.category else { return 0 }
-        return rows.prefix(offset).filter {
-            $0.category.parentId == moved.parentId && $0.id != id && !$0.category.isInbox
-        }.count
+    /// The outline without a category and everything beneath it.
+    public static func removingSubtree(of id: String, from rows: [OutlineRow]) -> [OutlineRow] {
+        var below: Int?
+        return rows.filter { row in
+            if let depth = below {
+                if row.depth > depth { return false }
+                below = nil
+            }
+            if row.id == id {
+                below = row.depth
+                return false
+            }
+            return true
+        }
+    }
+
+    /// The depths a category can take in a gap. It can be a child of the row above, or close off
+    /// levels down to the depth of the row below, which would otherwise lose its parent.
+    public static func dropDepths(at gap: Int, in rows: [OutlineRow]) -> ClosedRange<Int> {
+        let lowest = gap < rows.count ? rows[gap].depth : 0
+        let highest = gap > 0 ? rows[gap - 1].depth + 1 : 0
+        return lowest...max(lowest, highest)
+    }
+
+    /// Where a category dropped in a gap at a depth lands.
+    public static func drop(at gap: Int, depth: Int, in rows: [OutlineRow]) -> CategoryDrop {
+        for row in rows.prefix(gap).reversed() {
+            if row.depth == depth {
+                return CategoryDrop(parentId: row.category.parentId, afterId: row.id)
+            }
+            if row.depth < depth {
+                return CategoryDrop(parentId: row.id, afterId: nil)
+            }
+        }
+        return CategoryDrop(parentId: nil, afterId: nil)
     }
 }

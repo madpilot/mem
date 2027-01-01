@@ -453,10 +453,8 @@ final class AppModel {
         perform { try store.editCategory(id: id, name: name, parentId: parentId) }
     }
 
-    /// Moves a category dropped at `offset` among the rows the list shows.
-    func moveCategory(_ id: String, droppedAt offset: Int, in rows: [OutlineRow]) {
-        let index = Today.siblingIndex(of: id, droppedAt: offset, in: rows)
-        perform { try store.moveCategory(id: id, toSiblingIndex: index) }
+    func moveCategory(_ id: String, to drop: CategoryDrop) {
+        perform { try store.moveCategory(id: id, into: drop.parentId, after: drop.afterId) }
     }
 
     func canDeleteCategory(_ id: String) -> Bool {

@@ -8,6 +8,8 @@ struct BrowseView: View {
     @State private var deleting: CategoryItem?
     @State private var blocked: CategoryItem?
     @State private var showsCategories = true
+    @State private var drag: CategoryDrag?
+    @State private var rowHeight: CGFloat = 48
     @AppStorage("collapsedCategories") private var collapsedIds = ""
 
     var body: some View {
@@ -91,6 +93,28 @@ struct BrowseView: View {
                             isCollapsed: collapsed.contains(row.id),
                             toggle: { toggle(row.id) }
                         )
+                        .onGeometryChange(for: CGFloat.self) {
+                            $0.size.height
+                        } action: {
+                            rowHeight = $0
+                        }
+                        .listRowBackground(
+                            DropLines(
+                                above: lineDepth(above: row, in: rows),
+                                below: lineDepth(below: row, in: rows))
+                        )
+                        .onDrag {
+                            drag = CategoryDrag(id: row.id, depth: row.depth)
+                            return NSItemProvider(object: row.id as NSString)
+                        }
+                        .onDrop(
+                            of: [.text],
+                            delegate: RowDrop(
+                                row: row, rows: rows, rowHeight: rowHeight, drag: $drag
+                            ) { id, drop in
+                                model.moveCategory(id, to: drop)
+                            }
+                        )
                         .swipeActions(edge: .trailing) {
                             Button {
                                 delete(row.category)
@@ -119,10 +143,6 @@ struct BrowseView: View {
                                 delete(row.category)
                             }
                         }
-                    }
-                    .onMove { from, to in
-                        guard let index = from.first else { return }
-                        model.moveCategory(rows[index].id, droppedAt: to, in: rows)
                     }
                 }
             } header: {
@@ -164,6 +184,22 @@ struct BrowseView: View {
         .font(.body.weight(.medium))
         .textCase(nil)
         .padding(.bottom, 4)
+    }
+
+    // The drop line sits on the top edge of the row below the gap, or on the bottom edge of the
+    // last row when the gap is at the end.
+    private func lineDepth(above row: OutlineRow, in rows: [OutlineRow]) -> Int? {
+        guard let drag, let gap = drag.gap else { return nil }
+        let remaining = Today.removingSubtree(of: drag.id, from: rows)
+        guard gap < remaining.count, remaining[gap].id == row.id else { return nil }
+        return drag.dropDepth
+    }
+
+    private func lineDepth(below row: OutlineRow, in rows: [OutlineRow]) -> Int? {
+        guard let drag, let gap = drag.gap else { return nil }
+        let remaining = Today.removingSubtree(of: drag.id, from: rows)
+        guard gap == remaining.count, remaining.last?.id == row.id else { return nil }
+        return drag.dropDepth
     }
 
     private func toggle(_ id: String) {
@@ -222,10 +258,106 @@ private struct CategoryRow: View {
                     .rotationEffect(.degrees(isCollapsed ? -90 : 0))
                 }
             }
-            .padding(.leading, CGFloat(row.depth) * 28)
+            .padding(.leading, CGFloat(row.depth) * CategoryDrag.indent)
             .padding(.vertical, 4)
         }
         .navigationLinkIndicatorVisibility(.hidden)
+    }
+}
+
+/// A category being dragged, and the gap and depth it would drop into.
+private struct CategoryDrag: Equatable {
+    static let indent: CGFloat = 28
+
+    let id: String
+    let depth: Int
+    /// Where the finger was when the drag first reached a row. Moving right of it nests the
+    /// category deeper, so grabbing a row anywhere along its width starts at its own depth.
+    var startX: CGFloat?
+    var gap: Int?
+    var dropDepth = 0
+}
+
+private struct RowDrop: DropDelegate {
+    let row: OutlineRow
+    let rows: [OutlineRow]
+    let rowHeight: CGFloat
+    @Binding var drag: CategoryDrag?
+    let commit: (String, CategoryDrop) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool {
+        drag != nil
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        guard var current = drag else { return nil }
+        let remaining = Today.removingSubtree(of: current.id, from: rows)
+        let gap: Int
+        if let index = remaining.firstIndex(where: { $0.id == row.id }) {
+            gap = info.location.y < rowHeight / 2 ? index : index + 1
+        } else {
+            // Over the dragged category or beneath it: its own place, so a sideways move alone
+            // changes its depth.
+            gap = rows.firstIndex { $0.id == current.id } ?? 0
+        }
+        let startX = current.startX ?? info.location.x
+        let levels = Int(((info.location.x - startX) / CategoryDrag.indent).rounded())
+        let depths = Today.dropDepths(at: gap, in: remaining)
+        current.startX = startX
+        current.gap = gap
+        current.dropDepth = min(max(current.depth + levels, depths.lowerBound), depths.upperBound)
+        if current != drag {
+            drag = current
+        }
+        return DropProposal(operation: .move)
+    }
+
+    func dropExited(info: DropInfo) {
+        drag?.gap = nil
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        guard let current = drag, let gap = current.gap else { return false }
+        let remaining = Today.removingSubtree(of: current.id, from: rows)
+        commit(current.id, Today.drop(at: gap, depth: current.dropDepth, in: remaining))
+        drag = nil
+        return true
+    }
+}
+
+// Drawn in the row's background, which spans the whole cell, so the lines sit on its edges where
+// the separators are.
+private struct DropLines: View {
+    let above: Int?
+    let below: Int?
+
+    var body: some View {
+        ZStack {
+            Color(.secondarySystemGroupedBackground)
+            VStack(spacing: 0) {
+                DropLine(depth: above).opacity(above == nil ? 0 : 1)
+                Spacer()
+                DropLine(depth: below).opacity(below == nil ? 0 : 1)
+            }
+        }
+    }
+}
+
+private struct DropLine: View {
+    let depth: Int?
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Circle()
+                .strokeBorder(Theme.accent, lineWidth: 2)
+                .frame(width: 8, height: 8)
+            Rectangle()
+                .fill(Theme.accent)
+                .frame(height: 2)
+        }
+        // Lines up with the row's icon at that depth, past the list's own 20 point inset.
+        .padding(.leading, 20 + CGFloat(depth ?? 0) * CategoryDrag.indent)
+        .padding(.trailing, 20)
     }
 }
 

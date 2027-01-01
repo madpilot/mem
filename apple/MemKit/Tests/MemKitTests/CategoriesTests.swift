@@ -95,7 +95,7 @@ struct CategoriesTests {
         func first() throws {
             let store = try base.seeded()
 
-            try store.moveCategory(id: "kitchen", toSiblingIndex: 0)
+            try store.moveCategory(id: "kitchen", into: "home", after: nil)
 
             #expect(try base.order(store) == ["inbox", "home", "kitchen", "garden", "work"])
         }
@@ -104,19 +104,62 @@ struct CategoriesTests {
         func topLevel() throws {
             let store = try base.seeded()
 
-            try store.moveCategory(id: "work", toSiblingIndex: 0)
+            try store.moveCategory(id: "home", into: nil, after: "work")
 
             #expect(try base.order(store) == ["inbox", "work", "home", "garden", "kitchen"])
         }
 
-        @Test("counts only the siblings above the drop point")
-        func siblingIndex() throws {
-            let rows = Today.outline(try base.seeded().categories())
+        @Test("moves a category under a new parent, after the sibling asked for")
+        func reparent() throws {
+            let store = try base.seeded()
 
-            // Dropping Work between Garden and Kitchen puts one top-level sibling, Home, above it.
-            #expect(Today.siblingIndex(of: "work", droppedAt: 3, in: rows) == 1)
-            #expect(Today.siblingIndex(of: "work", droppedAt: 1, in: rows) == 0)
-            #expect(Today.siblingIndex(of: "kitchen", droppedAt: 2, in: rows) == 0)
+            try store.moveCategory(id: "work", into: "home", after: "garden")
+
+            #expect(try base.order(store) == ["inbox", "home", "garden", "work", "kitchen"])
+            #expect(try store.categories().first { $0.id == "work" }?.parentId == "home")
+        }
+    }
+
+    @Suite("Dropping")
+    struct Dropping {
+        let base = CategoriesTests()
+
+        // Home, Garden and Kitchen, with Work dragged out of the way.
+        func rows() throws -> [OutlineRow] {
+            let shown = Today.outline(try base.seeded().categories()).filter {
+                !$0.category.isInbox
+            }
+            return Today.removingSubtree(of: "work", from: shown)
+        }
+
+        @Test("takes a category and everything beneath it out of the outline")
+        func subtree() throws {
+            let shown = Today.outline(try base.seeded().categories())
+
+            #expect(Today.removingSubtree(of: "home", from: shown).map(\.id) == ["inbox", "work"])
+        }
+
+        @Test("allows from the depth of the row below to one deeper than the row above")
+        func depths() throws {
+            let rows = try rows()
+
+            #expect(Today.dropDepths(at: 0, in: rows) == 0...0)
+            #expect(Today.dropDepths(at: 1, in: rows) == 1...1)
+            #expect(Today.dropDepths(at: 2, in: rows) == 1...2)
+            #expect(Today.dropDepths(at: 3, in: rows) == 0...2)
+        }
+
+        @Test(
+            "lands after the nearest row at the same depth",
+            arguments: [
+                (3, 0, CategoryDrop(parentId: nil, afterId: "home")),
+                (3, 1, CategoryDrop(parentId: "home", afterId: "kitchen")),
+                (3, 2, CategoryDrop(parentId: "kitchen", afterId: nil)),
+                (1, 1, CategoryDrop(parentId: "home", afterId: nil)),
+                (0, 0, CategoryDrop(parentId: nil, afterId: nil)),
+            ])
+        func drop(gap: Int, depth: Int, expected: CategoryDrop) throws {
+            #expect(Today.drop(at: gap, depth: depth, in: try rows()) == expected)
         }
     }
 
