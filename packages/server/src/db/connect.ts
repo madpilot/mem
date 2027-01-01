@@ -26,10 +26,16 @@ export const connectionConfig = (config: DatabaseConfig): pg.ClientConfig => ({
   types,
 });
 
+// node-postgres waits forever for a free connection by default, so one request holding connections
+// while it waits for another would hang the whole server. Failing is better than hanging.
+const POOL_WAIT_MS = 10_000;
+
 /** Opens a connection pool. Columns are camelCase in TypeScript and snake_case in Postgres. */
 export const createDatabase = (config: DatabaseConfig): Kysely<Database> =>
   new Kysely<Database>({
-    dialect: new PostgresDialect({ pool: new pg.Pool(connectionConfig(config)) }),
+    dialect: new PostgresDialect({
+      pool: new pg.Pool({ ...connectionConfig(config), connectionTimeoutMillis: POOL_WAIT_MS }),
+    }),
     // Only column names are converted. Keys inside JSON columns, such as oidc-provider payloads,
     // must come back exactly as they were written.
     plugins: [new CamelCasePlugin({ maintainNestedObjectKeys: true })],

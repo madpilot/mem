@@ -18,6 +18,8 @@ import type { Clock } from './auth/interactions.js';
 import { apiResource, createProvider, PROVIDER_PATH_PREFIX } from './auth/provider.js';
 import { API_SCOPES } from './auth/scopes.js';
 import { AUTH_CSS } from './auth/views.js';
+import { registerWebLogin } from './auth/web-login.js';
+import { isTokenResponse, WebSessions } from './auth/web-session.js';
 import type { ChangeFeed } from './sync/change-listener.js';
 import { DEFAULT_STREAM_OPTIONS } from './sync/stream.js';
 import type { StreamOptions } from './sync/stream.js';
@@ -164,6 +166,41 @@ export const buildApp = async ({
   });
 
   const resource = apiResource(config.publicUrl);
+  const sessions = new WebSessions({
+    db,
+    publicUrl: config.publicUrl,
+    cookieKeys: config.cookieKeys,
+    encryptionKey: config.totpKey,
+    clock,
+    // In-process, through the same route a client would use, so the token endpoint's own checks
+    // and rate limits all apply. oidc-provider has no call for this outside HTTP.
+    tokenEndpoint: async (form, ip) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/oauth/token',
+        remoteAddress: ip,
+        headers: {
+          host: config.publicUrl.host,
+          'content-type': 'application/x-www-form-urlencoded',
+          'x-forwarded-proto': config.publicUrl.protocol.replace(':', ''),
+        },
+        payload: new URLSearchParams(form).toString(),
+      });
+      const body: unknown = response.statusCode === 200 ? response.json() : undefined;
+      return isTokenResponse(body) ? body : undefined;
+    },
+    ownerOf: async (accessToken) => {
+      const token = await provider.AccessToken.find(accessToken);
+      return token?.grantId === undefined
+        ? undefined
+        : { accountId: token.accountId, grantId: token.grantId };
+    },
+    revokeGrant: async (grantId) => {
+      await (await provider.Grant.find(grantId))?.destroy();
+    },
+  });
+  registerWebLogin(app, sessions, config.publicUrl.origin);
+
   const protectedResourceMetadata = {
     resource,
     authorization_servers: [config.publicUrl.origin],
@@ -196,6 +233,8 @@ export const buildApp = async ({
     clock,
     resource,
     resourceMetadataUrl: `${config.publicUrl.origin}/.well-known/oauth-protected-resource/v1`,
+    sessions,
+    origin: config.publicUrl.origin,
     requestsPerMinutePerGrant: limits.apiRequestsPerMinutePerGrant,
     authFailuresPerMinute: limits.apiAuthFailuresPerMinute,
     changes,

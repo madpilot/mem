@@ -5,6 +5,7 @@ import type { ServerConfig } from '../config.js';
 import type { Database } from '../db/schema.js';
 import { postgresAdapter } from './adapter.js';
 import { API_SCOPES } from './scopes.js';
+import { WEB_CALLBACK_PATH, WEB_CLIENT_ID } from './web-session.js';
 import { deviceCodePage, deviceConfirmPage, deviceSuccessPage, errorPage } from './views.js';
 
 const MINUTE = 60;
@@ -59,7 +60,26 @@ export const STATIC_CLIENTS: Array<ClientMetadata> = [
   },
 ];
 
-const FIRST_PARTY_IDS = new Set(STATIC_CLIENTS.map((client) => client.client_id));
+const WEB_CLIENT_NAME = 'mem on the web';
+
+/**
+ * The web app's client. The server signs in as it on the browser's behalf, so its one redirect is
+ * back to the server, which depends on where the server runs.
+ */
+const webClient = (publicUrl: URL): ClientMetadata => ({
+  client_id: WEB_CLIENT_ID,
+  client_name: WEB_CLIENT_NAME,
+  application_type: 'web',
+  grant_types: ['authorization_code', 'refresh_token'],
+  response_types: ['code'],
+  redirect_uris: [new URL(WEB_CALLBACK_PATH, publicUrl).href],
+  token_endpoint_auth_method: 'none',
+});
+
+const FIRST_PARTY_IDS = new Set([
+  ...STATIC_CLIENTS.map((client) => client.client_id),
+  WEB_CLIENT_ID,
+]);
 
 /** Whether a client is one of mem's own, rather than one that registered itself. */
 export const isFirstParty = (clientId: string): boolean => FIRST_PARTY_IDS.has(clientId);
@@ -67,7 +87,7 @@ export const isFirstParty = (clientId: string): boolean => FIRST_PARTY_IDS.has(c
 const normaliseName = (name: string): string => name.toLowerCase().replace(/\s+/g, ' ').trim();
 
 const RESERVED_NAMES = new Set(
-  STATIC_CLIENTS.map((client) => normaliseName(client.client_name ?? '')),
+  [...STATIC_CLIENTS.map((client) => client.client_name ?? ''), WEB_CLIENT_NAME].map(normaliseName),
 );
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '[::1]', 'localhost']);
@@ -152,7 +172,7 @@ export const createProvider = ({ db, config }: ProviderDependencies): Provider =
 
   const configuration: Configuration = {
     adapter: postgresAdapter(db),
-    clients: STATIC_CLIENTS,
+    clients: [...STATIC_CLIENTS, webClient(config.publicUrl)],
     async findAccount(_ctx, sub) {
       const user = await db
         .selectFrom('users')

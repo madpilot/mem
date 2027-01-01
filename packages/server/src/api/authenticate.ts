@@ -2,6 +2,8 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type Provider from 'oidc-provider';
 import { clientNetwork } from '../auth/network.js';
 import type { RequestLimiter } from '../auth/request-limiter.js';
+import { readCookie, SESSION_COOKIE } from '../auth/web-session.js';
+import type { WebSessions } from '../auth/web-session.js';
 import { ApiError } from './problem.js';
 
 /** Who a request acts for, from its access token. */
@@ -12,7 +14,12 @@ export type Principal = {
   scopes: ReadonlySet<string>;
   /** Seconds the access token had left when the request was authenticated. */
   expiresInSeconds: number;
+  /** Signed in through the web app's session cookie rather than a bearer token. */
+  viaSession: boolean;
 };
+
+// Only the web app's own session carries it, never an OAuth client. See security.md.
+const ACCOUNT_ADMIN = 'account:admin';
 
 export type AuthenticatorOptions = {
   provider: Provider;
@@ -27,6 +34,10 @@ export type AuthenticatorOptions = {
    * them, and each still costs a token lookup.
    */
   failureLimiter: RequestLimiter;
+  /** The web app's sessions, which authenticate with a cookie instead of a bearer token. */
+  sessions: WebSessions;
+  /** The app's own origin, which cookie-authenticated writes and upgrades must come from. */
+  origin: string;
 };
 
 const tooManyRequests = (seconds: number): ApiError =>
@@ -54,10 +65,22 @@ export class Authenticator {
     }
 
     const header = request.headers.authorization;
-    if (header === undefined) {
+    const sessionId =
+      header === undefined ? readCookie(request.headers.cookie, SESSION_COOKIE) : undefined;
+    let value: string | undefined;
+    if (sessionId !== undefined) {
+      if (this.needsOwnOrigin(request) && request.headers.origin !== this.options.origin) {
+        throw new ApiError(403, 'Requests with the web session must come from the web app.');
+      }
+      value = await this.options.sessions.accessToken(sessionId, request.ip);
+      if (value === undefined) {
+        throw this.failed(network, 'The session has expired. Sign in again.');
+      }
+    } else if (header === undefined) {
       throw this.failed(network, 'Send an access token in the Authorization header.');
+    } else {
+      value = BEARER.exec(header)?.[1];
     }
-    const value = BEARER.exec(header)?.[1];
     const token =
       value === undefined ? undefined : await this.options.provider.AccessToken.find(value);
     const audience = token?.aud;
@@ -74,14 +97,16 @@ export class Authenticator {
       throw tooManyRequests(wait);
     }
 
+    const scopes = (token.scope ?? '').split(' ').filter((scope) => scope !== '');
     this.principals.set(request, {
       userId: token.accountId,
       grantId: token.grantId,
       clientId: token.clientId ?? null,
-      scopes: new Set((token.scope ?? '').split(' ').filter((scope) => scope !== '')),
+      scopes: new Set(sessionId === undefined ? scopes : [...scopes, ACCOUNT_ADMIN]),
       // Read from the token rather than the server's clock: oidc-provider stamps expiry with its
       // own, so this stays right even where tests move the server's clock.
       expiresInSeconds: token.remainingTTL,
+      viaSession: sessionId !== undefined,
     });
   };
 
@@ -111,12 +136,24 @@ export class Authenticator {
           });
         }
       },
-      // The web app's session isn't built yet. Throwing a plain Error, without a status, leaves the
-      // oauth2 handler's 401 or 403 as the response.
-      session: () => {
-        throw new Error('Session sign-in is not available.');
+      // Throwing a plain Error, without a status, leaves the oauth2 handler's 401 or 403 as the
+      // response for a bearer token.
+      session: (request: FastifyRequest) => {
+        if (!this.principalOf(request).viaSession) {
+          throw new Error('Not signed in with the web session.');
+        }
       },
     };
+  }
+
+  /**
+   * Cookies go with cross-site requests that `SameSite` doesn't stop, such as some WebSocket
+   * upgrades, so writes and upgrades must say they came from the app. A cross-site read gets
+   * nothing back, because CORS is closed.
+   */
+  private needsOwnOrigin(request: FastifyRequest): boolean {
+    const method = request.method;
+    return (method !== 'GET' && method !== 'HEAD') || request.headers.upgrade !== undefined;
   }
 
   private failed(network: string, detail: string, error?: string): ApiError {

@@ -6,10 +6,10 @@ import type { components } from '../src/api/generated/schema.js';
 import { DEFAULT_RATE_LIMITS } from '../src/app.js';
 import { StreamCloseCode } from '../src/sync/stream.js';
 import { ApiClient } from './support/api.js';
-import { issueTokens } from './support/oauth.js';
+import { issueTokens, signInToWeb } from './support/oauth.js';
 import { startDatabase } from './support/postgres.js';
 import type { TestDatabase } from './support/postgres.js';
-import { startServer } from './support/server.js';
+import { ORIGIN, startServer } from './support/server.js';
 import type { TestServer } from './support/server.js';
 
 type StreamMessage = components['schemas']['StreamMessage'];
@@ -119,10 +119,20 @@ afterAll(async () => {
   await database.stop();
 });
 
-const connect = async (token: string | null = accessToken): Promise<StreamClient> => {
-  const socket = new WebSocket(url, {
-    headers: token === null ? {} : { authorization: `Bearer ${token}` },
-  });
+/** Upgrade headers: the bearer token, if any, and anything else, such as a session cookie. */
+const upgradeHeaders = (
+  token: string | null,
+  extra: Record<string, string>,
+): Record<string, string> => ({
+  ...(token === null ? {} : { authorization: `Bearer ${token}` }),
+  ...extra,
+});
+
+const connect = async (
+  token: string | null = accessToken,
+  extra: Record<string, string> = {},
+): Promise<StreamClient> => {
+  const socket = new WebSocket(url, { headers: upgradeHeaders(token, extra) });
   open.push(socket);
   const client = new StreamClient(socket);
   await new Promise<void>((resolve, reject) => {
@@ -134,11 +144,9 @@ const connect = async (token: string | null = accessToken): Promise<StreamClient
   return client;
 };
 
-const refusal = (token: string | null): Promise<Refusal> =>
+const refusal = (token: string | null, extra: Record<string, string> = {}): Promise<Refusal> =>
   new Promise((resolve, reject) => {
-    const socket = new WebSocket(url, {
-      headers: token === null ? {} : { authorization: `Bearer ${token}` },
-    });
+    const socket = new WebSocket(url, { headers: upgradeHeaders(token, extra) });
     socket.on('error', () => undefined);
     socket.once('unexpected-response', (_request, response) => {
       resolve({ status: response.statusCode ?? 0 });
@@ -255,6 +263,32 @@ describe('a refused upgrade', () => {
     const { accessToken: writeOnly } = await issueTokens(server, 'tasks:write');
 
     expect(await refusal(writeOnly)).toEqual({ status: 403 });
+  });
+});
+
+describe('the web app’s session', () => {
+  let cookie: string;
+
+  beforeEach(async () => {
+    cookie = (await signInToWeb(server)).browser.jar.header();
+  });
+
+  it('opens the stream from the app’s own origin', async () => {
+    const client = await connect(null, { cookie, origin: ORIGIN });
+
+    expect(await client.seenAtLeast(0n)).toBeGreaterThanOrEqual(0n);
+  });
+
+  it('refuses an upgrade from another site', async () => {
+    const refused = await refusal(null, { cookie, origin: 'https://evil.example' });
+
+    expect(refused.status).toBe(403);
+  });
+
+  it('refuses an upgrade that doesn’t say where it came from', async () => {
+    const refused = await refusal(null, { cookie });
+
+    expect(refused.status).toBe(403);
   });
 });
 

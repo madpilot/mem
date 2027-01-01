@@ -19,7 +19,7 @@ export type ServerConfig = {
   cookieKeys: Array<string>;
   /** Private keys that sign ID tokens. */
   jwks: JWKS;
-  /** The 32-byte key that encrypts TOTP secrets at rest. */
+  /** The 32-byte key that encrypts secrets at rest: TOTP secrets and the web app's tokens. */
   totpKey: Buffer;
   database: DatabaseConfig;
   /** APNs credentials for silent sync pushes. Without them the server sends none. */

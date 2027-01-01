@@ -66,3 +66,42 @@ export const issueTokens = async (server: TestServer, scope: string): Promise<Is
   const body = response.json<TokenResponse>();
   return { accessToken: body.access_token, refreshToken: body.refresh_token };
 };
+
+/** A browser signed in to the web app, and where the sign-in sent it. */
+export type WebSignIn = {
+  browser: Browser;
+  landedOn: string;
+  /** The `Set-Cookie` header that created the session. */
+  sessionCookie: string;
+};
+
+/**
+ * Signs in to the web app the way a browser does: through the server's own sign-in, consent and
+ * callback. Returns the browser, holding the session cookie, and where the callback sent it.
+ */
+export const signInToWeb = async (server: TestServer, returnTo = '/'): Promise<WebSignIn> => {
+  const browser = new Browser(server.app, ORIGIN);
+  const authorize = location(
+    await browser.get(`/auth/web/login?returnTo=${encodeURIComponent(returnTo)}`),
+  );
+  const interaction = location(await browser.get(authorize));
+  const signedIn = await browser.postForm(`${interaction}/login`, {
+    password: OWNER_PASSWORD,
+    code: server.nextTotpCode(),
+  });
+  const resume =
+    signedIn.statusCode === 200
+      ? location(await browser.postForm(`${interaction}/passkey/skip`, {}))
+      : location(signedIn);
+  const consent = location(await browser.get(resume));
+  const callback = location(
+    await browser.get(location(await browser.postForm(`${consent}/confirm`, {}))),
+  );
+  const finished = await browser.get(callback);
+  const setCookie = finished.headers['set-cookie'];
+  const sessionCookie =
+    (typeof setCookie === 'string' ? [setCookie] : (setCookie ?? [])).find((cookie) =>
+      cookie.startsWith('__Host-mem_session='),
+    ) ?? '';
+  return { browser, landedOn: location(finished), sessionCookie };
+};
