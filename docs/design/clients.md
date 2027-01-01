@@ -241,7 +241,16 @@ server whose web app hasn't been built serves only the API.
 - Protected by the same OAuth server. Publishes protected-resource metadata and supports dynamic
   client registration, so claude.ai and Claude Code can connect without manual setup.
 - Clients get `tasks:read` by default. Write scopes must be requested explicitly, and the consent
-  screen lists them.
+  screen lists them. `categories:write` isn't offered to MCP.
+- Stateless: each POST carries JSON-RPC and gets JSON back, with no sessions and no server-sent
+  event stream, so `GET /mcp` answers 405.
+- The protected-resource metadata is at `/.well-known/oauth-protected-resource/mcp`, and at the
+  root too, for clients that only look there. It advertises `tasks:read` alone, so a client asks
+  for reading first.
+- A write tool called with a read-only token answers HTTP 403 with `insufficient_scope` and the
+  scopes it needs, so the client can ask the owner again for more.
+- Tools call `/v1` in-process through `packages/client-ts`, so MCP gets the same validation and
+  rules as every other client. See [security](security.md#tokens) for how the token is carried.
 
 | Tool | Scope | Notes |
 | --- | --- | --- |

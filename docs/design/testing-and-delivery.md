@@ -8,10 +8,9 @@
 │   ├── api-spec/     # openapi.yaml, the contract
 │   ├── client-ts/    # generated TypeScript client
 │   ├── parser/       # the one parser, plus the fixture corpus
-│   ├── server/       # REST API, BFF, OAuth, MCP endpoint, migrations
+│   ├── server/       # REST API, BFF, OAuth, MCP endpoint and tools, migrations
 │   ├── cli/
-│   ├── web/          # React SPA
-│   └── mcp/          # MCP tool definitions, mounted by the server
+│   └── web/          # React SPA
 ├── apple/
 │   ├── Mem.xcodeproj
 │   └── MemKit/       # Swift package: MemKit (model, store, sync, parser bridge) and MemUI (shared SwiftUI)

@@ -11,6 +11,7 @@ import type { WebSessions } from '../auth/web-session.js';
 import { HybridClock } from '../sync/hlc.js';
 import { AccountService } from './account.js';
 import { Authenticator } from './authenticate.js';
+import type { Relay } from './authenticate.js';
 import { AlarmService } from './alarms.js';
 import { CategoryService } from './categories.js';
 import { DeviceService } from './devices.js';
@@ -37,6 +38,8 @@ export type ApiDependencies = {
   sessions: WebSessions;
   /** The app's own origin, which web session writes must come from. */
   origin: string;
+  /** Lets the MCP endpoint call the API with its own tokens. */
+  relay: Relay;
 };
 
 /** The OpenAPI document. Routes, request validation and security requirements all come from it. */
@@ -55,6 +58,7 @@ export const registerApi = async (app: FastifyInstance, deps: ApiDependencies): 
     failureLimiter: new RequestLimiter(deps.authFailuresPerMinute, deps.clock),
     sessions: deps.sessions,
     origin: deps.origin,
+    relay: deps.relay,
   });
   const hlc = new HybridClock(SERVER_NODE, deps.clock);
   const categories = new CategoryService(deps.db, authenticator, hlc);
