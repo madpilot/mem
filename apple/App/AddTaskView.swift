@@ -12,7 +12,11 @@ struct AddTaskView: View {
     @State private var doDate = DateChoice.parsed
     @State private var deadline = DateChoice.parsed
     @State private var picking: DateField?
+    @State private var detent = Self.compact
     @FocusState private var focused: Bool
+
+    private static let compact = PresentationDetent.height(150)
+    private static let suggesting = PresentationDetent.height(460)
 
     /// A date from the chips replaces whatever the text says.
     enum DateChoice: Equatable {
@@ -37,7 +41,11 @@ struct AddTaskView: View {
     var body: some View {
         let plain = String(text.characters)
         let draft = model.preview(plain).map(adjusted)
+        let suggestions = categorySuggestions(plain)
         VStack(alignment: .leading, spacing: 12) {
+            if !suggestions.isEmpty {
+                CategorySuggestions(rows: suggestions) { pick($0, in: plain) }
+            }
             TextEditor(text: $text)
                 .focused($focused)
                 .scrollContentBackground(.hidden)
@@ -54,8 +62,14 @@ struct AddTaskView: View {
                 .onChange(of: plain) { _, latest in
                     // Return adds the task; a title never needs a line break.
                     if latest.contains("\n") {
-                        text = AttributedString(latest.replacingOccurrences(of: "\n", with: ""))
-                        save()
+                        let line = latest.replacingOccurrences(of: "\n", with: "")
+                        text = AttributedString(line)
+                        // While categories are listed, Return takes the top one.
+                        if let first = categorySuggestions(line).first {
+                            pick(first, in: line)
+                        } else {
+                            save()
+                        }
                     } else {
                         highlight(latest)
                     }
@@ -81,7 +95,10 @@ struct AddTaskView: View {
         .padding(.horizontal)
         .padding(.top, 20)
         .tint(Theme.accent)
-        .presentationDetents([.height(150)])
+        .presentationDetents([Self.compact, Self.suggesting], selection: $detent)
+        .onChange(of: suggestions.isEmpty, initial: true) { _, isEmpty in
+            withAnimation { detent = isEmpty ? Self.compact : Self.suggesting }
+        }
         .presentationDragIndicator(.hidden)
         .onAppear { focused = true }
         .sheet(item: $picking) { field in
@@ -140,6 +157,34 @@ struct AddTaskView: View {
         ) { picking = .deadline }
     }
 
+    /// The `#` word being typed at the end of the text, without its `#`. Category names can have
+    /// spaces, so the word runs to the end.
+    private func categoryQuery(_ plain: String) -> Substring? {
+        guard let hash = plain.lastIndex(of: "#") else { return nil }
+        if hash > plain.startIndex, !plain[plain.index(before: hash)].isWhitespace {
+            return nil
+        }
+        return plain[plain.index(after: hash)...]
+    }
+
+    private func categorySuggestions(_ plain: String) -> [OutlineRow] {
+        guard let query = categoryQuery(plain) else { return [] }
+        // A finished name followed by a space matches nothing, which closes the list.
+        return model.outline.filter {
+            query.isEmpty || $0.category.name.lowercased().hasPrefix(query.lowercased())
+        }
+    }
+
+    /// Completes the `#` word with the category's name, for the parser to read.
+    private func pick(_ row: OutlineRow, in plain: String) {
+        guard let hash = plain.lastIndex(of: "#") else { return }
+        let completed = plain[..<hash] + "#\(row.category.name) "
+        // The text now names the category, so it wins over an earlier chip choice.
+        categoryId = nil
+        text = AttributedString(String(completed))
+        highlight(String(completed))
+    }
+
     private func priorityBinding(_ current: Int) -> Binding<Int> {
         Binding(get: { current }, set: { priority = $0 })
     }
@@ -185,6 +230,44 @@ struct AddTaskView: View {
         categoryId = nil
         doDate = .parsed
         deadline = .parsed
+    }
+}
+
+/// The categories a `#` word could name, in outline order.
+private struct CategorySuggestions: View {
+    let rows: [OutlineRow]
+    let onPick: (OutlineRow) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(rows) { row in
+                    Button {
+                        onPick(row)
+                    } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: row.category.isInbox ? "tray" : "number")
+                                .foregroundStyle(.secondary)
+                                .frame(width: 24)
+                            Text(row.category.name)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.leading, CGFloat(row.depth) * 24)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 11)
+                        .background(
+                            row.id == rows.first?.id ? Color(.tertiarySystemFill) : .clear,
+                            in: .capsule
+                        )
+                        .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+        .defaultScrollAnchor(.top)
     }
 }
 
