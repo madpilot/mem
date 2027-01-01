@@ -232,6 +232,7 @@ struct SnoozeView: View {
                 DatePicker("Remind me at", selection: $until, in: Date()...)
                     .datePickerStyle(.graphical)
             }
+            .formStyle(.grouped)
             .navigationTitle("Snooze")
             .inlineNavigationTitle()
             .toolbar {
@@ -246,5 +247,6 @@ struct SnoozeView: View {
                 }
             }
         }
+        .macSheetSize(width: 380, height: 460)
     }
 }

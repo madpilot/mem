@@ -65,6 +65,7 @@ struct FocusProfilesView: View {
             NavigationStack {
                 FocusProfileEditor(draft: draft)
             }
+            .macSheetSize(height: 520)
         }
         .confirmationDialog(
             "Delete \(deleting?.name ?? "")?",
@@ -124,7 +125,8 @@ private struct FocusProfileEditor: View {
         let inherited = inheritedHidden()
         Form {
             Section {
-                TextField("Name", text: $draft.name)
+                TextField("Name", text: $draft.name, prompt: Text("Name"))
+                    .labelsHidden()
             } footer: {
                 if taken {
                     Text("Another profile already has this name.")
@@ -167,6 +169,7 @@ private struct FocusProfileEditor: View {
                 )
             }
         }
+        .formStyle(.grouped)
         .navigationTitle(draft.id == nil ? "New Profile" : "Edit Profile")
         .inlineNavigationTitle()
         .toolbar {

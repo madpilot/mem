@@ -120,6 +120,11 @@ struct SplitLayout: View {
                     }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
+                    #if os(macOS)
+                        // A Mac sidebar header runs past its rows' trailing inset, so without
+                        // this the button sits beyond the counts and chevrons below it.
+                        .padding(.trailing, 12)
+                    #endif
                 }
             }
             if !model.archivedCategories.isEmpty {

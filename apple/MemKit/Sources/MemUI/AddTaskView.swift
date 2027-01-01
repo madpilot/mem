@@ -112,6 +112,7 @@ struct AddTaskView: View {
                 }
             if showsNotes {
                 TextField("Description", text: $notes, axis: .vertical)
+                    .textFieldStyle(.plain)
                     .font(.subheadline)
                     .lineLimit(1...3)
                     .padding(.horizontal, 5)
@@ -424,8 +425,10 @@ struct AddTaskView: View {
         for match in model.preview(plain)?.matches ?? [] {
             guard let range = match.range(in: plain), let styledRange = Range(range, in: styled)
             else { continue }
+            // Colour and weight only: a background fills the whole line height as a hard
+            // block, and a text field can't round it.
             styled[styledRange].foregroundColor = Theme.accent
-            styled[styledRange].backgroundColor = Theme.accent.opacity(0.15)
+            styled[styledRange].font = titleFont.weight(.semibold)
         }
         // Setting the same text again would move the cursor to the end on every keystroke.
         if styled != text {

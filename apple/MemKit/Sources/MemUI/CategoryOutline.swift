@@ -383,7 +383,8 @@ private struct CategoryEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Name", text: $draft.name)
+                    TextField("Name", text: $draft.name, prompt: Text("Name"))
+                        .labelsHidden()
                         .focused($focused)
                         .submitLabel(.done)
                         .onSubmit { if !trimmed.isEmpty && !taken { save(trimmed) } }
@@ -402,20 +403,24 @@ private struct CategoryEditor: View {
                     }
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle(draft.categoryId == nil ? "Add Category" : "Edit Category")
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
+                        .barButtonLabel()
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", systemImage: "checkmark", role: .confirm) { save(trimmed) }
+                        .barButtonLabel()
                         .disabled(trimmed.isEmpty || taken)
                 }
             }
             .onAppear { focused = draft.categoryId == nil }
         }
         .presentationDetents([.medium])
+        .macSheetSize(height: 200)
     }
 
     // A category can't sit under itself or anything beneath it, and the Inbox has no children.
