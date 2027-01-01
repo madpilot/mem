@@ -28,6 +28,8 @@ final class AppModel {
     private let tokens: any TokenStore
     private var session: AuthSession?
     private var engine: SyncEngine?
+    private var server: URL?
+    private var live: Task<Void, Never>?
 
     init(
         store: MemStore, parser: TaskParser?, preferences: Preferences, tokens: any TokenStore,
@@ -89,6 +91,7 @@ final class AppModel {
             phase = .signedIn
             reload()
             await sync()
+            startLiveUpdates()
         } catch ASWebAuthenticationSessionError.canceledLogin {
             return
         } catch {
@@ -97,6 +100,7 @@ final class AppModel {
     }
 
     func signOut() {
+        stopLiveUpdates()
         try? tokens.clear()
         session = nil
         engine = nil
@@ -106,8 +110,34 @@ final class AppModel {
     private func connect(to server: URL) {
         let session = AuthSession(client: OAuthClient(server: server), store: tokens)
         let transport = HTTPSyncTransport(baseURL: server) { try await session.accessToken() }
+        self.server = server
         self.session = session
         engine = SyncEngine(store: store, transport: transport)
+    }
+
+    // MARK: Live updates
+
+    /// Streams changes in the foreground, or polls in Low Power Mode, where a socket held open
+    /// costs more battery than a request a minute.
+    func startLiveUpdates(lowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled) {
+        stopLiveUpdates()
+        guard let server, let session else { return }
+        let updates = LiveUpdates(
+            connector: WebSocketConnector(server: server), session: session, store: store,
+            sync: { [weak self] in await self?.sync() })
+        live = Task { [weak self] in
+            if lowPower {
+                await updates.poll()
+            } else if await updates.stream() == .revoked, !Task.isCancelled {
+                self?.signOut()
+                self?.notice = "Your session ended. Sign in again."
+            }
+        }
+    }
+
+    func stopLiveUpdates() {
+        live?.cancel()
+        live = nil
     }
 
     // MARK: Syncing
