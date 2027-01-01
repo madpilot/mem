@@ -4,6 +4,7 @@ import type { Kysely, Selectable, Transaction, Updateable } from 'kysely';
 import pg from 'pg';
 import type { Clock } from '../auth/interactions.js';
 import type { Database, FocusProfilesTable } from '../db/schema.js';
+import { lockUserWrites } from '../db/user-lock.js';
 import { stampFields } from '../sync/field-clocks.js';
 import type { HybridClock } from '../sync/hlc.js';
 import type { Authenticator } from './authenticate.js';
@@ -25,7 +26,7 @@ const NAME_TAKEN = 'Another focus profile already has that name.';
 const isUniqueViolation = (error: unknown, constraint: string): boolean =>
   error instanceof pg.DatabaseError && error.code === '23505' && error.constraint === constraint;
 
-const toFocusProfile = (row: FocusProfileRow): FocusProfile => ({
+export const toFocusProfile = (row: FocusProfileRow): FocusProfile => ({
   id: row.id,
   name: row.name,
   hiddenCategoryIds: row.hiddenCategoryIds,
@@ -71,6 +72,7 @@ export class FocusProfileService {
     const row = await this.db
       .transaction()
       .execute(async (trx) => {
+        await lockUserWrites(trx, userId);
         await assertOwnCategories(trx, userId, hiddenCategoryIds);
         return trx
           .insertInto('focusProfiles')
@@ -106,6 +108,7 @@ export class FocusProfileService {
     return this.db
       .transaction()
       .execute(async (trx) => {
+        await lockUserWrites(trx, userId);
         const current = await this.liveProfile(trx, userId, request.params.id);
         const changes: Updateable<FocusProfilesTable> = {};
         const changed: Array<FocusProfileField> = [];
@@ -152,6 +155,7 @@ export class FocusProfileService {
   async deleteFocusProfile(request: FastifyRequest<{ Params: IdParams }>, reply: FastifyReply) {
     const { userId } = this.auth.principalOf(request);
     await this.db.transaction().execute(async (trx) => {
+      await lockUserWrites(trx, userId);
       const current = await this.liveProfile(trx, userId, request.params.id);
       await trx
         .updateTable('focusProfiles')

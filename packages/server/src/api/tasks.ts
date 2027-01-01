@@ -11,6 +11,7 @@ import type { Kysely, Selectable, SqlBool, Transaction, Updateable } from 'kysel
 import pg from 'pg';
 import type { Clock } from '../auth/interactions.js';
 import type { Database, FieldClocks, TasksTable } from '../db/schema.js';
+import { lockUserWrites } from '../db/user-lock.js';
 import type { HybridClock } from '../sync/hlc.js';
 import { toAlarm } from './alarm-view.js';
 import type { Authenticator } from './authenticate.js';
@@ -68,7 +69,7 @@ const assertValidPosition = (position: string): void => {
   }
 };
 
-const fromParsedDate = (date: ParsedDate | null): TaskDate | null => {
+export const fromParsedDate = (date: ParsedDate | null): TaskDate | null => {
   if (date === null) {
     return null;
   }
@@ -327,6 +328,7 @@ export class TaskService {
     const task = await this.db
       .transaction()
       .execute(async (trx) => {
+        await lockUserWrites(trx, userId);
         const draft =
           'rawInput' in body
             ? await this.parseRaw(trx, userId, body)
@@ -384,6 +386,7 @@ export class TaskService {
     }
 
     return this.db.transaction().execute(async (trx) => {
+      await lockUserWrites(trx, userId);
       const current = await findTask(trx, userId, request.params.id, true);
       const changed = new Set<ClockedField>();
       const changes: Updateable<TasksTable> = {};
@@ -441,6 +444,7 @@ export class TaskService {
   async completeTask(request: FastifyRequest<{ Params: RefParams }>) {
     const { userId } = this.auth.principalOf(request);
     return this.db.transaction().execute(async (trx) => {
+      await lockUserWrites(trx, userId);
       const current = await findTask(trx, userId, request.params.id, true);
       if (current.completedAt !== null) {
         return this.presentOne(trx, userId, current);
@@ -458,6 +462,7 @@ export class TaskService {
   async reopenTask(request: FastifyRequest<{ Params: RefParams }>) {
     const { userId } = this.auth.principalOf(request);
     return this.db.transaction().execute(async (trx) => {
+      await lockUserWrites(trx, userId);
       const current = await findTask(trx, userId, request.params.id, true);
       if (current.completedAt === null) {
         return this.presentOne(trx, userId, current);
@@ -469,6 +474,7 @@ export class TaskService {
   async deleteTask(request: FastifyRequest<{ Params: RefParams }>, reply: FastifyReply) {
     const { userId } = this.auth.principalOf(request);
     await this.db.transaction().execute(async (trx) => {
+      await lockUserWrites(trx, userId);
       const current = await findTask(trx, userId, request.params.id, true);
       const deletedAt = this.clock();
       await trx

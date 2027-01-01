@@ -4,6 +4,7 @@ import type { Kysely, Selectable, Transaction, Updateable } from 'kysely';
 import pg from 'pg';
 import type { Clock } from '../auth/interactions.js';
 import type { Database, PlacesTable } from '../db/schema.js';
+import { lockUserWrites } from '../db/user-lock.js';
 import { stampFields } from '../sync/field-clocks.js';
 import type { HybridClock } from '../sync/hlc.js';
 import type { Authenticator } from './authenticate.js';
@@ -23,7 +24,7 @@ const ALL_FIELDS: Array<PlaceField> = ['name', 'address', 'latitude', 'longitude
 const isUniqueViolation = (error: unknown, constraint: string): boolean =>
   error instanceof pg.DatabaseError && error.code === '23505' && error.constraint === constraint;
 
-const toPlace = (row: PlaceRow): Place => ({
+export const toPlace = (row: PlaceRow): Place => ({
   id: row.id,
   name: row.name,
   address: row.address,
@@ -111,6 +112,7 @@ export class PlaceService {
     const patch = request.body;
 
     return this.db.transaction().execute(async (trx) => {
+      await lockUserWrites(trx, userId);
       const current = await lockLivePlace(trx, userId, request.params.id, notFound('place'));
       const changes: Updateable<PlacesTable> = {};
       const changed: Array<PlaceField> = [];
@@ -152,6 +154,7 @@ export class PlaceService {
   async deletePlace(request: FastifyRequest<{ Params: IdParams }>, reply: FastifyReply) {
     const { userId } = this.auth.principalOf(request);
     await this.db.transaction().execute(async (trx) => {
+      await lockUserWrites(trx, userId);
       const current = await lockLivePlace(trx, userId, request.params.id, notFound('place'));
       const deletedAt = this.clock();
       await trx
