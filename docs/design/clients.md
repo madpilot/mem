@@ -161,6 +161,10 @@ WatchConnectivity, and the Watch reads the profile's hidden categories from its 
 - Uses a backend-for-frontend (BFF). The server runs the OAuth flow and holds the tokens. The
   browser gets only an HttpOnly, `Secure`, `SameSite=Strict` session cookie.
 - Online-only. No service worker, no Web Push.
+- Installable as a PWA from its web app manifest, for Linux and anyone else without a native app.
+  Chrome has installed from its menu without a service worker since version 112 on desktop and 108
+  on Android. Its automatic install prompt may still want one with a `fetch` handler, and an empty
+  one just to earn the prompt isn't worth it.
 - Holds a WebSocket to `/v1/changes/stream` while the tab is open, authenticated by the session
   cookie, and polls every 60 seconds while it's down.
 - Runs the parser in the browser for the live preview.
@@ -171,8 +175,9 @@ WatchConnectivity, and the Watch reads the profile's hidden categories from its 
 - It's how Linux gets mem, as there's no Linux desktop app.
 
 It lives in `packages/web`, built with Vite. The server depends on it and serves its build: the
-hashed bundles under `/app/`, cached for a year, and its page for every other path the server
-doesn't own, revalidated on each load. `/assets` was already the sign-in pages', hence `/app`. A
+hashed bundles under `/app/`, cached for a year; its icons and manifest at the root, cached for a
+day, as their names don't change; and its page for every other path the server doesn't own,
+revalidated on each load. `/assets` was already the sign-in pages', hence `/app`. A
 server whose web app hasn't been built serves only the API.
 
 - **The Apple apps' split layout and look.** It has a sidebar, the list, and the open task in an

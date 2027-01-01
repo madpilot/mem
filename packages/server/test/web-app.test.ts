@@ -10,6 +10,7 @@ import type { TestServer } from './support/server.js';
 const PAGE =
   '<!doctype html><title>mem</title><script type="module" src="/app/index-abc.js"></script>';
 const BUNDLE = 'console.log("mem");';
+const MANIFEST = '{"name":"mem"}';
 
 let root: string;
 
@@ -34,6 +35,9 @@ describe('the web app', () => {
       await mkdir(join(built, 'app'), { recursive: true });
       await writeFile(join(built, 'index.html'), PAGE);
       await writeFile(join(built, 'app', 'index-abc.js'), BUNDLE);
+      await writeFile(join(built, 'manifest.webmanifest'), MANIFEST);
+      await writeFile(join(built, 'icon-192.png'), 'png');
+      await writeFile(join(built, 'notes.txt'), 'private');
       server = await startServer(database, undefined, undefined, built);
     });
 
@@ -94,6 +98,27 @@ describe('the web app', () => {
 
       expect(response.statusCode).toBe(404);
       expect(response.headers['content-type']).toContain('application/json');
+    });
+
+    it('serves the manifest a browser installs it from', async () => {
+      const response = await get(server, '/manifest.webmanifest');
+
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['content-type']).toBe('application/manifest+json');
+      expect(response.body).toBe(MANIFEST);
+    });
+
+    it('serves its icons for a day, since their names stay the same', async () => {
+      const response = await get(server, '/icon-192.png');
+
+      expect(response.headers['content-type']).toBe('image/png');
+      expect(response.headers['cache-control']).toBe('public, max-age=86400');
+    });
+
+    it('answers 404 for a file at its root that isn’t an icon or the manifest', async () => {
+      const response = await get(server, '/notes.txt');
+
+      expect(response.statusCode).toBe(404);
     });
 
     it('answers 404 for a file that is not part of the app', async () => {
