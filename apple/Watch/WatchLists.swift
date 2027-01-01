@@ -47,6 +47,17 @@ struct WatchHomeView: View {
             }
         }
         .navigationTitle(model.focus.profile?.name ?? "mem")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                // From the home screen a task has no list to belong to yet, so it lands in the
+                // Inbox unless its text names a date or category.
+                TextFieldLink(prompt: Text("New task")) {
+                    Label("Add Task", systemImage: "plus")
+                } onSubmit: { text in
+                    model.add(text, to: .inbox)
+                }
+            }
+        }
         .navigationDestination(for: WatchList.self) { list in
             WatchListView(list: list)
         }
