@@ -8,6 +8,8 @@
     platform difference in `Platform.swift` or a small `#if os` block in the view.
 - `mem.xcodeproj`, `App/`: the iOS app's shell: the app entry point and the delegate for
   pushes. Sources in `App/` are picked up automatically.
+- `Mac/`: the macOS app's shell, the `mem-macOS` scheme. It shares the bundle ID with the iOS
+  app, so the two are one purchase.
 - `Widget/`: the Today widget extension, embedded in the app.
 
 ## Build and test
@@ -18,10 +20,11 @@ Needs Xcode 26 or later.
 cd apple/MemKit && swift test
 xcodebuild build -project apple/mem.xcodeproj -scheme mem \
   -destination 'generic/platform=iOS Simulator'
+xcodebuild build -project apple/mem.xcodeproj -scheme mem-macOS -destination 'platform=macOS'
 ```
 
 Format with `swift format --in-place --recursive` before committing. CI runs
-`swift format lint --strict` on `MemKit`, `App` and `Widget`.
+`swift format lint --strict` on `MemKit`, `App`, `Mac` and `Widget`.
 
 ## Run without a server
 
@@ -30,6 +33,7 @@ skips signing in. Set it in the scheme's run arguments, or:
 
 ```sh
 xcrun simctl launch booted au.id.eftos.myles.mem -demo
+open -n path/to/mem.app --args -demo
 ```
 
 SwiftUI previews use the same sample data.

@@ -76,7 +76,7 @@ jobs:
         working-directory: apple/MemKit
       - run: swift test
         working-directory: apple/MemKit
-      - run: swift format lint --strict --recursive App Widget
+      - run: swift format lint --strict --recursive App Mac Widget
         working-directory: apple
       - name: Build the iOS app
         run: >-

@@ -56,6 +56,12 @@ public final class AppModel {
     }
     /// The task open in the detail sheet.
     var editing: EditingTask?
+    /// A category being added or edited, in the editor sheet.
+    var categoryDraft: CategoryDraft?
+    /// A category waiting for the delete to be confirmed.
+    var deletingCategory: CategoryItem?
+    /// A category that can't be deleted yet, and why is being shown.
+    var blockedCategory: CategoryItem?
     /// The tasks picked for a bulk change, or `nil` when the lists aren't in selection mode.
     var selection: Set<String>?
     /// The task being dragged to a new place, and where the drop line shows.
@@ -641,6 +647,15 @@ public final class AppModel {
 
     func deleteCategory(_ id: String) {
         perform { try store.delete(.category, id: id) }
+    }
+
+    /// Asks to confirm deleting a category, or explains why it can't be deleted yet.
+    func requestDeleteCategory(_ category: CategoryItem) {
+        if canDeleteCategory(category.id) {
+            deletingCategory = category
+        } else {
+            blockedCategory = category
+        }
     }
 
     /// How a reminder reads, naming its place for a location reminder.

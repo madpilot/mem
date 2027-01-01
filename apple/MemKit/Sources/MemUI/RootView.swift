@@ -26,7 +26,76 @@ public struct RootView: View {
     }
 }
 
+/// The signed-in app: the tabs where the window is narrow, as on the iPhone, and the split
+/// layout where there's room, as on the Mac and a wide iPad. What either can present, such as
+/// quick add and the task sheet, is attached here so both get it.
 private struct SignedInView: View {
+    @Environment(AppModel.self) private var model
+    #if os(iOS)
+        @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+
+    var body: some View {
+        layout
+            .categoryPrompts(model)
+            .sheet(
+                isPresented: Bindable(model).adding,
+                onDismiss: {
+                    if let id = model.openAfterAdding {
+                        model.openAfterAdding = nil
+                        model.editing = .init(id: id)
+                    }
+                }
+            ) {
+                AddTaskView()
+            }
+            .onAppear {
+                #if os(iOS)
+                    ToastWindow.install(model: model)
+                #endif
+            }
+            .sheet(item: Bindable(model).editing) { editing in
+                TaskDetailView(taskId: editing.id)
+            }
+            .sheet(item: Bindable(model).customSnooze) { snooze in
+                SnoozeView(alarmId: snooze.id)
+            }
+            .alert(
+                "You're in \(TimeZoneText.city(model.suggestedTimeZone))",
+                isPresented: Binding(
+                    get: { model.suggestedTimeZone != nil },
+                    set: { if !$0 { model.declineSuggestedTimeZone() } }),
+                presenting: model.suggestedTimeZone
+            ) { zone in
+                Button("Switch to \(TimeZoneText.city(zone)) Time") { model.chooseTimeZone(zone) }
+                Button("Keep \(TimeZoneText.city(model.timeZone)) Time", role: .cancel) {
+                    model.declineSuggestedTimeZone()
+                }
+            } message: { _ in
+                Text(
+                    "mem is set to \(TimeZoneText.city(model.timeZone)) time. Switching moves Today to the new zone, and tasks and reminders with a time, such as 9 AM, follow you."
+                )
+            }
+    }
+
+    @ViewBuilder
+    private var layout: some View {
+        #if os(macOS)
+            SplitLayout()
+        #else
+            // Follows the window, not the device: an iPad in Slide Over or a narrow Split View
+            // gets the tabs, and switches live as the window is resized.
+            if sizeClass == .regular {
+                SplitLayout()
+            } else {
+                TabLayout()
+            }
+        #endif
+    }
+}
+
+/// Four tabs and a floating add button, for a narrow window.
+private struct TabLayout: View {
     @Environment(AppModel.self) private var model
     @State private var tab = RootTab.today
 
@@ -78,44 +147,6 @@ private struct SignedInView: View {
                 .padding(.bottom, 72)
                 .accessibilityLabel("Add task")
             }
-        }
-        .sheet(
-            isPresented: Bindable(model).adding,
-            onDismiss: {
-                if let id = model.openAfterAdding {
-                    model.openAfterAdding = nil
-                    model.editing = .init(id: id)
-                }
-            }
-        ) {
-            AddTaskView()
-        }
-        .onAppear {
-            #if os(iOS)
-                ToastWindow.install(model: model)
-            #endif
-        }
-        .sheet(item: Bindable(model).editing) { editing in
-            TaskDetailView(taskId: editing.id)
-        }
-        .sheet(item: Bindable(model).customSnooze) { snooze in
-            SnoozeView(alarmId: snooze.id)
-        }
-        .alert(
-            "You're in \(TimeZoneText.city(model.suggestedTimeZone))",
-            isPresented: Binding(
-                get: { model.suggestedTimeZone != nil },
-                set: { if !$0 { model.declineSuggestedTimeZone() } }),
-            presenting: model.suggestedTimeZone
-        ) { zone in
-            Button("Switch to \(TimeZoneText.city(zone)) Time") { model.chooseTimeZone(zone) }
-            Button("Keep \(TimeZoneText.city(model.timeZone)) Time", role: .cancel) {
-                model.declineSuggestedTimeZone()
-            }
-        } message: { _ in
-            Text(
-                "mem is set to \(TimeZoneText.city(model.timeZone)) time. Switching moves Today to the new zone, and tasks and reminders with a time, such as 9 AM, follow you."
-            )
         }
     }
 }
