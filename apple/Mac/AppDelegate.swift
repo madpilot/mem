@@ -25,8 +25,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forName: UserDefaults.didChangeNotification, object: Preferences.shared.defaults,
             queue: .main
         ) { [weak self] _ in
+            // Discarded explicitly: older compilers read the Bool as the closure's result.
             MainActor.assumeIsolated {
-                self?.hotKey.register(Preferences.shared.quickAddHotKey)
+                _ = self?.hotKey.register(Preferences.shared.quickAddHotKey)
             }
         }
     }
