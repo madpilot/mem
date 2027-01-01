@@ -104,6 +104,7 @@ struct AgendaTests {
                 (QuickDate.today, "2026-12-31"),
                 (QuickDate.tomorrow, "2027-01-01"),
                 (QuickDate.nextWeek, "2027-01-04"),
+                (QuickDate.nextMonth, "2027-01-31"),
             ])
         func days(quick: QuickDate, expected: String) {
             #expect(quick.day(now: base.now, timeZone: base.melbourne) == expected)
@@ -115,6 +116,16 @@ struct AgendaTests {
             let monday = base.now.addingTimeInterval(4 * 24 * 60 * 60)
 
             #expect(QuickDate.nextWeek.day(now: monday, timeZone: base.melbourne) == "2027-01-11")
+        }
+
+        @Test("lands on the last day of a shorter month")
+        func shortMonth() {
+            // 31 January 2027, 10:00 in Melbourne.
+            let endOfJanuary = base.now.addingTimeInterval(31 * 24 * 60 * 60)
+
+            #expect(
+                QuickDate.nextMonth.day(now: endOfJanuary, timeZone: base.melbourne)
+                    == "2027-02-28")
         }
     }
 

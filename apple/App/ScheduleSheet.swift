@@ -7,6 +7,7 @@ struct ScheduleSheet: View {
     @Environment(\.dismiss) private var dismiss
     let title: String
     let onPick: (TaskDate?) -> Void
+    private let hasDate: Bool
     @State private var typed = ""
     @State private var day: Date
     @State private var hasTime: Bool
@@ -15,6 +16,7 @@ struct ScheduleSheet: View {
     init(title: String, date: TaskDate?, onPick: @escaping (TaskDate?) -> Void) {
         self.title = title
         self.onPick = onPick
+        hasDate = date != nil
         let current = date.flatMap { DayText.date(Today.localDate(of: $0, in: .current)) }
         let currentTime = date.flatMap(TaskDateText.time(of:))
         _day = State(initialValue: current ?? Date())
@@ -27,7 +29,7 @@ struct ScheduleSheet: View {
         NavigationStack {
             List {
                 Section {
-                    TextField("Type a date", text: $typed)
+                    TextField("Type a \(title.lowercased())", text: $typed)
                         .submitLabel(.done)
                         .onSubmit { if let parsed { pick(parsed) } }
                     if let parsed {
@@ -41,16 +43,22 @@ struct ScheduleSheet: View {
                 Section {
                     quick(
                         .today, "Today",
-                        icon: "\(Calendar.current.component(.day, from: Date())).calendar")
-                    quick(.tomorrow, "Tomorrow", icon: "sun.max")
-                    quick(.nextWeek, "Next Week", icon: "arrow.right.circle")
-                    Button {
-                        pick(nil)
-                    } label: {
-                        Label("No Date", systemImage: "nosign")
+                        icon: "\(Calendar.current.component(.day, from: Date())).calendar",
+                        color: Theme.today)
+                    quick(.tomorrow, "Tomorrow", icon: "sun.max", color: .orange)
+                    quick(.nextWeek, "Next Week", icon: "arrow.right.circle", color: .purple)
+                    quick(.nextMonth, "Next Month", icon: "calendar", color: .purple)
+                    if hasDate {
+                        Button {
+                            pick(nil)
+                        } label: {
+                            QuickRow(
+                                name: "No Date", icon: "nosign", color: .secondary, detail: nil)
+                        }
                     }
-                    .tint(.secondary)
                 }
+                // Quick picks read as choices, not links, so they take the text colour.
+                .tint(.primary)
                 Section {
                     DatePicker("Date", selection: $day, displayedComponents: .date)
                         .datePickerStyle(.graphical)
@@ -66,27 +74,30 @@ struct ScheduleSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) { dismiss() }
+                    Button("Cancel", systemImage: "xmark", role: .cancel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", role: .confirm) { pick(chosen) }
+                    Button("Done", systemImage: "checkmark", role: .confirm) { pick(chosen) }
                 }
             }
         }
         .tint(Theme.accent)
     }
 
-    private func quick(_ quick: QuickDate, _ name: String, icon: String) -> some View {
+    private func quick(_ quick: QuickDate, _ name: String, icon: String, color: Color)
+        -> some View
+    {
         let day = quick.day(now: Date(), timeZone: .current)
+        let date = DayText.date(day)
+        // A month away, the weekday alone doesn't say which week.
+        let detail =
+            quick == .nextMonth
+            ? date?.formatted(.dateTime.day().month(.abbreviated))
+            : date?.formatted(.dateTime.weekday(.abbreviated))
         return Button {
             pick(.floatingDate(date: day))
         } label: {
-            HStack {
-                Label(name, systemImage: icon)
-                Spacer()
-                Text(DayText.date(day)?.formatted(.dateTime.weekday(.abbreviated)) ?? "")
-                    .foregroundStyle(.secondary)
-            }
+            QuickRow(name: name, icon: icon, color: color, detail: detail)
         }
     }
 
@@ -110,5 +121,26 @@ struct ScheduleSheet: View {
 
     private static func nextHour() -> Date {
         Calendar.current.dateInterval(of: .hour, for: Date())?.end ?? Date()
+    }
+}
+
+private struct QuickRow: View {
+    let name: String
+    let icon: String
+    let color: Color
+    let detail: String?
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.title3)
+                .foregroundStyle(color)
+                .frame(width: 28)
+            Text(name).fontWeight(.medium)
+            Spacer()
+            if let detail {
+                Text(detail).foregroundStyle(.secondary)
+            }
+        }
     }
 }

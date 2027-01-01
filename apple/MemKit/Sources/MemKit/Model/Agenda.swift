@@ -43,6 +43,8 @@ public enum QuickDate: CaseIterable, Sendable {
     case tomorrow
     /// The coming Monday, or the one after if today is Monday.
     case nextWeek
+    /// The same day next month, or its last day when next month is shorter.
+    case nextMonth
 
     /// `YYYY-MM-DD` on the wall calendar in `timeZone`.
     public func day(now: Date, timeZone: TimeZone) -> String {
@@ -59,6 +61,9 @@ public enum QuickDate: CaseIterable, Sendable {
             // Sunday is 1 and Monday is 2 in the Gregorian calendar.
             let untilMonday = (9 - calendar.component(.weekday, from: start)) % 7
             days = untilMonday == 0 ? 7 : untilMonday
+        case .nextMonth:
+            let date = calendar.date(byAdding: .month, value: 1, to: start) ?? start
+            return Today.localDate(of: date, in: timeZone)
         }
         let date = calendar.date(byAdding: .day, value: days, to: start) ?? start
         return Today.localDate(of: date, in: timeZone)
