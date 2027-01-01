@@ -6,6 +6,12 @@ export type TodayList = Schemas['TodayList'];
 export type TaskDate = Schemas['TaskDate'];
 export type NewTask = Schemas['StructuredTaskCreate'];
 export type TaskPatch = Schemas['TaskPatch'];
+export type FocusProfile = Schemas['FocusProfile'];
+export type NewFocusProfile = Schemas['FocusProfileCreate'];
+export type FocusProfilePatch = Schemas['FocusProfilePatch'];
+export type Grant = Schemas['Grant'];
+export type AuditEvent = Schemas['AuditEvent'];
+export type AuditEventPage = Schemas['AuditEventPage'];
 
 /** The session has ended, or never started: the browser has to sign in. */
 export class SignedOutError extends Error {
@@ -31,6 +37,14 @@ export interface MemApi {
   reopenTask(id: string): Promise<Task>;
   /** `keepalive` lets the request outlive the page, for a delete sent as the tab closes. */
   deleteTask(id: string, keepalive?: boolean): Promise<void>;
+  focusProfiles(): Promise<Array<FocusProfile>>;
+  createFocusProfile(profile: NewFocusProfile): Promise<FocusProfile>;
+  updateFocusProfile(id: string, patch: FocusProfilePatch): Promise<FocusProfile>;
+  deleteFocusProfile(id: string): Promise<void>;
+  grants(): Promise<Array<Grant>>;
+  revokeGrant(id: string): Promise<void>;
+  /** A page of the audit log, newest first. Without a cursor, the first page. */
+  auditEvents(cursor?: string): Promise<AuditEventPage>;
   signOut(): Promise<void>;
 }
 
@@ -108,11 +122,47 @@ export class HttpMemApi implements MemApi {
       params: { path: { id } },
       keepalive,
     });
-    this.check(response);
-    // Already gone is what a delete wants.
-    if (!response.ok && response.status !== 404) {
-      throw new ApiError(`The server answered ${String(response.status)}.`);
-    }
+    this.checkGone(response);
+  }
+
+  async focusProfiles(): Promise<Array<FocusProfile>> {
+    return this.unwrap(await this.client.GET('/v1/focus-profiles')).items;
+  }
+
+  async createFocusProfile(profile: NewFocusProfile): Promise<FocusProfile> {
+    return this.unwrap(await this.client.POST('/v1/focus-profiles', { body: profile }));
+  }
+
+  async updateFocusProfile(id: string, patch: FocusProfilePatch): Promise<FocusProfile> {
+    return this.unwrap(
+      await this.client.PATCH('/v1/focus-profiles/{id}', { params: { path: { id } }, body: patch }),
+    );
+  }
+
+  async deleteFocusProfile(id: string): Promise<void> {
+    const { response } = await this.client.DELETE('/v1/focus-profiles/{id}', {
+      params: { path: { id } },
+    });
+    this.checkGone(response);
+  }
+
+  async grants(): Promise<Array<Grant>> {
+    return this.unwrap(await this.client.GET('/v1/account/grants')).items;
+  }
+
+  async revokeGrant(id: string): Promise<void> {
+    const { response } = await this.client.DELETE('/v1/account/grants/{id}', {
+      params: { path: { id } },
+    });
+    this.checkGone(response);
+  }
+
+  async auditEvents(cursor?: string): Promise<AuditEventPage> {
+    return this.unwrap(
+      await this.client.GET('/v1/account/audit', {
+        params: { query: cursor === undefined ? {} : { cursor } },
+      }),
+    );
   }
 
   async signOut(): Promise<void> {
@@ -122,6 +172,14 @@ export class HttpMemApi implements MemApi {
   private check(response: Response): void {
     if (response.status === 401) {
       throw new SignedOutError('The session has ended.');
+    }
+  }
+
+  /** For a delete: already gone is what it wants. */
+  private checkGone(response: Response): void {
+    this.check(response);
+    if (!response.ok && response.status !== 404) {
+      throw new ApiError(`The server answered ${String(response.status)}.`);
     }
   }
 

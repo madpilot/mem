@@ -9,6 +9,7 @@ import { EditsProvider } from './edits.js';
 import type { Dependencies } from './dependencies.js';
 import { CategoryView } from './views/CategoryView.js';
 import { InboxView } from './views/InboxView.js';
+import { SettingsView } from './views/SettingsView.js';
 import { TodayView } from './views/TodayView.js';
 import { UpcomingView } from './views/UpcomingView.js';
 
@@ -21,6 +22,7 @@ const routes: Array<RouteObject> = [
       { path: 'inbox', element: <InboxView /> },
       { path: 'upcoming', element: <UpcomingView /> },
       { path: 'categories/:id', element: <CategoryView /> },
+      { path: 'settings', element: <SettingsView /> },
     ],
   },
 ];

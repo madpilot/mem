@@ -1,0 +1,180 @@
+.help {
+  margin: 0 0 8px;
+  color: var(--secondary);
+  font-size: 0.8125rem;
+}
+
+.note {
+  color: var(--secondary);
+}
+
+.list {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--separator);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name {
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  color: var(--secondary);
+  font-size: 0.8125rem;
+}
+
+.agent {
+  overflow: hidden;
+  color: var(--secondary);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.confirm {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.primary,
+.secondary,
+.danger {
+  padding: 6px 12px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.primary {
+  border: none;
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.primary:disabled,
+.secondary:disabled,
+.danger:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.secondary {
+  border: 1px solid var(--separator);
+  background: none;
+  color: inherit;
+}
+
+.danger {
+  border: none;
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 10vh 16px 16px;
+  background: rgb(0 0 0 / 35%);
+  overflow-y: auto;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(480px, 100%);
+  padding: 20px;
+  border-radius: 10px;
+  background: var(--background);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 25%);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.label {
+  color: var(--secondary);
+  font-size: 0.8125rem;
+}
+
+.input {
+  padding: 7px 9px;
+  border: 1px solid var(--separator);
+  border-radius: 6px;
+  background: var(--background);
+  color: inherit;
+  font: inherit;
+}
+
+.error {
+  color: var(--danger);
+  font-size: 0.8125rem;
+}
+
+.categories {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  border: none;
+  overflow-y: auto;
+}
+
+.check,
+.depth0,
+.depth1,
+.depth2,
+.depth3,
+.depth4 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.depth1 {
+  padding-left: 20px;
+}
+
+.depth2 {
+  padding-left: 40px;
+}
+
+.depth3 {
+  padding-left: 60px;
+}
+
+.depth4 {
+  padding-left: 80px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

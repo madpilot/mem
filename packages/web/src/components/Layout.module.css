@@ -82,8 +82,11 @@
   padding-left: 64px;
 }
 
-.signOut {
+.foot {
   margin-top: auto;
+}
+
+.signOut {
   padding: 6px 10px;
   border: none;
   background: none;

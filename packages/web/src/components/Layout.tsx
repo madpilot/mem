@@ -5,7 +5,7 @@ import { useDependencies } from '../dependencies.js';
 import { LiveUpdates } from '../live.js';
 import { outline } from '../lists.js';
 import { useCategories, useOpenTasks, useToday } from '../queries.js';
-import { HashIcon, InboxIcon, TodayIcon, UpcomingIcon } from './Icons.js';
+import { HashIcon, InboxIcon, SettingsIcon, TodayIcon, UpcomingIcon } from './Icons.js';
 import styles from './Layout.module.css';
 import { Notice } from './Notice.js';
 import { TaskDetail } from './TaskDetail.js';
@@ -91,6 +91,14 @@ export const Layout = () => {
               </NavLink>
             </li>
           ))}
+        </ul>
+        <ul className={[styles.links, styles.foot].join(' ')}>
+          <li>
+            <NavLink to="/settings" className={linkClass}>
+              <SettingsIcon className={styles.icon} />
+              <span className={styles.name}>Settings</span>
+            </NavLink>
+          </li>
         </ul>
         <button type="button" className={styles.signOut} onClick={() => void signOut()}>
           Sign out

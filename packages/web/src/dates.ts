@@ -83,3 +83,9 @@ export const describeDate = (
       return `${day} ${new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone }).format(new Date(date.instant))}`;
   }
 };
+
+/** An instant as a date and time where the browser is, such as "1 Jan 2027, 9:00 am". */
+export const describeInstant = (instant: string, timeZone: string, locale?: string): string =>
+  new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(
+    new Date(instant),
+  );
