@@ -28,3 +28,26 @@ struct DayTextTests {
         #expect(text.rangeOfCharacter(from: .decimalDigits) != nil)
     }
 }
+
+@Suite("Alarm text")
+struct AlarmTextTests {
+    @Test("describes a reminder relative to the do date or deadline")
+    func relative() {
+        #expect(
+            AlarmText.describe(.relative(anchor: .doDate, offsetMinutes: -30))
+                == "30 min before the do date")
+        #expect(
+            AlarmText.describe(.relative(anchor: .deadline, offsetMinutes: 0))
+                == "At the deadline")
+        #expect(
+            AlarmText.describe(.relative(anchor: .doDate, offsetMinutes: 24 * 60))
+                == "1 day after the do date")
+    }
+
+    @Test("describes a location reminder")
+    func location() {
+        #expect(
+            AlarmText.describe(.location(placeId: "home", onArrival: true)) == "Arriving at a place"
+        )
+    }
+}

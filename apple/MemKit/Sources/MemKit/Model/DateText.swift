@@ -69,3 +69,33 @@ public enum TaskDateText {
         }
     }
 }
+
+/// Reminders as the task views describe them.
+public enum AlarmText {
+    public static func describe(_ trigger: AlarmItem.Trigger) -> String {
+        switch trigger {
+        case .at(let date):
+            return TaskDateText.describe(date)
+        case .relative(let anchor, let offsetMinutes):
+            let target = anchor == .doDate ? "do date" : "deadline"
+            if offsetMinutes == 0 {
+                return "At the \(target)"
+            }
+            let direction = offsetMinutes < 0 ? "before" : "after"
+            return "\(duration(abs(offsetMinutes))) \(direction) the \(target)"
+        case .location(_, let onArrival):
+            return onArrival ? "Arriving at a place" : "Leaving a place"
+        }
+    }
+
+    public static func duration(_ minutes: Int) -> String {
+        let days = minutes / (24 * 60)
+        if minutes % (24 * 60) == 0 {
+            return days == 1 ? "1 day" : "\(days) days"
+        }
+        if minutes % 60 == 0 {
+            return minutes == 60 ? "1 hour" : "\(minutes / 60) hours"
+        }
+        return "\(minutes) min"
+    }
+}

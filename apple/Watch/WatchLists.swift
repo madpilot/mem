@@ -61,6 +61,9 @@ struct WatchHomeView: View {
         .navigationDestination(for: WatchList.self) { list in
             WatchListView(list: list)
         }
+        .navigationDestination(for: WatchTaskRef.self) { ref in
+            WatchTaskDetail(ref: ref)
+        }
     }
 }
 
@@ -157,16 +160,15 @@ struct WatchListView: View {
     }
 }
 
-/// A task, with its priority's colour on the checkbox. Tapping it marks it done.
+/// A task, with its priority's colour on the checkbox. Tapping it opens the task; swiping marks
+/// it done.
 struct WatchTaskRow: View {
     @Environment(WatchModel.self) private var model
     let task: TaskItem
     var overdue = false
 
     var body: some View {
-        Button {
-            model.complete(task)
-        } label: {
+        NavigationLink(value: WatchTaskRef(id: task.id)) {
             HStack(spacing: 10) {
                 Image(systemName: "circle")
                     .foregroundStyle(WatchPriority.color(task.priority))
@@ -182,6 +184,11 @@ struct WatchTaskRow: View {
                 }
             }
         }
-        .accessibilityLabel("Mark \(task.title) as done")
+        .swipeActions(edge: .leading) {
+            Button("Done", systemImage: "checkmark") {
+                model.complete(task)
+            }
+            .tint(.green)
+        }
     }
 }
