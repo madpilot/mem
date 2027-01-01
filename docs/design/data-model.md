@@ -41,6 +41,7 @@ erDiagram
   categories |o--o{ categories : "parent of"
   categories ||--o{ tasks : contains
   tasks ||--o{ alarms : has
+  tasks |o--o{ tasks : "parent of"
   places |o--o{ alarms : "triggers"
 
   users {
@@ -67,10 +68,11 @@ erDiagram
     uuid id PK
     uuid user_id FK
     uuid category_id FK
+    uuid parent_task_id FK "null for top level"
     text title
     text notes
     smallint priority "1 to 4, default 3"
-    text position "fractional index within category and priority"
+    text position "fractional index within category and priority, or among siblings"
     date do_date
     time do_time
     timestamptz do_instant
@@ -161,6 +163,9 @@ clients ignore IDs that no longer match a live category.
 | `tasks` | Check: date-shape constraint on `do_*` and `deadline_*` | One shape per date |
 | `tasks` | Check: `recurrence_rule` and `recurrence_basis` are both null or both set, and `recurrence_basis in ('schedule', 'completion')` | Consistent recurrence. The server validates the RRULE syntax, because Postgres can't. |
 | `tasks` | Index `(user_id, category_id, priority, position)` where open | Category lists and Today ordering |
+| `tasks` | Foreign key `(user_id, parent_task_id)` to `tasks (user_id, id)`, setting `parent_task_id` null on delete | A parent is the same user's task. Purging its tombstone never fails. |
+| `tasks` | Check: `parent_task_id <> id` | A task isn't its own parent. One level of nesting and the shared category are kept by the server, because a check can't read another row. |
+| `tasks` | Index `(user_id, parent_task_id)` where live | A parent's sub-tasks |
 | `tasks` | Index `(user_id, do_date)`, `(user_id, deadline_date)` where open | Today queries |
 | `alarms` | Check: columns match `kind` | `absolute` uses `at_*`; `relative` uses `relative_*`; `location` uses `place_id` and `location_trigger` |
 | `places` | Check: `radius_m between 50 and 5000` | Usable geofence sizes |

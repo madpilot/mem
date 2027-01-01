@@ -28,12 +28,14 @@ type Executor = Kysely<Database> | Transaction<Database>;
 type RefParams = { id: string };
 type TodayQuery = operations['getToday']['parameters']['query'];
 type ListQuery = NonNullable<operations['listTasks']['parameters']['query']>;
+type CompleteQuery = NonNullable<operations['completeTask']['parameters']['query']>;
 
 /** Fields a task's field clocks track, named as the API names them. */
 type ClockedField =
   | 'title'
   | 'notes'
   | 'categoryId'
+  | 'parentTaskId'
   | 'priority'
   | 'position'
   | 'doDate'
@@ -45,6 +47,7 @@ const ALL_FIELDS: Array<ClockedField> = [
   'title',
   'notes',
   'categoryId',
+  'parentTaskId',
   'priority',
   'position',
   'doDate',
@@ -57,6 +60,12 @@ const MIN_SHORT_ID = 6;
 const FULL_ID_LENGTH = 36;
 
 const UNKNOWN_CATEGORY = badRequest('categoryId is not a category.');
+const UNKNOWN_PARENT = badRequest('parentTaskId is not a task.');
+const NESTED_PARENT = badRequest('parentTaskId is a sub-task. Sub-tasks go one level deep.');
+const HAS_SUBTASKS = badRequest("A task with sub-tasks can't become a sub-task.");
+const SUBTASK_CATEGORY = badRequest(
+  'A sub-task moves with its parent. Set parentTaskId to null to move it on its own.',
+);
 
 const isUniqueViolation = (error: unknown, constraint: string): boolean =>
   error instanceof pg.DatabaseError && error.code === '23505' && error.constraint === constraint;
@@ -335,6 +344,11 @@ export class TaskService {
             : await this.structured(trx, userId, body);
         await this.lockLiveCategory(trx, userId, draft.categoryId);
         const stamp = this.hlc.tick();
+        const position =
+          draft.position ??
+          (draft.parentTaskId === null
+            ? await this.endOfGroup(trx, userId, draft.categoryId, draft.priority)
+            : await this.endOfSiblings(trx, userId, draft.parentTaskId));
         const fieldClocks: FieldClocks = {};
         for (const field of draft.clocked) {
           fieldClocks[field] = stamp;
@@ -347,12 +361,11 @@ export class TaskService {
             ...(body.id === undefined ? {} : { id: body.id }),
             userId,
             categoryId: draft.categoryId,
+            parentTaskId: draft.parentTaskId,
             title: draft.title,
             notes: draft.notes,
             priority: draft.priority,
-            position:
-              draft.position ??
-              (await this.endOfGroup(trx, userId, draft.categoryId, draft.priority)),
+            position,
             doDate: doDate.date,
             doTime: doDate.time,
             doInstant: doDate.instant,
@@ -399,7 +412,23 @@ export class TaskService {
         changes.notes = patch.notes;
         changed.add('notes');
       }
-      const categoryId = patch.categoryId ?? current.categoryId;
+      const parentTaskId =
+        patch.parentTaskId === undefined ? current.parentTaskId : patch.parentTaskId;
+      let categoryId = patch.categoryId ?? current.categoryId;
+      if (parentTaskId !== current.parentTaskId) {
+        changes.parentTaskId = parentTaskId;
+        changed.add('parentTaskId');
+      }
+      if (parentTaskId !== null) {
+        if (changed.has('parentTaskId')) {
+          if (await this.hasSubTasks(trx, userId, current.id)) {
+            throw HAS_SUBTASKS;
+          }
+          categoryId = (await this.lockParent(trx, userId, current.id, parentTaskId)).categoryId;
+        } else if (categoryId !== current.categoryId) {
+          throw SUBTASK_CATEGORY;
+        }
+      }
       if (categoryId !== current.categoryId) {
         await this.lockLiveCategory(trx, userId, categoryId);
         changes.categoryId = categoryId;
@@ -411,10 +440,17 @@ export class TaskService {
         changed.add('priority');
       }
       // A task that changes group goes to the end of its new one unless the client placed it.
+      // Sub-tasks are ordered among their siblings whatever their priority.
       if (patch.position !== undefined && patch.position !== current.position) {
         changes.position = patch.position;
         changed.add('position');
-      } else if (changed.has('categoryId') || changed.has('priority')) {
+      } else if (parentTaskId !== null && changed.has('parentTaskId')) {
+        changes.position = await this.endOfSiblings(trx, userId, parentTaskId);
+        changed.add('position');
+      } else if (
+        parentTaskId === null &&
+        (changed.has('parentTaskId') || changed.has('categoryId') || changed.has('priority'))
+      ) {
         changes.position = await this.endOfGroup(trx, userId, categoryId, priority);
         changed.add('position');
       }
@@ -437,25 +473,27 @@ export class TaskService {
         changed.add('deadline');
       }
 
+      if (changed.has('categoryId')) {
+        await this.updateSubTasks(trx, userId, current.id, { categoryId }, ['categoryId']);
+      }
       return this.write(trx, userId, current, changes, changed);
     });
   }
 
-  async completeTask(request: FastifyRequest<{ Params: RefParams }>) {
+  async completeTask(request: FastifyRequest<{ Params: RefParams; Querystring: CompleteQuery }>) {
     const { userId } = this.auth.principalOf(request);
+    const { subtasks = false } = request.query;
     return this.db.transaction().execute(async (trx) => {
       await lockUserWrites(trx, userId);
       const current = await findTask(trx, userId, request.params.id, true);
+      const completedAt = this.clock();
+      if (subtasks) {
+        await this.updateSubTasks(trx, userId, current.id, { completedAt }, ['completedAt'], true);
+      }
       if (current.completedAt !== null) {
         return this.presentOne(trx, userId, current);
       }
-      return this.write(
-        trx,
-        userId,
-        current,
-        { completedAt: this.clock() },
-        new Set(['completedAt']),
-      );
+      return this.write(trx, userId, current, { completedAt }, new Set(['completedAt']));
     });
   }
 
@@ -477,18 +515,25 @@ export class TaskService {
       await lockUserWrites(trx, userId);
       const current = await findTask(trx, userId, request.params.id, true);
       const deletedAt = this.clock();
-      await trx
+      // Its sub-tasks go with it, and every alarm on them becomes a tombstone too, so devices
+      // stop scheduling them.
+      const deleted = await trx
         .updateTable('tasks')
         .set({ deletedAt })
         .where('userId', '=', userId)
-        .where('id', '=', current.id)
+        .where('deletedAt', 'is', null)
+        .where((eb) => eb.or([eb('id', '=', current.id), eb('parentTaskId', '=', current.id)]))
+        .returning('id')
         .execute();
-      // Its alarms become tombstones too, so devices stop scheduling them.
       await trx
         .updateTable('alarms')
         .set({ deletedAt })
         .where('userId', '=', userId)
-        .where('taskId', '=', current.id)
+        .where(
+          'taskId',
+          'in',
+          deleted.map((row) => row.id),
+        )
         .where('deletedAt', 'is', null)
         .execute();
     });
@@ -561,6 +606,7 @@ export class TaskService {
       id: row.id,
       shortId: prefixes.get(row.id) ?? row.id,
       categoryId: row.categoryId,
+      parentTaskId: row.parentTaskId,
       title: row.title,
       notes: row.notes,
       priority: row.priority,
@@ -586,11 +632,17 @@ export class TaskService {
     if (body.position !== undefined) {
       assertValidPosition(body.position);
     }
-    const categoryId = body.categoryId ?? (await this.inboxId(trx, userId));
+    const parentTaskId = body.parentTaskId ?? null;
+    // A sub-task lives in its parent's category, whatever the body asked for.
+    const categoryId =
+      parentTaskId === null
+        ? (body.categoryId ?? (await this.inboxId(trx, userId)))
+        : (await this.lockParent(trx, userId, body.id ?? null, parentTaskId)).categoryId;
     return {
       title: body.title,
       notes: body.notes ?? null,
       categoryId,
+      parentTaskId,
       priority: body.priority ?? DEFAULT_PRIORITY,
       position: body.position ?? null,
       doDate: body.doDate ?? null,
@@ -627,6 +679,7 @@ export class TaskService {
       title: title === '' ? body.rawInput : title,
       notes: null,
       categoryId: parsed.categoryId ?? (await this.inboxId(trx, userId)),
+      parentTaskId: null,
       priority: parsed.priority,
       position: null,
       doDate: fromParsedDate(parsed.doDate),
@@ -668,6 +721,95 @@ export class TaskService {
     }
   }
 
+  // Locked FOR SHARE so the parent can't be deleted, or made a sub-task itself, until this commits.
+  private async lockParent(
+    trx: Transaction<Database>,
+    userId: string,
+    taskId: string | null,
+    parentTaskId: string,
+  ): Promise<TaskRow> {
+    if (parentTaskId === taskId) {
+      throw NESTED_PARENT;
+    }
+    const parent = await trx
+      .selectFrom('tasks')
+      .selectAll()
+      .where('userId', '=', userId)
+      .where('id', '=', parentTaskId)
+      .where('deletedAt', 'is', null)
+      .forShare()
+      .executeTakeFirst();
+    if (parent === undefined) {
+      throw UNKNOWN_PARENT;
+    }
+    if (parent.parentTaskId !== null) {
+      throw NESTED_PARENT;
+    }
+    return parent;
+  }
+
+  private async hasSubTasks(executor: Executor, userId: string, taskId: string): Promise<boolean> {
+    const child = await executor
+      .selectFrom('tasks')
+      .select('id')
+      .where('userId', '=', userId)
+      .where('parentTaskId', '=', taskId)
+      .where('deletedAt', 'is', null)
+      .executeTakeFirst();
+    return child !== undefined;
+  }
+
+  /**
+   * Writes the same change to each of a task's live sub-tasks, with a fresh stamp on each field,
+   * so devices take the server's value. `openOnly` leaves completed sub-tasks alone.
+   */
+  private async updateSubTasks(
+    trx: Transaction<Database>,
+    userId: string,
+    parentTaskId: string,
+    changes: Updateable<TasksTable>,
+    fields: Array<ClockedField>,
+    openOnly = false,
+  ): Promise<void> {
+    let query = trx
+      .selectFrom('tasks')
+      .select(['id', 'fieldClocks'])
+      .where('userId', '=', userId)
+      .where('parentTaskId', '=', parentTaskId)
+      .where('deletedAt', 'is', null);
+    if (openOnly) {
+      query = query.where('completedAt', 'is', null);
+    }
+    for (const child of await query.forUpdate().execute()) {
+      const stamp = this.hlc.tick(Object.values(child.fieldClocks));
+      const fieldClocks: FieldClocks = { ...child.fieldClocks };
+      for (const field of fields) {
+        fieldClocks[field] = stamp;
+      }
+      await trx
+        .updateTable('tasks')
+        .set({ ...changes, fieldClocks })
+        .where('userId', '=', userId)
+        .where('id', '=', child.id)
+        .execute();
+    }
+  }
+
+  private async endOfSiblings(
+    executor: Executor,
+    userId: string,
+    parentTaskId: string,
+  ): Promise<string> {
+    const last = await executor
+      .selectFrom('tasks')
+      .select((eb) => eb.fn.max<string | null>(sql<string>`position COLLATE "C"`).as('position'))
+      .where('userId', '=', userId)
+      .where('parentTaskId', '=', parentTaskId)
+      .where('deletedAt', 'is', null)
+      .executeTakeFirst();
+    return generateKeyBetween(last?.position ?? null, null);
+  }
+
   private async endOfGroup(
     executor: Executor,
     userId: string,
@@ -703,6 +845,7 @@ type TaskDraft = {
   title: string;
   notes: string | null;
   categoryId: string;
+  parentTaskId: string | null;
   priority: number;
   position: string | null;
   doDate: TaskDate | null;
