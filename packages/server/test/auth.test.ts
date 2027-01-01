@@ -8,15 +8,15 @@ import type { TestDatabase } from './support/postgres.js';
 import { ORIGIN, OWNER_PASSWORD, startServer } from './support/server.js';
 import type { TestServer } from './support/server.js';
 
-const DESKTOP_REDIRECT = 'http://127.0.0.1:5555/oauth/callback';
+const REDIRECT = 'au.id.eftos.myles.mem:/oauth/callback';
 
 type NativeClient = {
   id: string;
   redirectUri: string;
 };
 
-const DESKTOP: NativeClient = { id: 'mem-desktop', redirectUri: DESKTOP_REDIRECT };
-const IOS: NativeClient = { id: 'mem-ios', redirectUri: 'com.madpilot.mem:/oauth/callback' };
+const MAC: NativeClient = { id: 'mem-macos', redirectUri: REDIRECT };
+const IOS: NativeClient = { id: 'mem-ios', redirectUri: 'au.id.eftos.myles.mem:/oauth/callback' };
 
 let database: TestDatabase;
 let server: TestServer;
@@ -58,7 +58,7 @@ const tokens = async (form: Record<string, string>) => {
 const authorizationUrl = (
   challenge: Pkce | undefined,
   scope = 'tasks:read tasks:write',
-  client = DESKTOP,
+  client = MAC,
 ) => {
   const params = new URLSearchParams({
     client_id: client.id,
@@ -84,7 +84,7 @@ const signIn = async (session: Browser, interaction: string, code = server.nextT
 };
 
 /** Runs the whole authorization code flow and returns the code sent to the redirect URI. */
-const authorize = async (challenge: Pkce, scope?: string, client = DESKTOP): Promise<URL> => {
+const authorize = async (challenge: Pkce, scope?: string, client = MAC): Promise<URL> => {
   const session = browser();
   const interaction = location(await session.get(authorizationUrl(challenge, scope, client)));
   const resumeAfterLogin = await signIn(session, interaction);
@@ -93,7 +93,7 @@ const authorize = async (challenge: Pkce, scope?: string, client = DESKTOP): Pro
   return new URL(location(await session.get(resumeAfterConsent)));
 };
 
-const exchange = async (challenge: Pkce, scope?: string, client = DESKTOP) => {
+const exchange = async (challenge: Pkce, scope?: string, client = MAC) => {
   const callback = await authorize(challenge, scope, client);
   return tokens({
     grant_type: 'authorization_code',
@@ -198,8 +198,8 @@ describe('the authorization code flow', () => {
       const result = await tokens({
         grant_type: 'authorization_code',
         code: callback.searchParams.get('code') ?? '',
-        redirect_uri: DESKTOP_REDIRECT,
-        client_id: 'mem-desktop',
+        redirect_uri: REDIRECT,
+        client_id: 'mem-macos',
         code_verifier: pkce().verifier,
       });
 
@@ -218,7 +218,7 @@ describe('the consent page', () => {
 
     const page = (await session.get(consent)).body;
 
-    expect(page).toContain('mem desktop');
+    expect(page).toContain('mem for Mac');
     expect(page).toContain('Read your tasks, categories, places and focus profiles');
     expect(page).toContain('Create, rename, move and delete categories and focus profiles');
     expect(page).not.toContain('Create, change, complete and delete tasks');
@@ -351,7 +351,7 @@ describe('refresh tokens', () => {
   });
 
   const refresh = (refreshToken: string) =>
-    tokens({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: 'mem-desktop' });
+    tokens({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: 'mem-macos' });
 
   it('rotates on every use', async () => {
     const second = await refresh(first.refresh_token);
@@ -458,10 +458,10 @@ describe('dynamic client registration', () => {
       { token_endpoint_auth_method: 'client_secret_basic' },
       'invalid_client_metadata',
     ],
-    ["one of mem's own names", { client_name: 'mem desktop' }, 'invalid_client_metadata'],
+    ["one of mem's own names", { client_name: 'mem for Mac' }, 'invalid_client_metadata'],
     [
       "one of mem's own names in another case",
-      { client_name: 'MEM   Desktop' },
+      { client_name: 'MEM   for  mac' },
       'invalid_client_metadata',
     ],
   ])('refuses a registration asking for %s', async (_case, metadata, error) => {

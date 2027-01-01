@@ -3,16 +3,16 @@ import type { Pkce } from './http.js';
 import { ORIGIN, OWNER_PASSWORD } from './server.js';
 import type { TestServer } from './server.js';
 
-const REDIRECT_URI = 'http://127.0.0.1:5555/oauth/callback';
+const REDIRECT_URI = 'au.id.eftos.myles.mem:/oauth/callback';
 
-/** Starts the desktop client's authorization code flow, returning the interaction URL. */
+/** Starts the Mac client's authorization code flow, returning the interaction URL. */
 export const startAuthorization = async (
   session: Browser,
   scope = 'tasks:read',
   challenge: Pkce = pkce(),
 ): Promise<string> => {
   const params = new URLSearchParams({
-    client_id: 'mem-desktop',
+    client_id: 'mem-macos',
     response_type: 'code',
     redirect_uri: REDIRECT_URI,
     scope,
@@ -58,7 +58,7 @@ export const issueTokens = async (server: TestServer, scope: string): Promise<Is
       grant_type: 'authorization_code',
       code: callback.searchParams.get('code') ?? '',
       redirect_uri: REDIRECT_URI,
-      client_id: 'mem-desktop',
+      client_id: 'mem-macos',
       code_verifier: challenge.verifier,
     },
     null,

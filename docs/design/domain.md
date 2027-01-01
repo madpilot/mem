@@ -112,7 +112,7 @@ Today is sorted by:
 Today has no manual ordering of its own. Overdue tasks are marked, but they don't sort ahead of
 others.
 
-The widgets (including CarPlay), complication, CLI, web app, Electron app and MCP all use this
+The widgets (including CarPlay), complication, CLI, web app, Mac app and MCP all use this
 exact definition. On the iPhone and Watch, the active focus profile removes its hidden categories
 from it.
 
@@ -149,8 +149,8 @@ Further rules:
 
 There is one implementation, in TypeScript, built on chrono-node:
 
-- The server, web app, Electron app, CLI and MCP import it directly.
-- iOS runs the same bundle in JavaScriptCore.
+- The server, web app, CLI and MCP import it directly.
+- iOS and macOS run the same bundle in JavaScriptCore.
 - watchOS has no JavaScriptCore. The Watch saves the raw text, the instant it was entered and the
   time zone, and the server parses it at the next sync. See [Sync](sync.md#deferred-parsing).
 

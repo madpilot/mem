@@ -5,8 +5,13 @@ public struct OAuthClient: Sendable {
     /// Sends one HTTP request. A seam for tests; the default is `URLSession.shared`.
     public typealias Send = @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
-    public static let iOSClientId = "mem-ios"
-    public static let iOSRedirectURI = URL(string: "com.madpilot.mem:/oauth/callback")!
+    /// Each platform signs in as its own client, so the server's grants list names the device.
+    #if os(macOS)
+        public static let appClientId = "mem-macos"
+    #else
+        public static let appClientId = "mem-ios"
+    #endif
+    public static let appRedirectURI = URL(string: "au.id.eftos.myles.mem:/oauth/callback")!
     public static let appScope = "tasks:read tasks:write categories:write"
 
     public let server: URL
@@ -16,8 +21,8 @@ public struct OAuthClient: Sendable {
 
     public init(
         server: URL,
-        clientId: String = OAuthClient.iOSClientId,
-        redirectURI: URL = OAuthClient.iOSRedirectURI,
+        clientId: String = OAuthClient.appClientId,
+        redirectURI: URL = OAuthClient.appRedirectURI,
         send: @escaping Send = { try await URLSession.shared.data(for: $0) }
     ) {
         self.server = server

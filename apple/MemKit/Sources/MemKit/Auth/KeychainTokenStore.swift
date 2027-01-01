@@ -6,7 +6,7 @@ public struct KeychainTokenStore: TokenStore {
     private let service: String
     private let accessGroup: String?
 
-    public init(service: String = "com.madpilot.mem.tokens", accessGroup: String? = nil) {
+    public init(service: String = "au.id.eftos.myles.mem.tokens", accessGroup: String? = nil) {
         self.service = service
         self.accessGroup = accessGroup
     }

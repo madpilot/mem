@@ -1,9 +1,9 @@
 # Sync
 
-The iOS app and the Watch app are offline-first. Each keeps a full local copy of the user's
+The iPhone, iPad, Mac and Watch apps are offline-first. Each keeps a full local copy of the user's
 categories, tasks, alarms, places and focus profiles, and syncs with the server through a change feed. The web
-app, Electron app, CLI and MCP are online-only and don't use this protocol for writes. The web
-and Electron apps do use the change feed and the [realtime change stream](#realtime-change-stream)
+app, CLI and MCP are online-only and don't use this protocol for writes. The web app does use
+the change feed and the [realtime change stream](#realtime-change-stream)
 to stay current.
 
 ## Why offline-first
@@ -179,7 +179,7 @@ could run more than one replica.
 | iOS, foreground | WebSocket. Falls back to polling every 60 seconds when Low Power Mode is on. |
 | iOS, background | No socket, because iOS suspends it. Silent pushes and background app refresh, as before. |
 | Watch | No socket. watchOS limits low-level networking, including `URLSessionWebSocketTask`, to apps with an active audio session. Silent pushes, background refresh, and a pull when the app opens. |
-| Electron | WebSocket while running, with polling as the fallback. |
+| Mac | WebSocket while running, with polling as the fallback. |
 | Web | WebSocket while the tab is open, with polling as the fallback. |
 | CLI, MCP | None. Each command or tool call reads fresh data. |
 

@@ -18,14 +18,14 @@
   so that adding them later is not a breaking API change. See [Domain](domain.md#recurrence-reserved).
 - Tags or labels. A task belongs to exactly one category.
 - Web Push. The web app is for viewing and editing only.
-- Offline support on the web, desktop or CLI clients.
+- Offline support on the web or CLI clients.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
   subgraph Apple["Apple devices (offline-first)"]
-    iOS["iOS app"]
+    iOS["iPhone, iPad and Mac apps"]
     Widget["Widget"]
     Intents["Siri / App Intents"]
     Watch["watchOS app + complications"]
@@ -38,7 +38,6 @@ flowchart LR
 
   subgraph Online["Online-only clients"]
     Web["Web app (React)"]
-    Desktop["Electron (macOS, Linux)"]
     CLI["CLI"]
     MCPClient["MCP clients"]
   end
@@ -56,7 +55,6 @@ flowchart LR
   Watch -->|"/v1/changes"| Proxy
   Watch -.->|"WatchConnectivity fallback"| iOS
   Web -->|"session cookie"| Proxy
-  Desktop --> Proxy
   CLI --> Proxy
   MCPClient -->|"/mcp"| Proxy
   Server -->|"TLS verify-full"| DB
@@ -73,12 +71,12 @@ no network. The other clients are online-only and call the API directly.
 
 | Area | Choice | Rejected alternative and why |
 | --- | --- | --- |
-| Server language | TypeScript on Node | — Shares generated types with web, CLI, Electron and MCP. |
+| Server language | TypeScript on Node | — Shares generated types with web, CLI and MCP. |
 | Database | Postgres on a separate host | SQLite: simpler, but you already run Postgres. |
 | Query layer | Kysely | An ORM: hides SQL the sync engine needs to control. |
 | API contract | Spec-first OpenAPI | Code-first: the spec drifts towards whatever the server happens to do. |
-| Apple clients | Native SwiftUI, iOS 26 and watchOS 26 | React Native or Flutter: widgets, complications, App Intents, Focus filters, geofencing and AlarmKit all need native code anyway. |
-| Desktop | Electron wrapping the web app | Tauri: smaller, but Electron was preferred. Native macOS: a second UI codebase. |
+| Apple clients | Native SwiftUI, iOS 26, macOS 26 and watchOS 26 | React Native or Flutter: widgets, complications, App Intents, Focus filters, geofencing and AlarmKit all need native code anyway. |
+| Desktop | Native SwiftUI on macOS, sharing its UI with iOS through `MemUI` | Electron wrapping the web app: online-only, and a third UI to keep up. Mac Catalyst: an iPad app on the Mac. |
 | Web | React SPA behind a backend-for-frontend (BFF) | Tokens in the browser: exposed to XSS. |
 | Auth | Built-in OAuth 2.1 authorization server (`oidc-provider`) | External IdP: another service to run and integrate, for one user. |
 | Parser | One TypeScript implementation | A Swift port: two parsers drift. |
@@ -96,7 +94,9 @@ no network. The other clients are online-only and call the API directly.
 | iPhone | SwiftUI app, widgets, App Intents | Yes | Local notifications and AlarmKit |
 | CarPlay | The iPhone's small Today widget, on the CarPlay widget screen | Yes | Through the iPhone |
 | Apple Watch | SwiftUI app, complications | Yes | Mirrors iPhone notifications |
-| macOS, Linux | Electron | No | Local notifications while running |
+| iPad | The iPhone app, with the split layout when wide | Yes | Local notifications |
+| Mac | SwiftUI app, widgets | Yes | Local notifications |
+| Linux | The web app | No | None |
 | Browser | React SPA | No | None |
 | Terminal | CLI | No | None |
 | AI assistants | Remote MCP server | No | None |
@@ -106,5 +106,5 @@ no network. The other clients are online-only and call the API directly.
 1. OpenAPI document, server, parser and CLI. The CLI is the cheapest way to exercise the API.
 2. iOS app with sync, notifications and the widget.
 3. Watch app and complications, Siri, Focus filters, location reminders and AlarmKit.
-4. Web app and Electron desktop app.
+4. Mac and iPad apps, then the web app.
 5. MCP server.

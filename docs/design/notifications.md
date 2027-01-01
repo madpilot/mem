@@ -23,14 +23,14 @@ visible notification.
 | --- | --- |
 | iPhone | `UNUserNotificationCenter` for normal alarms. AlarmKit for priority alarms. `CLMonitor` for location alarms. |
 | Watch | Mirrors iPhone notifications through the system. Schedules nothing itself. |
-| Electron | Keeps an in-memory schedule while the app runs, and posts system notifications. |
+| Mac | `UNUserNotificationCenter`, as on the iPhone. Location alarms fire only on the iPhone. |
 | Web, CLI, MCP | No alarms. |
 
 Rejected: visible notifications pushed from the server through APNs. That needs a network
 connection at the moment the alarm is due, and an alarm that depends on the network isn't
 reliable.
 
-The cost of local scheduling is that the iPhone and the Electron app can both fire for the same
+The cost of local scheduling is that the iPhone and the Mac can both fire for the same
 alarm. That's acceptable: they're often in different places, and dismissing or snoozing on one
 syncs to the other.
 
@@ -42,7 +42,7 @@ one-time permission prompt.
 Rejected: Critical Alerts. They need an entitlement that Apple grants only for health, safety and
 security apps, which a todo app won't get.
 
-On Electron, a priority alarm is an ordinary notification marked urgent where the OS supports it.
+AlarmKit is iOS-only, so on the Mac a priority alarm is a time-sensitive notification.
 
 ## Snooze
 

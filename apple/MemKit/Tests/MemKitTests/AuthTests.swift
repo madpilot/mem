@@ -39,8 +39,8 @@ struct OAuthClientTests {
         #expect(components.path == "/oauth/auth")
         #expect(
             query == [
-                "client_id": "mem-ios", "response_type": "code",
-                "redirect_uri": "com.madpilot.mem:/oauth/callback",
+                "client_id": OAuthClient.appClientId, "response_type": "code",
+                "redirect_uri": "au.id.eftos.myles.mem:/oauth/callback",
                 "scope": "tasks:read tasks:write categories:write", "state": "s1",
                 "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
                 "code_challenge_method": "S256",
@@ -53,14 +53,14 @@ struct OAuthClientTests {
 
         @Test("returns the code when the state matches")
         func matches() throws {
-            let url = URL(string: "com.madpilot.mem:/oauth/callback?code=c1&state=s1")!
+            let url = URL(string: "au.id.eftos.myles.mem:/oauth/callback?code=c1&state=s1")!
 
             #expect(try client.code(from: url, state: "s1") == "c1")
         }
 
         @Test("refuses a callback for another sign-in")
         func mismatch() {
-            let url = URL(string: "com.madpilot.mem:/oauth/callback?code=c1&state=other")!
+            let url = URL(string: "au.id.eftos.myles.mem:/oauth/callback?code=c1&state=other")!
 
             #expect(throws: AuthError.self) { try client.code(from: url, state: "s1") }
         }
@@ -69,7 +69,7 @@ struct OAuthClientTests {
         func denied() {
             let url = URL(
                 string:
-                    "com.madpilot.mem:/oauth/callback?error=access_denied&error_description=No%20thanks&state=s1"
+                    "au.id.eftos.myles.mem:/oauth/callback?error=access_denied&error_description=No%20thanks&state=s1"
             )!
 
             #expect(throws: AuthError.refused("No thanks")) {
@@ -91,7 +91,8 @@ struct OAuthClientTests {
             tokenServer.sentForms == [
                 [
                     "grant_type": "authorization_code", "code": "c1",
-                    "redirect_uri": "com.madpilot.mem:/oauth/callback", "client_id": "mem-ios",
+                    "redirect_uri": "au.id.eftos.myles.mem:/oauth/callback",
+                    "client_id": OAuthClient.appClientId,
                     "code_verifier": "v+1",
                 ]
             ])

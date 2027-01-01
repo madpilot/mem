@@ -12,7 +12,7 @@ OpenAPI document defines.
 | [API](api.md) | OpenAPI conventions and the endpoint map |
 | [Sync](sync.md) | Offline-first sync protocol and conflict rules |
 | [Notifications and alarms](notifications.md) | Alarms, AlarmKit, snooze, location reminders, Focus filters |
-| [Clients](clients.md) | iOS, watchOS, widgets, Siri, Electron, web, CLI, MCP |
+| [Clients](clients.md) | iPhone, iPad, Mac, watchOS, widgets, Siri, web, CLI, MCP |
 | [Security](security.md) | OAuth, login, tokens, scopes, deployment hardening |
 | [Testing and delivery](testing-and-delivery.md) | Test strategy, repository layout, CI, phases |
 | [Open questions](open-questions.md) | Decisions still to make, and assumptions made while writing these documents |

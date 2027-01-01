@@ -154,7 +154,7 @@ describe('loadServerConfig', () => {
       expect(subject().apns).toMatchObject({
         keyId: 'KEY1234567',
         teamId: 'TEAM123456',
-        topic: 'com.madpilot.mem',
+        topic: 'au.id.eftos.myles.mem',
       });
     });
 

@@ -33,9 +33,9 @@ const browser = () => new Browser(server.app, ORIGIN);
 
 const startAuthorization = async (session: Browser): Promise<string> => {
   const params = new URLSearchParams({
-    client_id: 'mem-desktop',
+    client_id: 'mem-macos',
     response_type: 'code',
-    redirect_uri: 'http://127.0.0.1:5555/oauth/callback',
+    redirect_uri: 'au.id.eftos.myles.mem:/oauth/callback',
     scope: 'tasks:read',
     code_challenge: pkce().challenge,
     code_challenge_method: 'S256',
