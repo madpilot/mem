@@ -473,6 +473,7 @@ private struct SearchResults: View {
                 ContentUnavailableView.search(text: query)
             }
         }
+        .selectionMode(taskIds: tasks.map(\.id))
     }
 }
 
@@ -492,6 +493,7 @@ struct CategoryTasksView: View {
             }
         }
         .refreshable { await model.sync() }
+        .selectionMode(taskIds: tasks.map(\.id))
         .navigationTitle(category.name)
         .navigationSubtitle(TaskCount.describe(tasks.count))
     }

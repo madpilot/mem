@@ -10,13 +10,20 @@ struct TaskRow: View {
     /// Leaves out the do date where a section header already names the day.
     var hidesDoDate = false
     @State private var scheduling = false
+    @State private var choosingDeadline = false
 
     var body: some View {
+        let selecting = model.selection != nil
+        let isSelected = model.selection?.contains(task.id) ?? false
         HStack(alignment: .top, spacing: 12) {
-            CheckCircle(priority: task.priority, isCompleted: task.isCompleted) {
-                model.toggle(task)
+            if selecting {
+                SelectCircle(isSelected: isSelected)
+            } else {
+                CheckCircle(priority: task.priority, isCompleted: task.isCompleted) {
+                    model.toggle(task)
+                }
+                .labelStyle(.iconOnly)
             }
-            .labelStyle(.iconOnly)
             VStack(alignment: .leading, spacing: 3) {
                 Text(task.title)
                     .strikethrough(task.isCompleted)
@@ -32,27 +39,65 @@ struct TaskRow: View {
         }
         .padding(.vertical, 4)
         .contentShape(.rect)
-        .onTapGesture { model.editing = AppModel.EditingTask(id: task.id) }
-        .swipeActions(edge: .leading) {
-            Button(task.isCompleted ? "Not Done" : "Done", systemImage: "checkmark") {
-                model.toggle(task)
+        .onTapGesture {
+            if selecting {
+                model.toggleSelected(task.id)
+            } else {
+                model.editing = AppModel.EditingTask(id: task.id)
             }
-            .labelStyle(.iconOnly)
-            .tint(Theme.today)
+        }
+        .listRowBackground(isSelected ? Color(.systemGray5) : nil)
+        .swipeActions(edge: .leading) {
+            if !selecting {
+                Button(task.isCompleted ? "Not Done" : "Done", systemImage: "checkmark") {
+                    model.toggle(task)
+                }
+                .labelStyle(.iconOnly)
+                .tint(Theme.today)
+            }
         }
         .swipeActions(edge: .trailing) {
-            Button("Delete", systemImage: "trash", role: .destructive) { model.delete(task) }
-                .labelStyle(.iconOnly)
-                .tint(.red)
-            Button("Schedule", systemImage: "calendar") { scheduling = true }
-                .labelStyle(.iconOnly)
-                .tint(.purple)
+            if !selecting {
+                Button("Delete", systemImage: "trash", role: .destructive) { model.delete(task) }
+                    .labelStyle(.iconOnly)
+                    .tint(.red)
+                Button("Schedule", systemImage: "calendar") { scheduling = true }
+                    .labelStyle(.iconOnly)
+                    .tint(.purple)
+            }
+        }
+        .contextMenu {
+            if !selecting {
+                menu
+            }
         }
         .sheet(isPresented: $scheduling) {
             ScheduleSheet(title: "Do Date", date: task.doDate) { date in
                 model.edit(task.id, .doDate(date))
             }
         }
+        .sheet(isPresented: $choosingDeadline) {
+            ScheduleSheet(title: "Deadline", date: task.deadline) { date in
+                model.edit(task.id, .deadline(date))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var menu: some View {
+        Button("Select Task", systemImage: "checkmark.circle") { model.startSelecting(task.id) }
+        Divider()
+        Button("Schedule", systemImage: "calendar") { scheduling = true }
+        Menu("Move To…", systemImage: "arrow.right.circle") {
+            CategoryPicker(selection: task.categoryId) { model.edit(task.id, .category($0)) }
+        }
+        Button("Deadline", systemImage: "flag.checkered") { choosingDeadline = true }
+        Menu("Priority", systemImage: "flag") {
+            PriorityPicker(selection: task.priority) { model.edit(task.id, .priority($0)) }
+        }
+        Divider()
+        Button("Duplicate Task", systemImage: "plus.square.on.square") { model.duplicate(task) }
+        Button("Delete Task", systemImage: "trash", role: .destructive) { model.delete(task) }
     }
 
     @ViewBuilder
@@ -111,6 +156,27 @@ struct CheckCircle: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isCompleted ? "Mark as not done" : "Mark as done")
+    }
+}
+
+/// The circle a row shows in selection mode, filled and ticked when the task is picked.
+private struct SelectCircle: View {
+    let isSelected: Bool
+
+    var body: some View {
+        ZStack {
+            if isSelected {
+                Circle().fill(Theme.accent)
+                Image(systemName: "checkmark")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.white)
+            } else {
+                Circle().strokeBorder(.tertiary, lineWidth: 1.5)
+            }
+        }
+        .frame(width: 22, height: 22)
+        .padding(.top, 1)
+        .accessibilityLabel(isSelected ? "Selected" : "Not selected")
     }
 }
 

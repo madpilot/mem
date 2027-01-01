@@ -40,6 +40,7 @@ struct TodayView: View {
             }
         }
         .refreshable { await model.sync() }
+        .selectionMode(taskIds: model.today.map(\.id))
         .navigationTitle("Today")
         .navigationSubtitle(TaskCount.describe(model.today.count))
     }

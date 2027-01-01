@@ -43,6 +43,44 @@ struct EditingTests {
         }
     }
 
+    @Suite("Duplicating")
+    struct DuplicateTests {
+        let base = AgendaTests()
+
+        @Test("copies a task's fields and alarms to a new open task")
+        func copy() throws {
+            let store = try base.store()
+            try base.task(store, "task")
+            try store.edit(taskId: "task", .notes("Bring the ladder"))
+            try store.edit(taskId: "task", .priority(1))
+            try store.edit(taskId: "task", .deadline(.floatingDate(date: "2027-01-05")))
+            try store.addAlarm(
+                taskId: "task", trigger: .relative(anchor: .deadline, offsetMinutes: -60),
+                isPriority: true)
+            try store.complete(taskId: "task")
+
+            let id = try #require(try store.duplicateTask(id: "task"))
+
+            let original = try #require(try store.task(id: "task"))
+            let copy = try #require(try store.task(id: id))
+            #expect(copy.title == original.title)
+            #expect(copy.notes == "Bring the ladder")
+            #expect(copy.priority == 1)
+            #expect(copy.categoryId == original.categoryId)
+            #expect(copy.doDate == original.doDate)
+            #expect(copy.deadline == .floatingDate(date: "2027-01-05"))
+            #expect(!copy.isCompleted)
+            let alarm = try #require(try store.alarms(forTask: id).first)
+            #expect(alarm.trigger == .relative(anchor: .deadline, offsetMinutes: -60))
+            #expect(alarm.isPriority)
+        }
+
+        @Test("does nothing for a task that isn't there")
+        func missing() throws {
+            #expect(try base.store().duplicateTask(id: "nope") == nil)
+        }
+    }
+
     @Suite("Alarms")
     struct AlarmEditTests {
         let base = AgendaTests()

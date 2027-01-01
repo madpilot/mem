@@ -43,6 +43,32 @@ extension MemStore {
         try write(.task, id: taskId, fields: [field: value])
     }
 
+    /// Copies an open task with its fields and alarms. Returns the copy's ID. The server places the
+    /// copy at the end of its priority, and a completed task's copy starts open.
+    @discardableResult
+    public func duplicateTask(id: String, as newId: String = UUID().uuidString.lowercased())
+        throws -> String?
+    {
+        guard let task = try task(id: id) else { return nil }
+        var fields: [String: JSONValue] = [
+            "title": .string(task.title),
+            "priority": .number(Double(task.priority)),
+            "doDate": try task.doDate.map(JSONValue.init(encoding:)) ?? .null,
+            "deadline": try task.deadline.map(JSONValue.init(encoding:)) ?? .null,
+        ]
+        if let categoryId = task.categoryId {
+            fields["categoryId"] = .string(categoryId)
+        }
+        if let notes = task.notes, !notes.isEmpty {
+            fields["notes"] = .string(notes)
+        }
+        try write(.task, id: newId, fields: fields)
+        for alarm in try alarms(forTask: id) {
+            try addAlarm(taskId: newId, trigger: alarm.trigger, isPriority: alarm.isPriority)
+        }
+        return newId
+    }
+
     /// A task's alarms, in no particular order.
     public func alarms(forTask taskId: String) throws -> [AlarmItem] {
         try alarms().filter { $0.taskId == taskId }

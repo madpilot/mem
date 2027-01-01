@@ -169,17 +169,7 @@ struct TaskDetailView: View {
         _ task: TaskItem, @ViewBuilder label: () -> some View
     ) -> some View {
         Menu {
-            Picker(
-                "Category",
-                selection: Binding(
-                    get: { task.categoryId },
-                    set: { id in if let id { model.edit(taskId, .category(id)) } })
-            ) {
-                ForEach(model.outline) { row in
-                    Text(String(repeating: "   ", count: row.depth) + row.category.name)
-                        .tag(Optional(row.category.id))
-                }
-            }
+            CategoryPicker(selection: task.categoryId) { model.edit(taskId, .category($0)) }
         } label: {
             label()
         }

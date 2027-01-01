@@ -60,19 +60,21 @@ private struct SignedInView: View {
             }
         }
         .overlay(alignment: .bottomTrailing) {
-            Button {
-                model.adding = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(.title2.weight(.semibold))
-                    .frame(width: 56, height: 56)
+            if model.selection == nil {
+                Button {
+                    model.adding = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.title2.weight(.semibold))
+                        .frame(width: 56, height: 56)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(Theme.accent)
+                .clipShape(Circle())
+                .padding(.trailing, 20)
+                .padding(.bottom, 72)
+                .accessibilityLabel("Add task")
             }
-            .buttonStyle(.glassProminent)
-            .tint(Theme.accent)
-            .clipShape(Circle())
-            .padding(.trailing, 20)
-            .padding(.bottom, 72)
-            .accessibilityLabel("Add task")
         }
         .sheet(
             isPresented: Bindable(model).adding,

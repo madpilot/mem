@@ -45,6 +45,7 @@ struct UpcomingView: View {
                 withAnimation { proxy.scrollTo(day, anchor: .top) }
             }
         }
+        .selectionMode(taskIds: model.upcoming.flatMap(\.tasks).map(\.id))
         .navigationTitle("Upcoming")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $choosingMonth) {

@@ -17,6 +17,7 @@ struct InboxView: View {
             }
         }
         .refreshable { await model.sync() }
+        .selectionMode(taskIds: model.inbox.map(\.id))
         .navigationTitle("Inbox")
         .navigationSubtitle(TaskCount.describe(model.inbox.count))
     }

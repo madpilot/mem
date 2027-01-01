@@ -49,6 +49,8 @@ final class AppModel {
     }
     /// The task open in the detail sheet.
     var editing: EditingTask?
+    /// The tasks picked for a bulk change, or `nil` when the lists aren't in selection mode.
+    var selection: Set<String>?
 
     struct EditingTask: Identifiable {
         var id: String
@@ -412,6 +414,45 @@ final class AppModel {
 
     func edit(_ taskId: String, _ edit: TaskEdit) {
         perform { try store.edit(taskId: taskId, edit) }
+    }
+
+    func duplicate(_ task: TaskItem) {
+        perform { try store.duplicateTask(id: task.id) }
+    }
+
+    func startSelecting(_ taskId: String) {
+        selection = [taskId]
+    }
+
+    func toggleSelected(_ taskId: String) {
+        guard var ids = selection else { return }
+        if ids.contains(taskId) {
+            ids.remove(taskId)
+        } else {
+            ids.insert(taskId)
+        }
+        selection = ids
+    }
+
+    /// Applies one edit to every selected task, then leaves selection mode.
+    func editSelected(_ edit: TaskEdit) {
+        let ids = selection ?? []
+        selection = nil
+        perform {
+            for id in ids {
+                try store.edit(taskId: id, edit)
+            }
+        }
+    }
+
+    func deleteSelected() {
+        let ids = selection ?? []
+        selection = nil
+        perform {
+            for id in ids {
+                try store.delete(.task, id: id)
+            }
+        }
     }
 
     func task(id: String) -> TaskItem? {
