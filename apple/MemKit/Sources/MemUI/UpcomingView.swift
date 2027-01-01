@@ -37,7 +37,7 @@ struct UpcomingView: View {
                         .id(day.date)
                     }
                 }
-                .listStyle(.plain)
+                .taskListStyle()
                 .refreshable { await model.sync() }
             }
             .onChange(of: selected) { _, day in

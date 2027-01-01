@@ -15,7 +15,9 @@ struct TodayView: View {
         let due = model.nested(
             model.today.filter { !$0.overdue && !$0.deadlineDue }.map(\.task), parents: parents)
         let today = Today.localDate(of: Date(), in: .current)
+        let subtitle = subtitle(count: deadlines.count + overdue.count + due.count)
         List {
+            PageTitle(title: "Today", subtitle: subtitle)
             if !deadlines.isEmpty {
                 Section {
                     NestedTaskRows(rows: deadlines, showsCategory: true)
@@ -44,7 +46,7 @@ struct TodayView: View {
                 DayHeader(text: DayText.header(today))
             }
         }
-        .listStyle(.plain)
+        .taskListStyle()
         .overlay {
             if model.today.isEmpty {
                 ContentUnavailableView(
@@ -60,8 +62,7 @@ struct TodayView: View {
             }
         }
         .selectionMode(taskIds: (deadlines + overdue + due).map(\.id))
-        .navigationTitle("Today")
-        .navigationSubtitle(subtitle(count: deadlines.count + overdue.count + due.count))
+        .pageTitle("Today", subtitle: subtitle)
     }
 }
 

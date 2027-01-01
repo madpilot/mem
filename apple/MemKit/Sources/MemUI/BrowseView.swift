@@ -114,7 +114,7 @@ struct SearchResults: View {
         List {
             NestedTaskRows(rows: rows, showsCategory: true, showsNotes: true, reorders: false)
         }
-        .listStyle(.plain)
+        .taskListStyle()
         .overlay {
             if rows.isEmpty {
                 ContentUnavailableView.search(text: query)
@@ -130,11 +130,13 @@ struct CategoryTasksView: View {
 
     var body: some View {
         let tasks = model.openTasks(in: category)
+        let subtitle = TaskCount.describe(tasks.count)
         List {
+            PageTitle(title: category.name, subtitle: subtitle)
             NestedTaskRows(rows: tasks, showsNotes: true)
             AddTaskRow(preset: AddPreset(categoryId: category.id))
         }
-        .listStyle(.plain)
+        .taskListStyle()
         .overlay {
             if tasks.isEmpty {
                 ContentUnavailableView("No open tasks", systemImage: "checkmark.circle")
@@ -142,8 +144,7 @@ struct CategoryTasksView: View {
         }
         .refreshable { await model.sync() }
         .selectionMode(taskIds: tasks.map(\.id))
-        .navigationTitle(category.name)
-        .navigationSubtitle(TaskCount.describe(tasks.count))
+        .pageTitle(category.name, subtitle: subtitle)
     }
 }
 
