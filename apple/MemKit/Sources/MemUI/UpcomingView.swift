@@ -28,7 +28,7 @@ struct UpcomingView: View {
                             NestedTaskRows(
                                 rows: model.nested(day.tasks), showsCategory: true,
                                 hidesDoDate: true)
-                            AddTaskRow(preset: AddPreset(day: day.date))
+                            AddTaskRow(preset: AddPreset(day: day.date), opensOnRequest: false)
                         } header: {
                             UpcomingHeader(
                                 title: DayText.header(day.date), isEmpty: day.tasks.isEmpty
@@ -44,12 +44,29 @@ struct UpcomingView: View {
                 withAnimation { proxy.scrollTo(day, anchor: .top) }
             }
         }
+        // The day's own "Add task" row may be scrolled out of the list, so quick add opens on it.
+        .onChange(of: model.addInListRequests) { model.startAdding(on: selected) }
+        .onChange(of: model.weekStep) { _, step in
+            guard let step else { return }
+            model.weekStep = nil
+            selected = Self.day(weeks: step.weeks, from: selected, today: today)
+        }
         .selectionMode(taskIds: model.upcoming.flatMap { model.nested($0.tasks) }.map(\.id))
         .navigationTitle("Upcoming")
         .inlineNavigationTitle()
         .sheet(isPresented: $choosingMonth) {
             MonthPicker(selected: $selected, today: today)
         }
+    }
+}
+
+extension UpcomingView {
+    /// The day `weeks` on from `day`, or back, though not before today.
+    fileprivate static func day(weeks: Int, from day: String, today: String) -> String {
+        guard let date = DayText.date(day),
+            let moved = Calendar.current.date(byAdding: .day, value: weeks * 7, to: date)
+        else { return day }
+        return max(Today.localDate(of: moved, in: .current), today)
     }
 }
 

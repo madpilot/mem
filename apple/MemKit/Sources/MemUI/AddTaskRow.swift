@@ -4,7 +4,10 @@ import SwiftUI
 /// or day.
 struct AddTaskRow: View {
     @Environment(\.isInSplitLayout) private var isInSplitLayout
+    @Environment(AppModel.self) private var model
     let preset: AddPreset
+    /// Opens for the A key. Upcoming has a row a day, and adds to the day picked instead.
+    var opensOnRequest = true
     @State private var isAdding = false
 
     var body: some View {
@@ -30,6 +33,11 @@ struct AddTaskRow: View {
                 }
             }
             .listRowSeparator(.hidden)
+            .onChange(of: model.addInListRequests) {
+                if opensOnRequest {
+                    isAdding = true
+                }
+            }
         }
     }
 }

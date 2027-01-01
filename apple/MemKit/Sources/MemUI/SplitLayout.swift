@@ -24,13 +24,18 @@ struct SplitLayout: View {
     @State private var showsCategories = true
     @State private var showsArchived = false
     @State private var isSearching = false
+    @State private var columns = NavigationSplitViewVisibility.automatic
+    @State private var shortcuts = ListShortcuts()
     @FocusState private var isListFocused: Bool
+    @Environment(\.undoManager) private var undoManager
+    // Shared with the lists, which hide a parent's sub-tasks from the same setting.
+    @AppStorage("collapsedTasks") private var collapsedIds = ""
     #if os(iOS)
         @State private var showsSettings = false
     #endif
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             sidebar
         } detail: {
             NavigationStack {
@@ -43,8 +48,8 @@ struct SplitLayout: View {
             .focused($isListFocused)
             // As in Mail, the keys start with the list, so the arrows work at once.
             .defaultFocus($isListFocused, true)
-            .onKeyPress(keys: [.upArrow, .downArrow, .return, .escape, .delete]) { press in
-                keyPress(press.key)
+            .onKeyPress(phases: [.down, .repeat]) { press in
+                keyPress(press)
             }
         }
         .searchable(
@@ -66,7 +71,21 @@ struct SplitLayout: View {
                     .inspectorColumnWidth(min: 320, ideal: 380, max: 520)
             }
         }
+        // The banner's change goes on the window's undo stack too, so Command-Z and Edit > Undo
+        // take it back. A key handler can't: the Edit menu takes Command-Z first.
+        .onChange(of: model.undoOffer) { _, offer in
+            undoManager?.removeAllActions(withTarget: model)
+            if offer != nil {
+                undoManager?.registerUndo(withTarget: model) { $0.undo() }
+            }
+        }
         .onChange(of: model.searchRequests) { isSearching = true }
+        // Escape leaves search with the keys nowhere; they go back to the list.
+        .onChange(of: isSearching) { _, searching in
+            if !searching {
+                isListFocused = true
+            }
+        }
         // A click on a row, or an arrow key, leaves the keys with the list, not a text field.
         .onChange(of: model.editing?.id) { isListFocused = true }
         .onChange(of: model.selection) { isListFocused = true }
@@ -77,7 +96,16 @@ struct SplitLayout: View {
             Button("Delete", role: .destructive) { model.deleteSelected() }
         }
         .sheet(item: Bindable(model).choosing) { chooser in
-            ChooserSheet(chooser: chooser)
+            if chooser == .doDate {
+                ScheduleSheet(title: "Do Date", date: doDateToChange) { date in
+                    model.editSelected(.doDate(date))
+                }
+            } else {
+                ChooserSheet(chooser: chooser)
+            }
+        }
+        .sheet(isPresented: Bindable(model).showingShortcuts) {
+            KeyboardShortcutsView()
         }
         .tint(Theme.accent)
         .overlay(alignment: .bottom) {
@@ -175,27 +203,135 @@ struct SplitLayout: View {
 
     /// The list's keys. A text field that has the cursor handles these first, so typing in the
     /// inline add row or the search field isn't taken over.
-    private func keyPress(_ key: KeyEquivalent) -> KeyPress.Result {
+    private func keyPress(_ press: KeyPress) -> KeyPress.Result {
         // Its Return, Escape and Delete belong to the editor's text while one is open. A Mac
         // delivers them here first, and the focus state can't tell the editor has the cursor.
-        guard !model.addingInList else { return .ignored }
-        switch key {
-        case .upArrow:
-            model.step(-1)
-        case .downArrow:
-            model.step(1)
-        case .return:
-            model.openAnchor()
-        case .escape:
-            guard model.selection != nil || model.editing != nil else { return .ignored }
-            model.deselect()
-        case .delete:
-            guard !model.targetTaskIds.isEmpty else { return .ignored }
-            model.confirmingDelete = true
-        default:
+        guard !model.addingInList, let key = Self.key(press) else { return .ignored }
+        guard let command = shortcuts.command(for: key, modifiers: Self.modifiers(press)) else {
             return .ignored
         }
-        return .handled
+        // A held key moves through the list, but doesn't complete a task over and over.
+        if press.phase == .repeat {
+            switch command {
+            case .step, .extend, .first, .last: break
+            default: return .handled
+            }
+        }
+        return perform(command) ? .handled : .ignored
+    }
+
+    /// Carries out a key's command. False when it has nothing to act on, so the key goes on to
+    /// the window.
+    private func perform(_ command: ListShortcuts.Command) -> Bool {
+        let hasTargets = !model.targetTaskIds.isEmpty
+        switch command {
+        case .step(let offset):
+            model.step(offset)
+        case .extend(let offset):
+            model.extend(offset)
+        case .first:
+            guard let first = model.visibleOrder.first else { return false }
+            model.click(first, .plain)
+        case .last:
+            guard let last = model.visibleOrder.last else { return false }
+            model.click(last, .plain)
+        case .open:
+            model.openAnchor()
+        case .back:
+            guard model.selection != nil || model.editing != nil else { return false }
+            model.deselect()
+        case .delete:
+            guard hasTargets else { return false }
+            model.confirmingDelete = true
+        case .complete:
+            guard hasTargets else { return false }
+            model.toggleTargets()
+        case .togglePicked:
+            model.togglePickedAtAnchor()
+        case .schedule:
+            guard hasTargets else { return false }
+            model.choosing = .doDate
+        case .clearDoDate:
+            guard hasTargets else { return false }
+            model.editSelected(.doDate(nil))
+        case .priority(let level):
+            guard hasTargets else { return false }
+            model.editSelected(.priority(level))
+        case .choosePriority:
+            guard hasTargets else { return false }
+            model.choosing = .priority
+        case .move:
+            guard hasTargets else { return false }
+            model.choosing = .category
+        case .toggleSubTasks:
+            return toggleSubTasks()
+        case .addInList:
+            model.addInListRequests += 1
+        case .quickAdd:
+            model.adding = true
+        case .search:
+            isSearching = true
+        case .toggleSidebar:
+            withAnimation { columns = columns == .detailOnly ? .all : .detailOnly }
+        case .go(let destination):
+            switch destination {
+            case .inbox: model.sidebarItem = .inbox
+            case .today: model.sidebarItem = .today
+            case .upcoming: model.sidebarItem = .upcoming
+            }
+        case .week(let weeks):
+            guard model.sidebarItem == .upcoming else { return false }
+            model.weekStep = AppModel.WeekStep(weeks: weeks)
+        case .showShortcuts:
+            model.showingShortcuts = true
+        case .awaitDestination:
+            break
+        }
+        return true
+    }
+
+    private func toggleSubTasks() -> Bool {
+        guard let id = model.selectionAnchor ?? model.editing?.id,
+            !model.subTasks(of: id).isEmpty
+        else { return false }
+        var ids = Set(collapsedIds.split(separator: ",").map(String.init))
+        if ids.contains(id) {
+            ids.remove(id)
+        } else {
+            ids.insert(id)
+        }
+        collapsedIds = ids.sorted().joined(separator: ",")
+        return true
+    }
+
+    private static func key(_ press: KeyPress) -> ListShortcuts.Key? {
+        switch press.key {
+        case .upArrow: return .up
+        case .downArrow: return .down
+        case .leftArrow: return .left
+        case .rightArrow: return .right
+        case .return: return .return
+        case .escape: return .escape
+        // A Mac's Delete key types U+007F, not the U+0008 SwiftUI names delete.
+        case .delete, KeyEquivalent("\u{7F}"): return .delete
+        default: return press.characters.first.map(ListShortcuts.Key.character)
+        }
+    }
+
+    private static func modifiers(_ press: KeyPress) -> ListShortcuts.Modifiers {
+        var modifiers = ListShortcuts.Modifiers()
+        if press.modifiers.contains(.shift) { modifiers.insert(.shift) }
+        if press.modifiers.contains(.command) { modifiers.insert(.command) }
+        if press.modifiers.contains(.option) { modifiers.insert(.option) }
+        if press.modifiers.contains(.control) { modifiers.insert(.control) }
+        return modifiers
+    }
+
+    /// The do date the sheet starts on: the task's own when there's one, or none for several.
+    private var doDateToChange: TaskDate? {
+        let ids = model.targetTaskIds
+        guard ids.count == 1 else { return nil }
+        return model.task(id: ids[0])?.doDate
     }
 
     private var deleteTitle: String {
@@ -236,6 +372,9 @@ private struct ChooserSheet: View {
                         )
                         .foregroundStyle(Priority.color(level))
                     }
+                // The split layout shows the date picker for this one instead.
+                case .doDate:
+                    EmptyView()
                 }
             }
             .navigationTitle(chooser == .category ? "Move To" : "Priority")

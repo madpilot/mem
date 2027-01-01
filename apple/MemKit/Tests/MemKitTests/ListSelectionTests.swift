@@ -145,4 +145,67 @@ struct ListSelectionTests {
             #expect(selection.ids == ["d"])
         }
     }
+
+    @Suite("Growing a range from the keyboard")
+    struct Extending {
+        let order = ListSelectionTests().order
+        var selection = ListSelection(ids: ["b"], anchor: "b")
+
+        @Test("adds the next task")
+        mutating func down() {
+            selection.extend(1, in: order)
+
+            #expect(selection.ids == ["b", "c"])
+            #expect(selection.anchor == "b")
+        }
+
+        @Test("keeps growing from the far end")
+        mutating func twice() {
+            selection.extend(1, in: order)
+            selection.extend(1, in: order)
+
+            #expect(selection.ids == ["b", "c", "d"])
+        }
+
+        @Test("shrinks back towards the anchor")
+        mutating func shrink() {
+            selection.extend(1, in: order)
+            selection.extend(1, in: order)
+            selection.extend(-1, in: order)
+
+            #expect(selection.ids == ["b", "c"])
+        }
+
+        @Test("grows past the anchor the other way")
+        mutating func across() {
+            selection.extend(1, in: order)
+            selection.extend(-2, in: order)
+
+            #expect(selection.ids == ["a", "b"])
+        }
+
+        @Test("stops at the end of the list")
+        mutating func clamps() {
+            selection.extend(10, in: order)
+
+            #expect(selection.ids == ["b", "c", "d", "e"])
+        }
+
+        @Test("starts again from a plain step")
+        mutating func step() {
+            selection.extend(1, in: order)
+            selection.step(1, in: order)
+            selection.extend(1, in: order)
+
+            #expect(selection.ids == ["c", "d"])
+        }
+
+        @Test("picks as a step does with no anchor")
+        mutating func noAnchor() {
+            var fresh = ListSelection()
+            fresh.extend(1, in: order)
+
+            #expect(fresh.ids == ["a"])
+        }
+    }
 }
