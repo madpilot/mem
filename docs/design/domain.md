@@ -85,8 +85,9 @@ A task is in Today when it's open (not completed, not deleted) and either of the
 - Its deadline is today or earlier. This applies whatever the do date is, so a passed deadline is
   never hidden behind a future do date.
 
-"Today" is the calendar date in the client's current time zone. Every API call that depends on
-today requires a `tz` parameter. There is no server-side home time zone.
+"Today" is the calendar date in the client's time zone. On iPhone that's the zone chosen in
+Settings. Every API call that depends on today requires a `tz` parameter. There is no
+server-side home time zone.
 
 Today is sorted by:
 

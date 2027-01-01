@@ -43,6 +43,7 @@ struct TodayProvider: TimelineProvider {
     }
 
     static func load(at date: Date) -> TodaySnapshot {
+        NSTimeZone.default = Preferences.shared.timeZone
         let entries = (try? WidgetStore.open().today(now: date)) ?? []
         return TodaySnapshot(
             date: date,

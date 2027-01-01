@@ -53,8 +53,11 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         // Until AlarmKit takes them over, priority alarms at least get past notification summaries
         // and most Focus modes.
         content.interruptionLevel = alarm.isPriority ? .timeSensitive : .active
-        let components = Calendar.current.dateComponents(
+        var components = Calendar.current.dateComponents(
             [.year, .month, .day, .hour, .minute, .second], from: alarm.fireDate)
+        // Without a zone, iOS reads the components in the phone's zone, which can differ from the
+        // one chosen in Settings.
+        components.timeZone = Calendar.current.timeZone
         return UNNotificationRequest(
             identifier: alarm.id, content: content,
             trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))
