@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useDependencies } from '../dependencies.js';
 import { addDays, firstWeekday, weekStart } from '../schedule.js';
 import { ChevronIcon } from './Icons.js';
+import { WEEK_EVENT } from './ListKeys.js';
 import styles from './WeekStrip.module.css';
 
 export type WeekStripProps = {
@@ -22,6 +23,24 @@ export const WeekStrip = ({ selected, today, busy, onSelect }: WeekStripProps) =
   const { locale } = useDependencies();
   const firstDay = firstWeekday(locale);
   const [start, setStart] = useState(() => weekStart(selected, firstDay));
+  const firstStart = weekStart(today, firstDay);
+
+  useEffect(() => {
+    const moveWeeks = (event: Event) => {
+      if (event instanceof CustomEvent && typeof event.detail === 'number') {
+        const weeks = event.detail;
+        setStart((current) => {
+          const moved = addDays(current, weeks * 7);
+          return moved < firstStart ? firstStart : moved;
+        });
+      }
+    };
+    window.addEventListener(WEEK_EVENT, moveWeeks);
+    return () => {
+      window.removeEventListener(WEEK_EVENT, moveWeeks);
+    };
+  }, [firstStart]);
+
   const days = [0, 1, 2, 3, 4, 5, 6].map((offset) => addDays(start, offset));
   // A week spanning two months is named by the selected day when it's showing, else by its
   // middle day, the month most of it is in.

@@ -39,6 +39,45 @@ const FLAG_CLASS: Record<number, string | undefined> = {
   3: styles.flag3,
 };
 
+export type CategoryChooserProps = {
+  /** Ticked, as the task's current category is. Undefined ticks none, as for several tasks. */
+  selectedId: string | undefined;
+  onPick: (categoryId: string) => void;
+  close: () => void;
+};
+
+/** Every live category, Inbox first and indented by depth, for moving tasks. */
+export const CategoryChooser = ({ selectedId, onPick, close }: CategoryChooserProps) => {
+  const categories = useCategories().data ?? [];
+  const inbox = categories.find((category) => category.isInbox);
+  return (
+    <Dialog title="Move To" close={close}>
+      {[
+        ...(inbox === undefined ? [] : [{ category: inbox, depth: 0 }]),
+        ...outline(categories),
+      ].map(({ category, depth }) => (
+        <button
+          key={category.id}
+          type="button"
+          className={[dialogStyles.row, INDENT_CLASS[Math.min(depth, 3)]].join(' ')}
+          onClick={() => {
+            close();
+            onPick(category.id);
+          }}
+        >
+          {category.isInbox ? (
+            <InboxIcon className={dialogStyles.rowIcon} />
+          ) : (
+            <HashIcon className={dialogStyles.rowIcon} />
+          )}
+          <span className={dialogStyles.rowLabel}>{category.name}</span>
+          {category.id === selectedId && <CheckIcon className={dialogStyles.rowIcon} />}
+        </button>
+      ))}
+    </Dialog>
+  );
+};
+
 export type TaskMenuProps = {
   task: Task;
   /** Its open sub-tasks, which a duplicate copies too. */
@@ -50,8 +89,6 @@ export type TaskMenuProps = {
 /** A task's actions, from its "…" button or a right-click, as the apps' context menu has them. */
 export const TaskMenu = ({ task, subTasks, isOpen, onOpenChange }: TaskMenuProps) => {
   const { edit, duplicate, remove } = useEdits();
-  const categories = useCategories().data ?? [];
-  const inbox = categories.find((category) => category.isInbox);
   const [choosing, setChoosing] = useState<Choosing | undefined>();
   const stopChoosing = () => {
     setChoosing(undefined);
@@ -100,7 +137,7 @@ export const TaskMenu = ({ task, subTasks, isOpen, onOpenChange }: TaskMenuProps
             checked: task.priority === priority,
             separated: priority === 1,
             onSelect: () => {
-              edit(task, { priority });
+              edit([task], { priority });
             },
           })),
           {
@@ -116,7 +153,7 @@ export const TaskMenu = ({ task, subTasks, isOpen, onOpenChange }: TaskMenuProps
             icon: <TrashIcon className={styles.menuIcon} />,
             destructive: true,
             onSelect: () => {
-              remove(task);
+              remove([task]);
             },
           },
         ]}
@@ -126,38 +163,21 @@ export const TaskMenu = ({ task, subTasks, isOpen, onOpenChange }: TaskMenuProps
           title={choosing === Choosing.DoDate ? 'Do Date' : 'Deadline'}
           value={choosing === Choosing.DoDate ? task.doDate : task.deadline}
           onPick={(date) => {
-            edit(task, choosing === Choosing.DoDate ? { doDate: date } : { deadline: date });
+            edit([task], choosing === Choosing.DoDate ? { doDate: date } : { deadline: date });
           }}
           close={stopChoosing}
         />
       )}
       {choosing === Choosing.Category && (
-        <Dialog title="Move To" close={stopChoosing}>
-          {[
-            ...(inbox === undefined ? [] : [{ category: inbox, depth: 0 }]),
-            ...outline(categories),
-          ].map(({ category, depth }) => (
-            <button
-              key={category.id}
-              type="button"
-              className={[dialogStyles.row, INDENT_CLASS[Math.min(depth, 3)]].join(' ')}
-              onClick={() => {
-                stopChoosing();
-                if (category.id !== task.categoryId) {
-                  edit(task, { categoryId: category.id });
-                }
-              }}
-            >
-              {category.isInbox ? (
-                <InboxIcon className={dialogStyles.rowIcon} />
-              ) : (
-                <HashIcon className={dialogStyles.rowIcon} />
-              )}
-              <span className={dialogStyles.rowLabel}>{category.name}</span>
-              {category.id === task.categoryId && <CheckIcon className={dialogStyles.rowIcon} />}
-            </button>
-          ))}
-        </Dialog>
+        <CategoryChooser
+          selectedId={task.categoryId}
+          onPick={(categoryId) => {
+            if (categoryId !== task.categoryId) {
+              edit([task], { categoryId });
+            }
+          }}
+          close={stopChoosing}
+        />
       )}
     </>
   );

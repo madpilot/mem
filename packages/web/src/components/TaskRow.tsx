@@ -1,9 +1,12 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
+import type { MouseEvent } from 'react';
 import type { Task, TaskDate } from '../api.js';
 import { dayOf, describeDate } from '../dates.js';
 import { useDependencies } from '../dependencies.js';
 import { useEdits } from '../edits.js';
+import { Click } from '../list-selection.js';
+import { useSelection } from '../selection.js';
 import { useCategories, useTodayDate } from '../queries.js';
 import {
   AlarmIcon,
@@ -40,6 +43,14 @@ export type RowCollapse = {
   toggle: () => void;
 };
 
+/** Command-click adds or removes a task and Shift-click picks a range, as on the Mac. */
+const clickOf = (event: MouseEvent): Click => {
+  if (event.metaKey || event.ctrlKey) {
+    return Click.Toggle;
+  }
+  return event.shiftKey ? Click.Extend : Click.Plain;
+};
+
 const PRIORITY_CLASS: Record<number, string | undefined> = {
   1: styles.priority1,
   2: styles.priority2,
@@ -58,7 +69,7 @@ export const TaskRow = ({
 }: TaskRowProps) => {
   const { timeZone, locale } = useDependencies();
   const { complete } = useEdits();
-  const [searchParams] = useSearchParams();
+  const { selection, click } = useSelection();
   const today = useTodayDate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -75,13 +86,14 @@ export const TaskRow = ({
   const rowClass = [
     styles.row,
     nested ? styles.nested : undefined,
-    searchParams.get('task') === task.id ? styles.selected : undefined,
+    selection.ids.has(task.id) ? styles.selected : undefined,
     menuOpen ? styles.menuOpen : undefined,
   ].join(' ');
 
   return (
     <li
       className={rowClass}
+      data-task-id={task.id}
       onContextMenu={(event) => {
         event.preventDefault();
         setMenuOpen(true);
@@ -101,7 +113,14 @@ export const TaskRow = ({
       />
       <div className={styles.body}>
         <div className={styles.line}>
-          <Link to={{ search: `?task=${task.id}` }} className={styles.title}>
+          <Link
+            to={{ search: `?task=${task.id}` }}
+            className={styles.title}
+            onClick={(event) => {
+              event.preventDefault();
+              click(task.id, clickOf(event));
+            }}
+          >
             {task.title}
           </Link>
           {collapse !== undefined && (

@@ -177,7 +177,7 @@ const Editor = ({ task, close }: EditorProps) => {
           type="button"
           className={styles.danger}
           onClick={() => {
-            remove(task);
+            remove([task]);
             close();
           }}
         >

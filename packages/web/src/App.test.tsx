@@ -715,6 +715,131 @@ describe('App', () => {
     });
   });
 
+  describe('picking several tasks', () => {
+    let tasks: Array<Task>;
+
+    beforeEach(() => {
+      tasks = ['Buy milk', 'Call Sam', 'Fix the gate'].map((title) =>
+        buildTask({ title, categoryId: inbox.id }),
+      );
+      api.tasks = tasks;
+    });
+
+    const clickTitle = async (title: string, modifier?: string) => {
+      const link = await screen.findByRole('link', { name: title });
+      if (modifier === undefined) {
+        await userEvent.click(link);
+        return;
+      }
+      // One session, so the key held down is still down for the click.
+      const user = userEvent.setup();
+      await user.keyboard(`{${modifier}>}`);
+      await user.click(link);
+      await user.keyboard(`{/${modifier}}`);
+    };
+
+    it('picks with Command-click, and changes them all from the bar', async () => {
+      subject('/inbox');
+
+      await clickTitle('Buy milk');
+      await clickTitle('Fix the gate', 'Meta');
+      const bar = screen.getByRole('toolbar', { name: 'Selected tasks' });
+      expect(within(bar).getByText('2 selected')).toBeDefined();
+      expect(screen.queryByRole('complementary', { name: 'Task' })).toBeNull();
+
+      await userEvent.click(within(bar).getByRole('button', { name: 'Priority' }));
+      await userEvent.click(
+        within(screen.getByRole('dialog', { name: 'Priority' })).getByRole('button', {
+          name: 'Priority 1',
+        }),
+      );
+
+      await waitFor(() => {
+        expect(api.patches).toEqual([{ priority: 1 }, { priority: 1 }]);
+      });
+      expect(screen.queryByRole('toolbar', { name: 'Selected tasks' })).toBeNull();
+    });
+
+    it('picks a range with Shift-click, and deletes it after asking', async () => {
+      subject('/inbox');
+
+      await clickTitle('Buy milk');
+      await clickTitle('Fix the gate', 'Shift');
+      expect(screen.getByText('3 selected')).toBeDefined();
+      await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      await userEvent.click(
+        within(screen.getByRole('dialog', { name: 'Delete 3 tasks?' })).getByRole('button', {
+          name: 'Delete',
+        }),
+      );
+
+      expect(screen.queryByText('Call Sam')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      expect(await screen.findByText('Call Sam')).toBeDefined();
+    });
+  });
+
+  describe('keyboard shortcuts', () => {
+    beforeEach(() => {
+      api.tasks = ['Buy milk', 'Call Sam'].map((title) =>
+        buildTask({ title, categoryId: inbox.id }),
+      );
+    });
+
+    it('steps through the list with J, opening each task', async () => {
+      subject('/inbox');
+      await screen.findByText('Buy milk');
+
+      await userEvent.keyboard('jj');
+
+      const detail = await screen.findByRole('complementary', { name: 'Task' });
+      expect(await within(detail).findByDisplayValue('Call Sam')).toBeDefined();
+    });
+
+    it('completes the task the keys are on with E', async () => {
+      subject('/inbox');
+      await screen.findByText('Buy milk');
+
+      await userEvent.keyboard('j');
+      const detail = await screen.findByRole('complementary', { name: 'Task' });
+      const title = await within(detail).findByRole('textbox', { name: 'Title' });
+      const picked = api.tasks.find((task) => task.title === title.getAttribute('value'));
+      await userEvent.click(document.body);
+      await userEvent.keyboard('e');
+
+      await waitFor(() => {
+        expect(api.completed).toEqual([picked?.id]);
+      });
+    });
+
+    it('goes to a list with G then its letter', async () => {
+      subject('/inbox');
+      await screen.findByText('Buy milk');
+
+      await userEvent.keyboard('gt');
+
+      expect(await screen.findByRole('heading', { name: 'Today', level: 1 })).toBeDefined();
+    });
+
+    it('lists the shortcuts on ?', async () => {
+      subject('/inbox');
+      await screen.findByText('Buy milk');
+
+      await userEvent.keyboard('?');
+
+      expect(screen.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeDefined();
+    });
+
+    it('leaves keys typed into a field alone', async () => {
+      subject('/inbox');
+
+      await userEvent.type(await openQuickAdd(), 'jet');
+
+      expect(screen.getByRole('textbox', { name: 'New task' })).toHaveProperty('value', 'jet');
+      expect(screen.queryByRole('complementary', { name: 'Task' })).toBeNull();
+    });
+  });
+
   describe('in Settings', () => {
     describe('with connected apps', () => {
       beforeEach(() => {

@@ -19,11 +19,13 @@ export type Edits = {
   isHidden: (id: string) => boolean;
   /** Completes the task, and these open sub-tasks of it with it. */
   complete: (task: Task, subTasks?: Array<Task>) => void;
-  /** Changes some of a task's fields, as the row menu does. */
-  edit: (task: Task, patch: TaskPatch) => void;
+  /** Completes each task on its own, as completing a bulk selection does. */
+  completeAll: (tasks: Array<Task>) => void;
+  /** Changes the same fields on each task, as the row menu and a bulk selection do. */
+  edit: (tasks: Array<Task>, patch: TaskPatch) => void;
   /** Copies the task beside itself, with copies of these sub-tasks under the copy. */
   duplicate: (task: Task, subTasks: Array<Task>) => void;
-  remove: (task: Task) => void;
+  remove: (tasks: Array<Task>) => void;
   /** Moves each task's do date to `date`, as Today's Reschedule does with the overdue ones. */
   reschedule: (tasks: Array<Task>, date: TaskDate) => void;
   /** Reports a failed write, or sends the browser to sign in if that's why it failed. */
@@ -144,13 +146,39 @@ export const EditsProvider = ({ children }: EditsProviderProps) => {
     );
   };
 
-  const edit = (task: Task, patch: TaskPatch) => {
-    api.updateTask(task.id, patch).then(
-      () => queryClient.invalidateQueries(),
-      (error: unknown) => {
-        failed(error, 'Couldn’t change the task.');
+  const completeAll = (tasks: Array<Task>) => {
+    const ids = tasks.map((task) => task.id);
+    ids.forEach(hide);
+    Promise.all(ids.map((id) => api.completeTask(id))).then(
+      async () => {
+        await queryClient.invalidateQueries();
+        ids.forEach(show);
+        setNotice({
+          message: ids.length === 1 ? 'Task completed' : `${taskCount(ids.length)} completed`,
+          undo: () => {
+            Promise.all(ids.map((id) => api.reopenTask(id))).then(
+              () => queryClient.invalidateQueries(),
+              (error: unknown) => {
+                failed(error, 'Couldn’t reopen the tasks.');
+              },
+            );
+          },
+        });
+      },
+      async (error: unknown) => {
+        await queryClient.invalidateQueries();
+        ids.forEach(show);
+        failed(error, 'Couldn’t complete the tasks.');
       },
     );
+  };
+
+  const edit = (tasks: Array<Task>, patch: TaskPatch) => {
+    Promise.all(tasks.map((task) => api.updateTask(task.id, patch)))
+      .finally(() => queryClient.invalidateQueries())
+      .catch((error: unknown) => {
+        failed(error, 'Couldn’t change the task.');
+      });
   };
 
   // Without the sub-tasks' own alarms: the web can't set reminders yet.
@@ -176,14 +204,19 @@ export const EditsProvider = ({ children }: EditsProviderProps) => {
       );
   };
 
-  const remove = (task: Task) => {
-    hide(task.id);
-    deletesRef.current?.hold(task.id);
+  const remove = (tasks: Array<Task>) => {
+    const ids = tasks.map((task) => task.id);
+    for (const id of ids) {
+      hide(id);
+      deletesRef.current?.hold(id);
+    }
     setNotice({
-      message: 'Task deleted',
+      message: ids.length === 1 ? 'Task deleted' : `${taskCount(ids.length)} deleted`,
       undo: () => {
-        if (deletesRef.current?.undo(task.id) === true) {
-          show(task.id);
+        for (const id of ids) {
+          if (deletesRef.current?.undo(id) === true) {
+            show(id);
+          }
         }
       },
     });
@@ -214,6 +247,7 @@ export const EditsProvider = ({ children }: EditsProviderProps) => {
   const value: Edits = {
     isHidden: (id) => hidden.has(id),
     complete,
+    completeAll,
     edit,
     duplicate,
     remove,

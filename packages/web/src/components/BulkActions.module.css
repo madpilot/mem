@@ -1,0 +1,73 @@
+.bar {
+  position: fixed;
+  z-index: 20;
+  bottom: 20px;
+  left: 50%;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 6px 8px 6px 16px;
+  border-radius: 999px;
+  background: var(--material);
+  box-shadow:
+    0 0 0 1px var(--separator),
+    0 10px 30px rgb(0 0 0 / 18%);
+  backdrop-filter: blur(20px);
+  transform: translateX(-50%);
+}
+
+.count {
+  margin-right: 8px;
+  color: var(--secondary);
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+
+.action,
+.done {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.action:hover,
+.done:hover {
+  background: var(--hover);
+}
+
+.icon {
+  width: 16px;
+  height: 16px;
+}
+
+.shortcuts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.shortcut {
+  display: grid;
+  grid-template-columns: 9.5rem 1fr;
+  gap: 12px;
+  font-size: 0.875rem;
+}
+
+.keys {
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.does {
+  margin: 0;
+}

@@ -9,6 +9,14 @@
   grid-template-columns: 260px minmax(0, 1fr) 380px;
 }
 
+.sidebarHidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sidebarHidden.inspecting {
+  grid-template-columns: minmax(0, 1fr) 380px;
+}
+
 .sidebar {
   display: flex;
   flex-direction: column;
