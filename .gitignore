@@ -7,3 +7,6 @@ coverage/
 .env.*
 .DS_Store
 .dev/
+
+# Production secrets made by deploy/generate-secrets.sh
+deploy/secrets/

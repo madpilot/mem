@@ -1,5 +1,5 @@
 import type { Kysely } from 'kysely';
-import { badRequest } from '../api/problem.js';
+import { ApiError, badRequest } from '../api/problem.js';
 import type { Database } from '../db/schema.js';
 import type { components } from '../api/generated/schema.js';
 import {
@@ -96,6 +96,22 @@ export const pullChanges = async (db: Kysely<Database>, request: PullRequest) =>
       .limit(take)
       .execute(),
   ]);
+
+  // Checked after the rows are read. A purge that commits before this check is seen here, and one
+  // that commits after it removed nothing the rows above didn't already include.
+  if (since > 0n) {
+    const horizon = await db
+      .selectFrom('syncHorizons')
+      .select('purgedSeq')
+      .where('userId', '=', request.userId)
+      .executeTakeFirst();
+    if (horizon !== undefined && since < BigInt(horizon.purgedSeq)) {
+      throw new ApiError(
+        410,
+        'Rows deleted after this cursor have been purged. Discard local data and pull from 0.',
+      );
+    }
+  }
 
   const rows: Array<Sequenced> = [
     ...categories.map((row) => ({ seq: BigInt(row.seq), change: categoryChange(row) })),

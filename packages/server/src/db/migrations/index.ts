@@ -4,6 +4,7 @@ import { totpReplay } from './2026-12-31T0900-totp-replay.js';
 import { auditClientNetwork } from './2026-12-31T1100-audit-client-network.js';
 import { serialiseUserWrites } from './2026-12-31T1200-serialise-user-writes.js';
 import { notifyChanges } from './2026-12-31T1300-notify-changes.js';
+import { syncHorizons } from './2026-12-31T1400-sync-horizons.js';
 import { webauthnChallenges } from './2026-12-31T1000-webauthn-challenges.js';
 
 // Listed explicitly rather than read from the filesystem, so the bundled server image can't run a
@@ -16,4 +17,5 @@ export const migrations: Record<string, Migration> = {
   '2026-12-31T1100-audit-client-network': auditClientNetwork,
   '2026-12-31T1200-serialise-user-writes': serialiseUserWrites,
   '2026-12-31T1300-notify-changes': notifyChanges,
+  '2026-12-31T1400-sync-horizons': syncHorizons,
 };
