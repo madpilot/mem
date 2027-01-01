@@ -424,19 +424,17 @@ private struct SearchResults: View {
     let query: String
 
     var body: some View {
-        let categories = model.categories
-        let tasks = model.search(query)
-        List(tasks) { task in
-            TaskRow(
-                task: task, category: task.categoryId.flatMap { categories[$0] }, showsNotes: true)
+        let rows = model.nested(model.search(query))
+        List {
+            NestedTaskRows(rows: rows, showsCategory: true, showsNotes: true, reorders: false)
         }
         .listStyle(.plain)
         .overlay {
-            if tasks.isEmpty {
+            if rows.isEmpty {
                 ContentUnavailableView.search(text: query)
             }
         }
-        .selectionMode(taskIds: tasks.map(\.id))
+        .selectionMode(taskIds: rows.map(\.id))
     }
 }
 
@@ -447,7 +445,7 @@ struct CategoryTasksView: View {
     var body: some View {
         let tasks = model.openTasks(in: category)
         List {
-            NestedTaskRows(rows: tasks)
+            NestedTaskRows(rows: tasks, showsNotes: true)
         }
         .listStyle(.plain)
         .overlay {

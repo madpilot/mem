@@ -60,6 +60,43 @@ struct SubTasksTests {
         }
     }
 
+    @Suite("In a list of dated tasks")
+    struct DatedListTests {
+        let subject = SubTasksTests()
+
+        @Test("nests a parent's sub-tasks, though they aren't dated")
+        func undated() throws {
+            let store = try subject.seeded()
+            let all = try store.tasks()
+            let shown = all.filter { $0.id == "plan" }
+
+            let rows = Today.nested(shown, all: all)
+
+            #expect(rows.map(\.id) == ["plan", "pack", "book"])
+        }
+
+        @Test("shows a dated sub-task once, beneath its parent")
+        func once() throws {
+            let store = try subject.seeded()
+            let all = try store.tasks()
+            let shown = all.filter { ["plan", "book"].contains($0.id) }
+
+            let rows = Today.nested(shown, all: all)
+
+            #expect(rows.map(\.id) == ["plan", "pack", "book"])
+        }
+
+        @Test("shows a sub-task on its own when its parent isn't on screen")
+        func alone() throws {
+            let store = try subject.seeded()
+            let all = try store.tasks()
+            let shown = all.filter { $0.id == "book" }
+
+            #expect(Today.nested(shown, all: all).map(\.isNested) == [false])
+            #expect(Today.nested(shown, all: all, parents: ["plan"]).isEmpty)
+        }
+    }
+
     @Suite("Adding")
     struct AddTests {
         let subject = SubTasksTests()

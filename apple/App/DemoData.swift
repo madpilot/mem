@@ -68,6 +68,8 @@
                 task("t11", "Book a venue", "work", parent: "t6", done: true, "a0"),
                 task("t12", "Draft the agenda", "work", doDate: today, parent: "t6", "a1"),
                 task("t13", "Set a dinner budget", "work", parent: "t6", "a2"),
+                task("t14", "Check the sub-tasks change", "work", parent: "t3", "a0"),
+                task("t15", "Check the settings change", "work", parent: "t3", "a1"),
                 SyncedRow(
                     entity: .alarm, id: "a1",
                     fields: [

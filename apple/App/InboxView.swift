@@ -6,7 +6,7 @@ struct InboxView: View {
 
     var body: some View {
         List {
-            NestedTaskRows(rows: model.inbox)
+            NestedTaskRows(rows: model.inbox, showsNotes: true)
         }
         .listStyle(.plain)
         .overlay {

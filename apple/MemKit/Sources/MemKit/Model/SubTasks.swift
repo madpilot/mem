@@ -43,20 +43,26 @@ extension Today {
             done: children.filter(\.isCompleted).count, total: children.count)
     }
 
-    /// `open` in list order, with each open task's open sub-tasks beneath it. A sub-task whose
-    /// parent isn't in `open`, such as one left open when its parent was completed, stands on
-    /// its own so it isn't lost.
-    public static func nested(_ open: [TaskItem], all tasks: [TaskItem]) -> [NestedTask] {
-        let shown = Set(open.map(\.id))
-        let byParent = Dictionary(grouping: open.filter(\.isSubTask)) { $0.parentTaskId ?? "" }
+    /// `shown` in list order, with each task's open sub-tasks beneath it, whether or not they're
+    /// in `shown` themselves: a list picks tasks by their own fields, such as a date, and a parent
+    /// should look the same in every list. A sub-task stands on its own only when its parent
+    /// isn't among `parents`, the tasks shown elsewhere on the same screen, so it's never shown
+    /// twice there.
+    public static func nested(
+        _ shown: [TaskItem], all tasks: [TaskItem], parents: Set<String>? = nil
+    ) -> [NestedTask] {
+        let onScreen = parents ?? Set(shown.map(\.id))
+        let openChildren = Dictionary(grouping: tasks.filter { $0.isSubTask && !$0.isCompleted }) {
+            $0.parentTaskId ?? ""
+        }
         var rows: [NestedTask] = []
-        for task in open {
-            if let parentId = task.parentTaskId, shown.contains(parentId) {
+        for task in shown {
+            if let parentId = task.parentTaskId, onScreen.contains(parentId) {
                 continue
             }
             rows.append(
                 NestedTask(task: task, isNested: false, progress: progress(of: task.id, in: tasks)))
-            let children = subTasks(of: task.id, in: byParent[task.id] ?? [])
+            let children = subTasks(of: task.id, in: openChildren[task.id] ?? [])
             rows += children.map { NestedTask(task: $0, isNested: true, progress: nil) }
         }
         return rows

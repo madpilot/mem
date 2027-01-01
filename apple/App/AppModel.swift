@@ -22,6 +22,8 @@ final class AppModel {
     private(set) var outline: [OutlineRow] = []
     private(set) var inbox: [NestedTask] = []
     private(set) var upcoming: [UpcomingDay] = []
+    /// Every task, done or not, for nesting sub-tasks in the lists without a read per list.
+    private(set) var allTasks: [TaskItem] = []
     /// Open tasks in each category, by category ID.
     private(set) var counts: [String: Int] = [:]
     private(set) var alarmedTaskIds: Set<String> = []
@@ -312,6 +314,7 @@ final class AppModel {
             revision += 1
             let categories = try store.categories()
             outline = Today.outline(categories)
+            allTasks = try store.tasks()
             inbox =
                 try categories.first(where: \.isInbox).map {
                     try store.nestedOpenTasks(inCategory: $0.id)
@@ -649,6 +652,11 @@ final class AppModel {
 
     func search(_ query: String) -> [TaskItem] {
         (try? store.search(query)) ?? []
+    }
+
+    /// `tasks` with their open sub-tasks beneath them, as every list shows them.
+    func nested(_ tasks: [TaskItem], parents: Set<String>? = nil) -> [NestedTask] {
+        Today.nested(tasks, all: allTasks, parents: parents)
     }
 
     func openTasks(in category: CategoryItem) -> [NestedTask] {
