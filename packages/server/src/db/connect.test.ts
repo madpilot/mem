@@ -43,6 +43,16 @@ describe('connectionConfig', () => {
     });
   });
 
+  describe('with TLS but no verification', () => {
+    beforeEach(() => {
+      config.tls = { mode: TlsMode.Require };
+    });
+
+    it('accepts any server certificate', () => {
+      expect(subject().ssl).toEqual({ rejectUnauthorized: false });
+    });
+  });
+
   describe('with TLS disabled', () => {
     beforeEach(() => {
       config.tls = { mode: TlsMode.Disable };

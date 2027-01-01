@@ -1,6 +1,6 @@
 import { CamelCasePlugin, Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
-import type { DatabaseConfig } from './config.js';
+import type { DatabaseConfig, TlsConfig } from './config.js';
 import { TlsMode } from './config.js';
 import type { Database } from './schema.js';
 
@@ -19,12 +19,20 @@ export const connectionConfig = (config: DatabaseConfig): pg.ClientConfig => ({
   database: config.database,
   user: config.user,
   password: config.password,
-  ssl:
-    config.tls.mode === TlsMode.VerifyFull
-      ? { ca: config.tls.ca, ...config.tls.clientCertificate, rejectUnauthorized: true }
-      : false,
+  ssl: ssl(config.tls),
   types,
 });
+
+const ssl = (tls: TlsConfig): pg.ClientConfig['ssl'] => {
+  switch (tls.mode) {
+    case TlsMode.VerifyFull:
+      return { ca: tls.ca, ...tls.clientCertificate, rejectUnauthorized: true };
+    case TlsMode.Require:
+      return { ...tls.clientCertificate, rejectUnauthorized: false };
+    case TlsMode.Disable:
+      return false;
+  }
+};
 
 // node-postgres waits forever for a free connection by default, so one request holding connections
 // while it waits for another would hang the whole server. Failing is better than hanging.

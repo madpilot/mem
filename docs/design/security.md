@@ -196,8 +196,11 @@ anyone can register a client, and the rules below limit what one can do:
 Postgres runs on a separate host, so the connection crosses a network.
 
 - The host is configurable.
-- The connection requires TLS with `sslmode=verify-full` and a pinned CA certificate.
-- The connection string and password come from Docker secrets, not environment files.
+- The connection uses TLS with `sslmode=verify-full` and a pinned CA certificate by default. An
+  operator can choose `require` or `disable` for a network they trust, and add a client
+  certificate for mutual TLS.
+- The password comes from a Docker secret by default. `DATABASE_PASSWORD` is accepted for setups
+  that can't mount files, at the cost of showing in `docker inspect`.
 - There are two roles:
   - **Migration role**: owns the schema and can run DDL. Used only by the one-shot `migrate`
     container.

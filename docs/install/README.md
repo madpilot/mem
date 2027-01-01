@@ -47,8 +47,9 @@ You need Postgres 18, reachable from the app host, with TLS on.
    The migration role, `mem_migrator`, owns the schema. The runtime role, `mem_app`, is the one the
    server connects as: it can read and write rows but can't change the schema.
 
-2. Turn on TLS with a certificate whose name matches the host name the app host connects to. The
-   server connects with `verify-full` and checks the certificate against `database_ca.crt`.
+2. Turn on TLS with a certificate whose name matches the host name the app host connects to. By
+   default the server connects with `verify-full` and checks the certificate against
+   `database_ca.crt`. See [TLS modes](#tls-modes) for the alternatives.
 3. In `pg_hba.conf`, accept `mem_migrator` and `mem_app` only from the app host's address, and
    only over TLS (`hostssl`):
 
@@ -58,6 +59,26 @@ You need Postgres 18, reachable from the app host, with TLS on.
 
    To have Postgres check a client certificate as well, see [Mutual TLS](#mutual-tls-optional).
 4. Back up with nightly, encrypted `pg_dump`s run from the database host.
+
+## TLS modes
+
+`DATABASE_TLS` sets how the server secures its connection to Postgres:
+
+- `verify-full` (default): TLS, with the server certificate checked against `DATABASE_CA_FILE`
+  and the host name. Use this whenever the connection crosses a network you don't control.
+- `require`: TLS, without checking the server certificate. Traffic is encrypted, but anyone who
+  can intercept it can pretend to be the database and collect the password. `DATABASE_CA_FILE` is
+  ignored.
+- `disable`: no TLS. Only for a private network you trust, such as a Docker network on the same
+  host.
+
+## Passwords in the environment
+
+The server reads the role password from `DATABASE_PASSWORD_FILE` by default. If your platform
+can't mount files, set `DATABASE_PASSWORD` instead. When both are set, `DATABASE_PASSWORD` wins.
+
+Environment variables show up in `docker inspect` and can end up in crash reports, so prefer the
+file where you can.
 
 ## Mutual TLS (optional)
 
@@ -92,13 +113,14 @@ password is then useless without the matching key.
    hostssl  mem  mem_migrator,mem_app  203.0.113.10/32  cert
    ```
 
-   With `cert`, you can leave `DATABASE_PASSWORD_FILE` unset.
+   With `cert`, you can leave `DATABASE_PASSWORD` and `DATABASE_PASSWORD_FILE` unset.
 
 5. Give each container its certificate with `DATABASE_CLIENT_CERT_FILE` and
    `DATABASE_CLIENT_KEY_FILE`. The [Docker](docker.md#mutual-tls) and
    [Docker Compose](docker-compose.md#mutual-tls) guides show how.
 
-The server refuses to start with only one of the two settings, or with `DATABASE_TLS=disable`.
+Mutual TLS works with `verify-full` and `require`. The server refuses to start with only one of
+the two settings, or with `DATABASE_TLS=disable`.
 
 ## Silent pushes (optional)
 
@@ -170,7 +192,7 @@ and resyncs from scratch.
 | `DATABASE_HOST` | (required) | The Postgres host. |
 | `DATABASE_PORT`, `DATABASE_NAME` | `5432`, `mem` | |
 | `DATABASE_USER` | (required) | `mem_app` for the server, `mem_migrator` for migrations. |
-| `DATABASE_PASSWORD_FILE` | (required without a client certificate) | The role's password. |
-| `DATABASE_TLS` | `verify-full` | `disable` is accepted only for a database on the same host. |
+| `DATABASE_PASSWORD`, `DATABASE_PASSWORD_FILE` | (one required without a client certificate) | The role's password, or a file holding it. `DATABASE_PASSWORD` wins when both are set. See [Passwords in the environment](#passwords-in-the-environment). |
+| `DATABASE_TLS` | `verify-full` | `verify-full`, `require` or `disable`. See [TLS modes](#tls-modes). |
 | `DATABASE_CA_FILE` | (required with `verify-full`) | The CA certificate the Postgres certificate must chain to. |
 | `DATABASE_CLIENT_CERT_FILE`, `DATABASE_CLIENT_KEY_FILE` | (none) | The role's client certificate and key, for mutual TLS. Set both or neither. See [Mutual TLS](#mutual-tls-optional). |

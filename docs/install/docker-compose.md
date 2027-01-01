@@ -44,6 +44,18 @@ docker compose up -d
 Check it started with `docker compose ps`: the status shows `healthy` once the server answers its
 health check. Then [check it works](README.md#check-it-works) from the CLI.
 
+## Other database settings
+
+Set these in `.env`:
+
+- `DATABASE_TLS`: `verify-full` (default), `require` or `disable`. See
+  [TLS modes](README.md#tls-modes). Compose still mounts `secrets/database_ca.crt`, so with
+  `require` or `disable` the file must exist, though it can be empty.
+- `MEM_APP_DATABASE_PASSWORD` and `MEM_MIGRATOR_DATABASE_PASSWORD`: the role passwords, passed to
+  the containers as `DATABASE_PASSWORD`. They win over the files in `secrets/`, which must still
+  exist because Compose mounts them. See
+  [Passwords in the environment](README.md#passwords-in-the-environment).
+
 ## Mutual TLS
 
 After you [issue the client certificates](README.md#mutual-tls-optional) and copy them to
