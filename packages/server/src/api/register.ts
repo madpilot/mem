@@ -8,7 +8,10 @@ import { RequestLimiter } from '../auth/request-limiter.js';
 import type { Database } from '../db/schema.js';
 import { HybridClock } from '../sync/hlc.js';
 import { Authenticator } from './authenticate.js';
+import { AlarmService } from './alarms.js';
 import { CategoryService } from './categories.js';
+import { FocusProfileService } from './focus-profiles.js';
+import { PlaceService } from './places.js';
 import { TaskService } from './tasks.js';
 import { sendProblem } from './problem.js';
 
@@ -41,6 +44,9 @@ export const registerApi = async (app: FastifyInstance, deps: ApiDependencies): 
   const hlc = new HybridClock(SERVER_NODE, deps.clock);
   const categories = new CategoryService(deps.db, authenticator, hlc);
   const tasks = new TaskService(deps.db, authenticator, hlc, deps.clock);
+  const alarms = new AlarmService(deps.db, authenticator, hlc, deps.clock);
+  const places = new PlaceService(deps.db, authenticator, hlc, deps.clock);
+  const focusProfiles = new FocusProfileService(deps.db, authenticator, hlc, deps.clock);
 
   // Operations not listed here answer 501 until their slice lands.
   const serviceHandlers = {
@@ -56,6 +62,18 @@ export const registerApi = async (app: FastifyInstance, deps: ApiDependencies): 
     completeTask: tasks.completeTask.bind(tasks),
     reopenTask: tasks.reopenTask.bind(tasks),
     deleteTask: tasks.deleteTask.bind(tasks),
+    createAlarm: alarms.createAlarm.bind(alarms),
+    updateAlarm: alarms.updateAlarm.bind(alarms),
+    snoozeAlarm: alarms.snoozeAlarm.bind(alarms),
+    deleteAlarm: alarms.deleteAlarm.bind(alarms),
+    listPlaces: places.listPlaces.bind(places),
+    createPlace: places.createPlace.bind(places),
+    updatePlace: places.updatePlace.bind(places),
+    deletePlace: places.deletePlace.bind(places),
+    listFocusProfiles: focusProfiles.listFocusProfiles.bind(focusProfiles),
+    createFocusProfile: focusProfiles.createFocusProfile.bind(focusProfiles),
+    updateFocusProfile: focusProfiles.updateFocusProfile.bind(focusProfiles),
+    deleteFocusProfile: focusProfiles.deleteFocusProfile.bind(focusProfiles),
   };
 
   await app.register(async (api) => {

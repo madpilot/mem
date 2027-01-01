@@ -1445,9 +1445,10 @@ components:
         title:
           $ref: '#/components/schemas/TaskTitle'
         notes:
-          oneOf:
-            - $ref: '#/components/schemas/TaskNotes'
-            - type: 'null'
+          # Not oneOf with TaskNotes: the server coerces null to '' for a string schema, so null
+          # would match both branches and be refused.
+          type: [string, 'null']
+          maxLength: 10000
         categoryId:
           $ref: '#/components/schemas/Uuid'
         priority:
@@ -1689,9 +1690,10 @@ components:
         name:
           $ref: '#/components/schemas/PlaceName'
         address:
-          oneOf:
-            - $ref: '#/components/schemas/PlaceAddress'
-            - type: 'null'
+          # Not oneOf with PlaceAddress: the server coerces null to '' for a string schema, so null
+          # would match both branches and be refused.
+          type: [string, 'null']
+          maxLength: 500
         latitude:
           $ref: '#/components/schemas/Latitude'
         longitude:
@@ -1901,9 +1903,10 @@ components:
         title:
           $ref: '#/components/schemas/TaskTitle'
         notes:
-          oneOf:
-            - $ref: '#/components/schemas/TaskNotes'
-            - type: 'null'
+          # Not oneOf with TaskNotes: the server coerces null to '' for a string schema, so null
+          # would match both branches and be refused.
+          type: [string, 'null']
+          maxLength: 10000
         priority:
           $ref: '#/components/schemas/Priority'
         position:
@@ -1965,9 +1968,10 @@ components:
         name:
           $ref: '#/components/schemas/PlaceName'
         address:
-          oneOf:
-            - $ref: '#/components/schemas/PlaceAddress'
-            - type: 'null'
+          # Not oneOf with PlaceAddress: the server coerces null to '' for a string schema, so null
+          # would match both branches and be refused.
+          type: [string, 'null']
+          maxLength: 500
         latitude:
           $ref: '#/components/schemas/Latitude'
         longitude:

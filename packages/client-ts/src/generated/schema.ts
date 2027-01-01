@@ -637,7 +637,7 @@ export interface components {
         };
         TaskPatch: {
             title?: components["schemas"]["TaskTitle"];
-            notes?: components["schemas"]["TaskNotes"] | null;
+            notes?: string | null;
             categoryId?: components["schemas"]["Uuid"];
             priority?: components["schemas"]["Priority"];
             position?: components["schemas"]["Position"];
@@ -767,7 +767,7 @@ export interface components {
         };
         PlacePatch: {
             name?: components["schemas"]["PlaceName"];
-            address?: components["schemas"]["PlaceAddress"] | null;
+            address?: string | null;
             latitude?: components["schemas"]["Latitude"];
             longitude?: components["schemas"]["Longitude"];
             radiusM?: components["schemas"]["RadiusM"];
@@ -866,7 +866,7 @@ export interface components {
         TaskFields: {
             categoryId?: components["schemas"]["Uuid"];
             title?: components["schemas"]["TaskTitle"];
-            notes?: components["schemas"]["TaskNotes"] | null;
+            notes?: string | null;
             priority?: components["schemas"]["Priority"];
             position?: components["schemas"]["Position"];
             doDate?: components["schemas"]["TaskDate"] | null;
@@ -894,7 +894,7 @@ export interface components {
         };
         PlaceFields: {
             name?: components["schemas"]["PlaceName"];
-            address?: components["schemas"]["PlaceAddress"] | null;
+            address?: string | null;
             latitude?: components["schemas"]["Latitude"];
             longitude?: components["schemas"]["Longitude"];
             radiusM?: components["schemas"]["RadiusM"];
