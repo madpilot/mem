@@ -7,6 +7,7 @@ export enum AuditEventType {
   LoginFailed = 'login.failed',
   RecoveryCodeUsed = 'recovery_code.used',
   GrantCreated = 'grant.created',
+  GrantRevoked = 'grant.revoked',
   PasskeyRegistered = 'passkey.registered',
   PasskeyRegistrationFailed = 'passkey.registration_failed',
   PasskeyRemoved = 'passkey.removed',

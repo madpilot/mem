@@ -1039,7 +1039,10 @@ export interface components {
             clientId: string | null;
             ip: string | null;
             userAgent: string | null;
-            details: Record<string, never>;
+            /** @description What the event type records, such as the grant ID for `grant.revoked`. */
+            details: {
+                [key: string]: unknown;
+            };
             createdAt: components["schemas"]["Instant"];
         };
         AuditEventPage: {
