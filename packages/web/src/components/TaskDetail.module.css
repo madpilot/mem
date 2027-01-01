@@ -47,15 +47,22 @@
   gap: 12px;
 }
 
-.dates {
+.date {
   display: flex;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: none;
+  gap: 6px;
+  align-items: center;
+  text-align: start;
+  cursor: pointer;
 }
 
-.dates .label {
+.dateIcon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--secondary);
+}
+
+.label {
   margin-bottom: 4px;
 }
 

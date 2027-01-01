@@ -30,7 +30,7 @@ const localTimeOf = (instant: Date, timeZone: string): string =>
   }).format(instant);
 
 /** An instant shows as the wall-clock time where the browser is, which is what the inputs take. */
-const fieldsOf = (date: TaskDate | null, timeZone: string): DateFields => {
+export const fieldsOf = (date: TaskDate | null, timeZone: string): DateFields => {
   if (date === null) {
     return NO_DATE;
   }
