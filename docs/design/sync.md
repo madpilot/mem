@@ -188,8 +188,12 @@ app closes the socket and starts polling. When it turns off, the app stops polli
 
 - On app launch, on return to the foreground, and after each local write.
 - On a `changed` message from the realtime stream.
-- On a silent APNs push. The server sends one to every registered device, except the one that made
-  the change, after each committed write.
+- On a silent APNs push. The server sends one to every registered device after each committed
+  write, when it has APNs credentials. It includes the device that made the change: the change
+  feed only says which user changed, and that device's sync is an empty pull. Changes made while
+  a round of pushes is going out are covered by one more round, not one each.
+- A device is registered against the grant that registered it. Pushes skip, and forget, devices
+  whose grant has been revoked or has expired.
 - From polling, while the stream is unavailable or iOS is in Low Power Mode.
 - From background app refresh, as a fallback.
 

@@ -11,6 +11,7 @@ import { HybridClock } from '../sync/hlc.js';
 import { Authenticator } from './authenticate.js';
 import { AlarmService } from './alarms.js';
 import { CategoryService } from './categories.js';
+import { DeviceService } from './devices.js';
 import { FocusProfileService } from './focus-profiles.js';
 import { PlaceService } from './places.js';
 import type { ChangeFeed } from '../sync/change-listener.js';
@@ -56,6 +57,7 @@ export const registerApi = async (app: FastifyInstance, deps: ApiDependencies): 
   const focusProfiles = new FocusProfileService(deps.db, authenticator, hlc, deps.clock);
   const sync = new SyncService(deps.db, authenticator, hlc, deps.clock);
   const stream = new ChangeStream(deps.db, authenticator, deps.changes, deps.stream);
+  const devices = new DeviceService(deps.db, authenticator);
 
   // Operations not listed here answer 501 until their slice lands.
   const serviceHandlers = {
@@ -86,6 +88,8 @@ export const registerApi = async (app: FastifyInstance, deps: ApiDependencies): 
     pullChanges: sync.pullChanges.bind(sync),
     pushChanges: sync.pushChanges.bind(sync),
     streamChanges: stream.refuseHttp.bind(stream),
+    registerDevice: devices.registerDevice.bind(devices),
+    unregisterDevice: devices.unregisterDevice.bind(devices),
   };
 
   await app.register(async (api) => {

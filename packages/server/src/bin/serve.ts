@@ -3,6 +3,8 @@ import { buildApp } from '../app.js';
 import { loadServerConfig } from '../config.js';
 import { connectionConfig, createDatabase } from '../db/connect.js';
 import { schedulePurge } from '../maintenance/schedule.js';
+import { Http2ApnsTransport } from '../push/apns.js';
+import { SyncPusher } from '../push/pusher.js';
 import { PostgresChangeListener } from '../sync/change-listener.js';
 
 const config = loadServerConfig(process.env, (path) => readFileSync(path, 'utf8').trim());
@@ -12,6 +14,23 @@ const changes = new PostgresChangeListener(connectionConfig(config.database), (e
   app.log.error({ err: error }, message);
 });
 const { app } = await buildApp({ db, config, changes, logger: true });
+const apns =
+  config.apns === undefined ? undefined : new Http2ApnsTransport(config.apns, () => new Date());
+if (apns !== undefined) {
+  const pusher = new SyncPusher(
+    db,
+    apns,
+    () => new Date(),
+    (error, message) => {
+      app.log.warn({ err: error }, message);
+    },
+  );
+  changes.subscribeAll((userId) => {
+    void pusher.notify(userId);
+  });
+} else {
+  app.log.info('MEM_APNS_KEY_FILE is not set, so no silent pushes will be sent');
+}
 await changes.start();
 const stopPurge = schedulePurge(db, () => new Date(), {
   done: (result) => {
@@ -26,6 +45,7 @@ const shutdown = async () => {
   stopPurge();
   await app.close();
   await changes.stop();
+  apns?.close();
   await db.destroy();
 };
 process.once('SIGTERM', () => void shutdown());

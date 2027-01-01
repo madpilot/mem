@@ -62,6 +62,37 @@ mem add "Check mem works today"
 mem today
 ```
 
+## Silent pushes (optional)
+
+Without APNs credentials the server sends no pushes. The iOS and Watch apps then catch up when they
+open, and from background app refresh, which iOS runs when it chooses. With them, the server sends
+a silent push after each change, so the apps sync in the background within seconds.
+
+1. In your Apple developer account, create an APNs key (Certificates, Identifiers & Profiles →
+   Keys). Download the `.p8` file and note its key ID and your team ID.
+2. Copy the `.p8` file to `secrets/apns_key.p8` on the app host, with the same permissions as the
+   other secrets.
+3. Add a `compose.override.yaml` next to `compose.yaml`:
+
+   ```yaml
+   services:
+     server:
+       environment:
+         MEM_APNS_KEY_FILE: /run/secrets/apns_key
+         MEM_APNS_KEY_ID: ABC123DEFG
+         MEM_APNS_TEAM_ID: TEAM123456
+       secrets:
+         - apns_key
+   secrets:
+     apns_key:
+       file: ./secrets/apns_key.p8
+   ```
+
+4. Run `docker compose up -d`. The server logs `MEM_APNS_KEY_FILE is not set` at startup when it
+   has no credentials.
+
+If you build the iOS app under your own bundle ID, set `MEM_APNS_TOPIC` to it.
+
 ## Upgrading
 
 ```sh
@@ -109,6 +140,8 @@ and resyncs from scratch.
 | `MEM_COOKIE_KEYS_FILE` | (required) | Cookie signing keys, one a line. The first signs; the rest still verify, so you can rotate. |
 | `MEM_JWKS_FILE` | (required) | A JSON Web Key Set of private keys that sign ID tokens. |
 | `MEM_TOTP_KEY_FILE` | (required) | 32 random bytes, base64, that encrypt the TOTP secret. |
+| `MEM_APNS_KEY_FILE`, `MEM_APNS_KEY_ID`, `MEM_APNS_TEAM_ID` | (none) | The APNs `.p8` key, its ID and your Apple team ID. Set all three or none. See [Silent pushes](#silent-pushes-optional). |
+| `MEM_APNS_TOPIC` | `com.madpilot.mem` | The iOS app's bundle ID. |
 | `DATABASE_HOST` | (required) | The Postgres host. |
 | `DATABASE_PORT`, `DATABASE_NAME` | `5432`, `mem` | |
 | `DATABASE_USER`, `DATABASE_PASSWORD_FILE` | (required) | `mem_app` for the server, `mem_migrator` for migrations. |

@@ -77,6 +77,20 @@ describe('PostgresChangeListener', () => {
     });
   });
 
+  describe('a subscriber to every user', () => {
+    it('hears the user and seq of each committed write', async () => {
+      const everyone: Array<[string, bigint]> = [];
+      const stop = instance().subscribeAll((user, seq) => everyone.push([user, seq]));
+      const heardSeq = nextSeq();
+
+      const seq = await renameInbox('Inbox');
+      await heardSeq;
+      stop();
+
+      expect(everyone).toEqual([[userId, seq]]);
+    });
+  });
+
   describe('a transaction with several writes', () => {
     it('tells subscribers only the highest seq', async () => {
       const seq = await database.app.transaction().execute(async (trx) => {
