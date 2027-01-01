@@ -76,37 +76,42 @@ struct SettingsView: View {
                 }
             }
 
-            Section {
-                SettingsLink(title: "Manage Location Access", value: status.location) {
-                    open(UIApplication.openSettingsURLString)
+            // These open the iPhone's Settings app, which the Mac doesn't have.
+            #if os(iOS)
+                Section {
+                    SettingsLink(title: "Manage Location Access", value: status.location) {
+                        open(UIApplication.openSettingsURLString)
+                    }
+                } footer: {
+                    Text(
+                        "Location reminders need access to your location, with Precise Location on."
+                    )
                 }
-            } footer: {
-                Text("Location reminders need access to your location, with Precise Location on.")
-            }
 
-            Section {
-                SettingsLink(
-                    title: "Enable Time-Sensitive Notifications", value: status.timeSensitive
-                ) {
-                    open(UIApplication.openNotificationSettingsURLString)
+                Section {
+                    SettingsLink(
+                        title: "Enable Time-Sensitive Notifications", value: status.timeSensitive
+                    ) {
+                        open(UIApplication.openNotificationSettingsURLString)
+                    }
+                } header: {
+                    Text("Reminders Not Working?")
+                } footer: {
+                    Text("Lets priority reminders through Focus and notification summaries.")
                 }
-            } header: {
-                Text("Reminders Not Working?")
-            } footer: {
-                Text("Lets priority reminders through Focus and notification summaries.")
-            }
 
-            Section {
-                SettingsLink(
-                    title: "Enable Background App Refresh", value: status.backgroundRefresh
-                ) {
-                    open(UIApplication.openSettingsURLString)
+                Section {
+                    SettingsLink(
+                        title: "Enable Background App Refresh", value: status.backgroundRefresh
+                    ) {
+                        open(UIApplication.openSettingsURLString)
+                    }
+                } footer: {
+                    Text(
+                        "Keeps tasks and reminders up to date while mem isn't open, so reminders changed on another device go off on time."
+                    )
                 }
-            } footer: {
-                Text(
-                    "Keeps tasks and reminders up to date while mem isn't open, so reminders changed on another device go off on time."
-                )
-            }
+            #endif
 
             Section {
                 Button(role: .destructive) {
@@ -209,33 +214,43 @@ private struct DeviceStatus {
         } else {
             status.timeSensitive = notifications.timeSensitiveSetting == .enabled ? "On" : "Off"
         }
-        status.backgroundRefresh =
-            UIApplication.shared.backgroundRefreshStatus == .available ? "On" : "Off"
+        #if os(iOS)
+            status.backgroundRefresh =
+                UIApplication.shared.backgroundRefreshStatus == .available ? "On" : "Off"
+        #endif
         return status
     }
 }
 
 /// Light, dark or following the system. Applied to every window, so sheets and the toast
 /// window match too.
-enum Appearance {
-    static let key = "appearance"
-    static let system = "system"
+public enum Appearance {
+    public static let key = "appearance"
+    public static let system = "system"
     static let light = "light"
     static let dark = "dark"
 
     @MainActor
-    static func apply(_ value: String) {
-        let style: UIUserInterfaceStyle
-        switch value {
-        case light: style = .light
-        case dark: style = .dark
-        default: style = .unspecified
-        }
-        for scene in UIApplication.shared.connectedScenes {
-            for window in (scene as? UIWindowScene)?.windows ?? [] {
-                window.overrideUserInterfaceStyle = style
+    public static func apply(_ value: String) {
+        #if os(macOS)
+            switch value {
+            case light: NSApp.appearance = NSAppearance(named: .aqua)
+            case dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+            default: NSApp.appearance = nil
             }
-        }
+        #else
+            let style: UIUserInterfaceStyle
+            switch value {
+            case light: style = .light
+            case dark: style = .dark
+            default: style = .unspecified
+            }
+            for scene in UIApplication.shared.connectedScenes {
+                for window in (scene as? UIWindowScene)?.windows ?? [] {
+                    window.overrideUserInterfaceStyle = style
+                }
+            }
+        #endif
     }
 }
 
@@ -288,7 +303,7 @@ private struct TimeZonePicker: View {
         }
         .searchable(text: $query, prompt: "City or region")
         .navigationTitle("Time Zone")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
     }
 
     private var zones: [TimeZone] {
@@ -371,7 +386,7 @@ private struct PlacesView: View {
             Text(Self.deleteMessage(model.reminderCount(atPlace: place.id)))
         }
         .navigationTitle("Saved Locations")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
     }
 
     private static func deleteMessage(_ count: Int) -> String {

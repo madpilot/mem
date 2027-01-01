@@ -64,7 +64,7 @@ struct ReminderSheet: View {
             // Rows read as choices, not links, so they take the text colour.
             .tint(.primary)
             .navigationTitle("Reminders")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }

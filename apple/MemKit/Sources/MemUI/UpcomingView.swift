@@ -45,7 +45,7 @@ struct UpcomingView: View {
         }
         .selectionMode(taskIds: model.upcoming.flatMap { model.nested($0.tasks) }.map(\.id))
         .navigationTitle("Upcoming")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .sheet(isPresented: $choosingMonth) {
             MonthPicker(selected: $selected, today: today)
         }
@@ -97,13 +97,19 @@ private struct WeekStrip: View {
             }
             .tint(.primary)
             .padding(.horizontal)
-            TabView(selection: $week) {
-                ForEach(mondays, id: \.self) { monday in
-                    weekRow(monday).tag(Optional(monday))
+            #if os(iOS)
+                TabView(selection: $week) {
+                    ForEach(mondays, id: \.self) { monday in
+                        weekRow(monday).tag(Optional(monday))
+                    }
                 }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: 76)
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .frame(height: 76)
+            #else
+                // The Mac has no paging TabView, so it shows the week being viewed.
+                weekRow(week ?? mondays.first ?? Date())
+                    .frame(height: 76)
+            #endif
         }
         .padding(.vertical, 8)
         .onChange(of: selected) { _, day in
@@ -211,7 +217,7 @@ private struct MonthPicker: View {
             .datePickerStyle(.graphical)
             .padding(.horizontal)
             .navigationTitle("Go to Day")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }

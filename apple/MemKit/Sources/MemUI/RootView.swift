@@ -1,10 +1,13 @@
 import MemKit
 import SwiftUI
 
-struct RootView: View {
+/// The app's top level: sign-in, or the signed-in layout.
+public struct RootView: View {
     @Environment(AppModel.self) private var model
 
-    var body: some View {
+    public init() {}
+
+    public var body: some View {
         Group {
             switch model.phase {
             case .signedOut:
@@ -87,7 +90,11 @@ private struct SignedInView: View {
         ) {
             AddTaskView()
         }
-        .onAppear { ToastWindow.install(model: model) }
+        .onAppear {
+            #if os(iOS)
+                ToastWindow.install(model: model)
+            #endif
+        }
         .sheet(item: Bindable(model).editing) { editing in
             TaskDetailView(taskId: editing.id)
         }
@@ -152,7 +159,7 @@ struct SnoozeView: View {
                     .datePickerStyle(.graphical)
             }
             .navigationTitle("Snooze")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }

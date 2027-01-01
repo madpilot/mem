@@ -75,7 +75,7 @@ private struct SelectionMode: ViewModifier {
                 }
             }
             .navigationBarBackButtonHidden(selection != nil)
-            .toolbar(selection == nil ? .automatic : .hidden, for: .tabBar)
+            .tabBarHidden(selection != nil)
             .safeAreaInset(edge: .bottom) {
                 if let selection {
                     bar(isEmpty: selection.isEmpty)

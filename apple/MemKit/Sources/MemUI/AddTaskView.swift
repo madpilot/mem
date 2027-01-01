@@ -425,7 +425,7 @@ private struct SuggestionList: View {
                         .padding(.vertical, 11)
                         .background(
                             suggestion.id == suggestions.first?.id
-                                ? Color(.tertiarySystemFill) : .clear,
+                                ? Color.highlightFill : .clear,
                             in: .capsule
                         )
                         .contentShape(.capsule)
