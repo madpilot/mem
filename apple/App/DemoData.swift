@@ -8,8 +8,10 @@
             let clock = HybridClock(nodeId: "demo")
             let store = try! MemStore.inMemory(clock: clock)
             let today = Date().formatted(.iso8601.year().month().day())
-            let yesterday = Date().addingTimeInterval(-86_400)
-                .formatted(.iso8601.year().month().day())
+            let day = { (offset: Double) in
+                Date().addingTimeInterval(offset * 86_400).formatted(.iso8601.year().month().day())
+            }
+            let yesterday = day(-1)
             func category(_ id: String, _ name: String, parent: String? = nil, _ position: String)
                 -> SyncedRow
             {
@@ -23,7 +25,8 @@
             }
             func task(
                 _ id: String, _ title: String, _ categoryId: String, priority: Int = 3,
-                doDate: String? = nil, deadline: String? = nil, _ position: String
+                doDate: String? = nil, deadline: String? = nil, notes: String? = nil,
+                _ position: String
             ) -> SyncedRow {
                 let date = { (day: String?) -> JSONValue in
                     guard let day else { return .null }
@@ -33,6 +36,7 @@
                     entity: .task, id: id,
                     fields: [
                         "title": .string(title), "categoryId": .string(categoryId),
+                        "notes": notes.map(JSONValue.string) ?? .null,
                         "priority": .number(Double(priority)), "position": .string(position),
                         "doDate": date(doDate), "deadline": date(deadline),
                         "completedAt": .null, "deletedAt": .null,
@@ -50,7 +54,21 @@
                 task("t3", "Review pull requests", "work", doDate: today, "a0"),
                 task("t4", "Water the tomatoes", "garden", doDate: today, "a0"),
                 task("t5", "Call Sam back", "inbox", priority: 4, doDate: today, "a0"),
-                task("t6", "Plan the team offsite", "work", "a1"),
+                task(
+                    "t6", "Plan the team offsite", "work",
+                    notes: "Venue, agenda and a budget for dinner", "a1"),
+                task("t7", "Renew the car registration", "home", deadline: day(3), "a1"),
+                task("t8", "Prune the roses", "garden", priority: 4, doDate: day(1), "a1"),
+                task(
+                    "t9", "Draft the annual plan", "reports", priority: 2, doDate: day(1),
+                    notes: "Start from last year's goals", "a1"),
+                task("t10", "Pick up the dry cleaning", "inbox", "a1"),
+                SyncedRow(
+                    entity: .alarm, id: "a1",
+                    fields: [
+                        "taskId": .string("t1"), "kind": .string("relative"),
+                        "anchor": .string("do"), "offsetMinutes": .number(0),
+                    ], fieldClocks: [:], seq: "3"),
             ])
             return AppModel(
                 store: store, parser: try? TaskParser(), preferences: .shared,

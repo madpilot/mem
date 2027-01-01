@@ -89,14 +89,16 @@ public enum Today {
     }
 
     /// `YYYY-MM-DD` on the wall calendar in `timeZone`.
-    static func localDate(of date: Date, in timeZone: TimeZone) -> String {
+    public static func localDate(of date: Date, in timeZone: TimeZone) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
-    static func localDate(of date: TaskDate, in timeZone: TimeZone) -> String {
+    /// `YYYY-MM-DD` of a do date or deadline on the wall calendar in `timeZone`. Floating dates
+    /// keep their own day; instants land on the day they fall in there.
+    public static func localDate(of date: TaskDate, in timeZone: TimeZone) -> String {
         switch date {
         case .floatingDate(let day), .floatingDateTime(let day, _):
             return day

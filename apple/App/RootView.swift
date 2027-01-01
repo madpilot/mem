@@ -17,19 +17,32 @@ struct RootView: View {
 private struct SignedInView: View {
     @Environment(AppModel.self) private var model
     @State private var adding = false
+    @State private var tab = RootTab.today
+
+    /// The calendar icon with today's date on it, as on the Calendar app's icon.
+    private var todayIcon: String {
+        "\(Calendar.current.component(.day, from: Date())).calendar"
+    }
 
     var body: some View {
-        TabView {
-            Tab("Today", systemImage: "sun.max") {
+        TabView(selection: $tab) {
+            Tab("Inbox", systemImage: "tray", value: RootTab.inbox) {
+                NavigationStack { InboxView() }
+            }
+            .badge(model.inbox.count)
+            Tab("Today", systemImage: todayIcon, value: RootTab.today) {
                 NavigationStack { TodayView() }
             }
-            Tab("Categories", systemImage: "folder") {
-                NavigationStack { CategoriesView() }
+            Tab("Upcoming", systemImage: "calendar", value: RootTab.upcoming) {
+                NavigationStack { UpcomingView() }
             }
-            Tab("Settings", systemImage: "gear") {
-                NavigationStack { SettingsView() }
+            Tab("Browse", systemImage: "square.stack", value: RootTab.browse) {
+                NavigationStack { BrowseView() }
             }
         }
+        .tint(Theme.accent)
+        // Room to scroll the last row out from under the add button.
+        .contentMargins(.bottom, 72, for: .scrollContent)
         // An overlay, not a safe-area inset: the floating tab bar isn't part of the TabView's
         // safe area, so an inset lands on top of it.
         .overlay(alignment: .bottom) {
@@ -47,6 +60,7 @@ private struct SignedInView: View {
                     .frame(width: 56, height: 56)
             }
             .buttonStyle(.glassProminent)
+            .tint(Theme.accent)
             .clipShape(Circle())
             .padding(.trailing, 20)
             .padding(.bottom, 72)
@@ -59,6 +73,13 @@ private struct SignedInView: View {
             SnoozeView(alarmId: snooze.id)
         }
     }
+}
+
+enum RootTab: Hashable {
+    case inbox
+    case today
+    case upcoming
+    case browse
 }
 
 struct NoticeBanner: View {

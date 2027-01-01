@@ -18,6 +18,8 @@
   presenting the same one would revoke the grant. An extension that needs the network has to
   share a cross-process lock with the app first.
 - Signing in to a different server clears the local store.
+- Four tabs: Inbox, Today, Upcoming and Browse. Upcoming, search and the per-category counts are
+  computed from the local store, so they work offline and need no endpoints of their own.
 - The parser runs the bundled TypeScript parser in JavaScriptCore. `pnpm generate` bundles it with
   esbuild into `apple/MemKit/Sources/MemKit/Resources/generated/parser.js`, and CI fails if the
   committed bundle is stale. The Swift tests run the shared parser fixtures through the bridge.
