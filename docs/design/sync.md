@@ -89,11 +89,13 @@ cursor. A create is an operation on an ID the server hasn't seen.
    where it was. A sub-task always takes its parent's category. The server writes a parent's new
    category to its sub-tasks, and puts a sub-task moved on its own back in its parent's.
 7. **Writes into deleted rows.** A task written into a category another device deleted moves to
-   the Inbox. A category whose parent was deleted moves to the top level, and so does a sub-task
-   whose parent task was deleted. An alarm added to a
+   that category's nearest live ancestor, or the Inbox, which is where the deleted category's own
+   tasks went. A category whose parent was deleted moves to the parent's nearest live ancestor, or
+   the top level. A sub-task whose parent task was deleted moves to the top level. An alarm added to a
    deleted task or place is stored already deleted, so the device that added it learns it's gone.
-8. **Deletes the REST API refuses.** Deleting the Inbox, or a category with live children or open
-   tasks, is refused, as it is over REST, until issue #1 decides what such a delete should do.
+8. **Deleting a category moves its contents.** The server moves the category's tasks and child
+   categories as it does over REST, and stamps each move, so every device takes it. Deleting the
+   Inbox is refused.
 9. **Server overrides are stamped.** Whenever the server keeps or picks a value other than the one
    sent (a rename, a refused move or delete, a parsed field), it stamps that field with its own
    clock. The device takes the server's value on its next pull instead of keeping its own.

@@ -1,5 +1,5 @@
 import { faker } from '@faker-js/faker';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { components } from '../src/api/generated/schema.js';
 import { ApiClient } from './support/api.js';
 import { issueTokens } from './support/oauth.js';
@@ -347,29 +347,97 @@ describe('deleting a category', () => {
     expect(row.deletedAt).toBeInstanceOf(Date);
   });
 
-  describe('with a child category', () => {
-    it('refuses it', async () => {
-      const parent = await createCategory();
-      await createCategory({ parentId: parent.id });
+  describe('with child categories', () => {
+    let grandparent: Category;
+    let parent: Category;
+    let sibling: Category;
+    let children: Array<Category>;
 
-      const response = await remove(parent.id);
+    beforeEach(async () => {
+      grandparent = await createCategory();
+      parent = await createCategory({ parentId: grandparent.id });
+      sibling = await createCategory({ parentId: grandparent.id });
+      children = [
+        await createCategory({ parentId: parent.id }),
+        await createCategory({ parentId: parent.id }),
+      ];
+    });
 
-      expect(response.statusCode).toBe(409);
+    const subject = () => remove(parent.id);
+
+    it('moves them up one level, after their new siblings and in their order', async () => {
+      await subject();
+
+      const underGrandparent = (await list()).filter((row) => row.parentId === grandparent.id);
+      expect(underGrandparent.map((row) => row.id)).toEqual([
+        sibling.id,
+        ...children.map((child) => child.id),
+      ]);
+    });
+
+    it('stamps the move so devices take it', async () => {
+      const before = await fieldClocks(children[0]?.id ?? '');
+
+      await subject();
+
+      const after = await fieldClocks(children[0]?.id ?? '');
+      expect(after.parentId).not.toBe(before.parentId);
+      expect(after.position).not.toBe(before.position);
     });
   });
 
-  describe('with an open task', () => {
-    it('refuses it', async () => {
-      const category = await createCategory();
-      await database.app
+  describe('with tasks', () => {
+    const task = async (categoryId: string, completed = false) => {
+      const row = await database.app
         .insertInto('tasks')
-        .values({ userId: server.ownerId, categoryId: category.id, title: 'Open', position: 'a0' })
-        .execute();
+        .values({
+          userId: server.ownerId,
+          categoryId,
+          title: faker.lorem.words(2),
+          position: 'a0',
+          completedAt: completed ? new Date() : null,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      return row.id;
+    };
 
-      const response = await remove(category.id);
+    const categoryOf = async (taskId: string) =>
+      (
+        await database.app
+          .selectFrom('tasks')
+          .select('categoryId')
+          .where('id', '=', taskId)
+          .executeTakeFirstOrThrow()
+      ).categoryId;
+
+    afterEach(async () => {
       await database.migrator.deleteFrom('tasks').execute();
+    });
 
-      expect(response.statusCode).toBe(409);
+    describe('in a top-level category', () => {
+      it('moves open and completed tasks to the Inbox', async () => {
+        const category = await createCategory();
+        const open = await task(category.id);
+        const done = await task(category.id, true);
+
+        await remove(category.id);
+
+        expect(await categoryOf(open)).toBe((await inbox()).id);
+        expect(await categoryOf(done)).toBe((await inbox()).id);
+      });
+    });
+
+    describe('in a child category', () => {
+      it('moves them to the parent', async () => {
+        const parent = await createCategory();
+        const child = await createCategory({ parentId: parent.id });
+        const open = await task(child.id);
+
+        await remove(child.id);
+
+        expect(await categoryOf(open)).toBe(parent.id);
+      });
     });
   });
 

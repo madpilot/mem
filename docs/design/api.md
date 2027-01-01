@@ -30,8 +30,8 @@ A server response that doesn't validate against the document fails the contract 
   a time.
 - Alarms can't change what triggers them. `PATCH /v1/alarms/{id}` changes `isPriority` or clears a
   snooze. To change the trigger, delete the alarm and create a new one.
-- Until [#1](https://github.com/madpilot/mem/issues/1) is decided, deleting the Inbox, or a
-  category with open tasks or child categories, returns `409`.
+- Deleting a category moves its contents as [the domain rules](domain.md#categories) describe.
+  Deleting the Inbox returns `409`.
 - Sequence numbers and cursors are strings, so clients never round a `bigint` through a
   JavaScript number.
 

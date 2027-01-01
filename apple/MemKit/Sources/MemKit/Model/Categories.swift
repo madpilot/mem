@@ -60,16 +60,51 @@ extension MemStore {
         try write(.category, id: id, fields: fields)
     }
 
-    /// Whether the server will accept deleting a category. It refuses the Inbox, and, until
-    /// issue #1 decides where their contents go, a category with open tasks or child categories.
-    public func canDeleteCategory(id: String) throws -> Bool {
+    /// Deletes a category. Its tasks, open and completed, move to its parent, or to the Inbox for
+    /// a top-level category, and its child categories move up one level, after their new
+    /// siblings. The server does the same, so a device that deletes offline shows what will sync.
+    /// The Inbox can't be deleted.
+    public func deleteCategory(id: String, at date: Date = Date()) throws {
+        let categories = try categories()
+        guard let category = categories.first(where: { $0.id == id }), !category.isInbox,
+            let impact = try deletionImpact(of: id)
+        else { return }
+        for task in try tasks() where task.categoryId == id {
+            try write(.task, id: task.id, fields: ["categoryId": .string(impact.taskTarget.id)])
+        }
+        var last = try placedSiblings(of: id, under: category.parentId).last?.position
+        let children = categories.filter { $0.parentId == id }.sorted { a, b in
+            a.position == b.position
+                ? Today.precedes(a.id, b.id) : Today.precedes(a.position, b.position)
+        }
+        for child in children {
+            let position = try FractionalIndex.between(last, nil)
+            last = position
+            try write(
+                .category, id: child.id,
+                fields: [
+                    "parentId": category.parentId.map(JSONValue.string) ?? .null,
+                    "position": .string(position),
+                ])
+        }
+        try delete(.category, id: id, at: date)
+    }
+
+    /// What deleting a category would move, for the confirmation. `nil` for the Inbox, which
+    /// can't be deleted, and for a category that doesn't exist.
+    public func deletionImpact(of id: String) throws -> CategoryDeletionImpact? {
         let categories = try categories()
         guard let category = categories.first(where: { $0.id == id }), !category.isInbox else {
-            return false
+            return nil
         }
-        let hasChildren = categories.contains { $0.parentId == id }
-        let hasOpenTasks = try tasks().contains { $0.categoryId == id && !$0.isCompleted }
-        return !hasChildren && !hasOpenTasks
+        let target =
+            category.parentId.flatMap { parentId in categories.first { $0.id == parentId } }
+            ?? categories.first(where: \.isInbox)
+        guard let target else { return nil }
+        return CategoryDeletionImpact(
+            taskCount: try tasks().filter { $0.categoryId == id }.count,
+            childCount: categories.filter { $0.parentId == id }.count,
+            taskTarget: target)
     }
 
     /// Whether another category already has this name. Names are unique ignoring case and parent.
@@ -88,6 +123,16 @@ extension MemStore {
                     ? Today.precedes(a.id, b.id) : Today.precedes(a.position, b.position)
             }
     }
+}
+
+/// What deleting a category moves, and where its tasks go.
+public struct CategoryDeletionImpact: Equatable, Sendable {
+    /// Its tasks, open and completed.
+    public var taskCount: Int
+    /// Its child categories, which move up one level.
+    public var childCount: Int
+    /// Its parent, or the Inbox for a top-level category.
+    public var taskTarget: CategoryItem
 }
 
 /// Where a dragged category lands: under which parent, and after which sibling.

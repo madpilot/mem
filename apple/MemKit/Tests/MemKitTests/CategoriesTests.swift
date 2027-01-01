@@ -166,20 +166,74 @@ struct CategoriesTests {
     @Suite("Deleting")
     struct Deleting {
         let base = CategoriesTests()
+        let agenda = AgendaTests()
 
-        @Test("allows deleting an empty category")
-        func empty() throws {
-            #expect(try base.seeded().canDeleteCategory(id: "work"))
+        func categoryOf(_ store: MemStore, _ taskId: String) throws -> String? {
+            try store.tasks().first { $0.id == taskId }?.categoryId
         }
 
-        @Test("refuses the Inbox, a parent, and a category with open tasks")
-        func refused() throws {
-            let store = try base.seeded()
-            try base.base.task(store, "t", category: "garden", position: "a0", doDate: nil)
+        @Suite("A parent")
+        struct Parent {
+            let subject = Deleting()
 
-            #expect(try !store.canDeleteCategory(id: "inbox"))
-            #expect(try !store.canDeleteCategory(id: "home"))
-            #expect(try !store.canDeleteCategory(id: "garden"))
+            @Test("moves its children up to the top level, after their new siblings, in order")
+            func children() throws {
+                let store = try subject.base.seeded()
+
+                try store.deleteCategory(id: "home")
+
+                #expect(try subject.base.order(store) == ["inbox", "work", "garden", "kitchen"])
+            }
+
+            @Test("moves its tasks, open and completed, to the Inbox")
+            func tasks() throws {
+                let store = try subject.base.seeded()
+                try subject.agenda.task(store, "open", categoryId: "home")
+                try subject.agenda.task(store, "done", categoryId: "home", completed: true)
+
+                try store.deleteCategory(id: "home")
+
+                #expect(try subject.categoryOf(store, "open") == "inbox")
+                #expect(try subject.categoryOf(store, "done") == "inbox")
+            }
+
+            @Test("describes what it moves")
+            func impact() throws {
+                let store = try subject.base.seeded()
+                try subject.agenda.task(store, "open", categoryId: "home")
+
+                let impact = try store.deletionImpact(of: "home")
+
+                #expect(impact?.taskCount == 1)
+                #expect(impact?.childCount == 2)
+                #expect(impact?.taskTarget.id == "inbox")
+            }
+        }
+
+        @Suite("A child")
+        struct Child {
+            let subject = Deleting()
+
+            @Test("moves its tasks to its parent")
+            func tasks() throws {
+                let store = try subject.base.seeded()
+                try subject.agenda.task(store, "weed", categoryId: "garden")
+
+                try store.deleteCategory(id: "garden")
+
+                #expect(try subject.categoryOf(store, "weed") == "home")
+                #expect(try store.deletionImpact(of: "kitchen")?.taskTarget.id == "home")
+            }
+        }
+
+        @Test("leaves the Inbox alone")
+        func inbox() throws {
+            let store = try base.seeded()
+
+            try store.deleteCategory(id: "inbox")
+
+            #expect(try store.categories().contains { $0.id == "inbox" })
+            #expect(try store.deletionImpact(of: "inbox") == nil)
         }
     }
 }

@@ -5,6 +5,7 @@ import type { Kysely, Selectable, Transaction } from 'kysely';
 import pg from 'pg';
 import type { CategoriesTable, Database, FieldClocks } from '../db/schema.js';
 import { lockUserWrites } from '../db/user-lock.js';
+import { emptyCategory } from '../sync/category-delete.js';
 import type { HybridClock } from '../sync/hlc.js';
 import type { Authenticator } from './authenticate.js';
 import type { components } from './generated/schema.js';
@@ -225,25 +226,7 @@ export class CategoryService {
       if (current.isInbox) {
         throw conflict("The Inbox can't be deleted.");
       }
-      // Until issue #1 decides what deleting a non-empty category should do, it's refused.
-      const child = await trx
-        .selectFrom('categories')
-        .select('id')
-        .where('userId', '=', userId)
-        .where('parentId', '=', id)
-        .where('deletedAt', 'is', null)
-        .executeTakeFirst();
-      const openTask = await trx
-        .selectFrom('tasks')
-        .select('id')
-        .where('userId', '=', userId)
-        .where('categoryId', '=', id)
-        .where('deletedAt', 'is', null)
-        .where('completedAt', 'is', null)
-        .executeTakeFirst();
-      if (child !== undefined || openTask !== undefined) {
-        throw conflict('Only a category with no open tasks or child categories can be deleted.');
-      }
+      await emptyCategory(trx, this.hlc, userId, current);
       await trx
         .updateTable('categories')
         .set({ deletedAt: new Date() })

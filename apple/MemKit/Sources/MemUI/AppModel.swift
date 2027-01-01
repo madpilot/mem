@@ -60,8 +60,6 @@ public final class AppModel {
     var categoryDraft: CategoryDraft?
     /// A category waiting for the delete to be confirmed.
     var deletingCategory: CategoryItem?
-    /// A category that can't be deleted yet, and why is being shown.
-    var blockedCategory: CategoryItem?
     /// The tasks picked for a bulk change, or `nil` when the lists aren't in selection mode.
     var selection: Set<String>?
     /// Selection mode came from "Select Task", so a tap adds a task to it, as on the iPhone.
@@ -751,25 +749,24 @@ public final class AppModel {
         perform { try store.moveCategory(id: id, into: drop.parentId, after: drop.afterId) }
     }
 
-    func canDeleteCategory(_ id: String) -> Bool {
-        (try? store.canDeleteCategory(id: id)) ?? false
-    }
-
     func categoryNameTaken(_ name: String, except id: String?) -> Bool {
         (try? store.categoryNameTaken(name, except: id)) ?? false
     }
 
     func deleteCategory(_ id: String) {
-        perform { try store.delete(.category, id: id) }
+        perform { try store.deleteCategory(id: id) }
     }
 
-    /// Asks to confirm deleting a category, or explains why it can't be deleted yet.
+    /// Asks to confirm deleting a category. The Inbox can't be deleted, so it's ignored.
     func requestDeleteCategory(_ category: CategoryItem) {
-        if canDeleteCategory(category.id) {
+        if !category.isInbox {
             deletingCategory = category
-        } else {
-            blockedCategory = category
         }
+    }
+
+    /// What deleting a category would move, for its confirmation.
+    func deletionImpact(of id: String) -> CategoryDeletionImpact? {
+        try? store.deletionImpact(of: id)
     }
 
     /// How a reminder reads, naming its place for a location reminder.

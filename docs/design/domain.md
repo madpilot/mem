@@ -29,6 +29,8 @@
 - Names can contain spaces.
 - The Inbox always exists, sits at the top level and can't be deleted.
 - A move that would create a cycle is rejected.
+- Deleting a category moves its tasks, open and completed, to its parent, or to the Inbox for a
+  top-level category. Its child categories move up one level, after their new siblings.
 
 **Category tree order** is a depth-first walk of the tree, visiting siblings by `position`. The
 Inbox comes first.

@@ -8,6 +8,7 @@ import { fromParsedDate } from '../api/tasks.js';
 import type { Database, FieldClocks, TasksTable } from '../db/schema.js';
 import { idTaken, toDate } from './context.js';
 import type { PushContext, Schemas } from './context.js';
+import { liveAncestor } from './category-delete.js';
 import { stampFields } from './field-clocks.js';
 import { merge } from './merge.js';
 import type { TaskRow } from './rows.js';
@@ -41,8 +42,9 @@ type CategoryChoice = {
   overridden: boolean;
 };
 
-// A task written into a category another device has deleted goes to the Inbox, so it stays
-// visible. Locked FOR SHARE so the category can't be deleted until this commits.
+// A task written into a category another device has deleted goes where that category's tasks
+// went: its nearest live ancestor, or the Inbox. Locked FOR SHARE so the category can't be
+// deleted until this commits.
 const chooseCategory = async (
   trx: Transaction<Database>,
   userId: string,
@@ -58,7 +60,8 @@ const chooseCategory = async (
     throw badRequest('categoryId is not a category.');
   }
   if (category.deletedAt !== null) {
-    return { categoryId: await inboxId(trx, userId), overridden: true };
+    const ancestor = await liveAncestor(trx, userId, categoryId);
+    return { categoryId: ancestor ?? (await inboxId(trx, userId)), overridden: true };
   }
   return { categoryId, overridden: false };
 };

@@ -157,16 +157,28 @@ private struct CategoryPrompts: ViewModifier {
                 Button("Delete Category", role: .destructive) {
                     model.deleteCategory(category.id)
                 }
+            } message: { category in
+                if let impact = model.deletionImpact(of: category.id) {
+                    Text(Self.consequences(impact))
+                }
             }
-            .alert(
-                "\(model.blockedCategory?.name ?? "") isn't empty",
-                isPresented: isPresent($model.blockedCategory),
-                presenting: model.blockedCategory
-            ) { _ in
-                Button("OK", role: .cancel) {}
-            } message: { _ in
-                Text("Move or complete its tasks, and move its sub-categories, before deleting it.")
-            }
+    }
+
+    /// Where the category's contents go, or nothing for an empty category.
+    static func consequences(_ impact: CategoryDeletionImpact) -> String {
+        var parts: [String] = []
+        if impact.taskCount > 0 {
+            let tasks =
+                impact.taskCount == 1 ? "Its task moves" : "Its \(impact.taskCount) tasks move"
+            parts.append("\(tasks) to \(impact.taskTarget.name).")
+        }
+        if impact.childCount > 0 {
+            let children =
+                impact.childCount == 1
+                ? "Its sub-category moves" : "Its \(impact.childCount) sub-categories move"
+            parts.append("\(children) up a level.")
+        }
+        return parts.joined(separator: " ")
     }
 
     private func isPresent(_ item: Binding<CategoryItem?>) -> Binding<Bool> {

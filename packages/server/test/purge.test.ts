@@ -131,10 +131,10 @@ describe('purgeExpired', () => {
       expect(await exists('tasks', task.id)).toBe(true);
     });
 
-    it('keeps a category that a completed task is still in', async () => {
+    it('keeps a category that a recently deleted task is still in', async () => {
       const category = await createCategory();
       const task = await createTask({ categoryId: category.id });
-      await api.call('completeTask', { method: 'POST', url: `/v1/tasks/${task.id}/complete` });
+      await deleteTask(task.id);
       await api.call('deleteCategory', { method: 'DELETE', url: `/v1/categories/${category.id}` });
       await deletedDaysAgo('categories', category.id, 40);
 
