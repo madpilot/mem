@@ -32,12 +32,8 @@ struct WatchTaskDetail: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(task.title)
                         .font(.headline)
-                    if let category = task.categoryId.flatMap({ model.categoryNames[$0] }) {
-                        Text("\(Image(systemName: "number")) \(category)")
-                            .foregroundStyle(.secondary)
-                    }
-                    if let doDate = task.doDate {
-                        Text("\(Image(systemName: "calendar")) \(TaskDateText.describe(doDate))")
+                    if let subtitle = subtitle(task) {
+                        Text(subtitle)
                             .foregroundStyle(.secondary)
                     }
                     if let deadline = task.deadline {
@@ -110,6 +106,21 @@ struct WatchTaskDetail: View {
             }
         }
         .navigationTitle("Task")
+    }
+}
+
+extension WatchTaskDetail {
+    /// "# Reports · Today": the category and do date on one line, either alone if it lacks the
+    /// other.
+    fileprivate func subtitle(_ task: TaskItem) -> String? {
+        var parts: [String] = []
+        if let category = task.categoryId.flatMap({ model.categoryNames[$0] }) {
+            parts.append("# \(category)")
+        }
+        if let doDate = task.doDate {
+            parts.append(TaskDateText.describe(doDate))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 
