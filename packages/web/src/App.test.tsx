@@ -419,6 +419,22 @@ describe('App', () => {
         'false',
       );
     });
+
+    it('goes to a day past the usual 60, from the month', async () => {
+      subject('/upcoming');
+      await screen.findByRole('region', { name: '2 Jan · Tomorrow · Saturday' });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Go to Day, January 2027' }));
+      const dialog = screen.getByRole('dialog', { name: 'Go to Day' });
+      fireEvent.change(within(dialog).getByLabelText('Day'), { target: { value: '2027-06-15' } });
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Go' }));
+
+      expect(await screen.findByRole('region', { name: /^15 Jun/ })).toBeDefined();
+      expect(screen.getByRole('button', { name: /15 June/ }).getAttribute('aria-pressed')).toBe(
+        'true',
+      );
+      expect(screen.getByRole('button', { name: 'Go to Day, June 2027' })).toBeDefined();
+    });
   });
 
   describe('on the Inbox', () => {

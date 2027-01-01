@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AddTaskRow } from '../components/AddTask.js';
 import { Section } from '../components/Section.js';
 import { TaskList } from '../components/TaskList.js';
 import { WeekStrip } from '../components/WeekStrip.js';
-import { dayHeader } from '../dates.js';
+import { dayHeader, daysBetween } from '../dates.js';
 import { useDependencies } from '../dependencies.js';
 import { upcomingDays } from '../lists.js';
 import { useOpenTasks, useTodayDate } from '../queries.js';
@@ -20,7 +20,17 @@ export const UpcomingView = () => {
   const today = useTodayDate();
   const { data, isLoading } = useOpenTasks();
   const [selected, setSelected] = useState(today);
-  const days = upcomingDays(data ?? [], today, timeZone, MINIMUM_DAYS);
+  const [scrollTo, setScrollTo] = useState<string | undefined>();
+  // A day picked past the usual run is listed too, so there's somewhere to go to.
+  const count = Math.max(MINIMUM_DAYS, daysBetween(today, selected) + 1);
+  const days = upcomingDays(data ?? [], today, timeZone, count);
+  // After the render that lists the day, which may be the one that adds it.
+  useEffect(() => {
+    if (scrollTo !== undefined) {
+      document.getElementById(anchorOf(scrollTo))?.scrollIntoView({ block: 'start' });
+      setScrollTo(undefined);
+    }
+  }, [scrollTo]);
   const busy = new Set(days.filter(({ tasks }) => tasks.length > 0).map(({ day }) => day));
 
   return (
@@ -36,7 +46,7 @@ export const UpcomingView = () => {
         busy={busy}
         onSelect={(day) => {
           setSelected(day);
-          document.getElementById(anchorOf(day))?.scrollIntoView({ block: 'start' });
+          setScrollTo(day);
         }}
       />
       {days.map(({ day, tasks }) => (
