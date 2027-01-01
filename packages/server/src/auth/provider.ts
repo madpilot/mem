@@ -4,7 +4,7 @@ import type { Kysely } from 'kysely';
 import type { ServerConfig } from '../config.js';
 import type { Database } from '../db/schema.js';
 import { postgresAdapter } from './adapter.js';
-import { API_SCOPES } from './scopes.js';
+import { API_SCOPES, MCP_SCOPES } from './scopes.js';
 import { WEB_CALLBACK_PATH, WEB_CLIENT_ID } from './web-session.js';
 import { deviceCodePage, deviceConfirmPage, deviceSuccessPage, errorPage } from './views.js';
 
@@ -162,6 +162,12 @@ const interactionPolicyWithReauth = () => {
 /** The resource indicator, and access token audience, for the REST API. */
 export const apiResource = (publicUrl: URL): string => new URL('/v1', publicUrl).href;
 
+/**
+ * The resource indicator, and access token audience, for the MCP endpoint. MCP clients ask for a
+ * token for the server URL they connect to, and the endpoint takes no token issued for another.
+ */
+export const mcpResource = (publicUrl: URL): string => new URL('/mcp', publicUrl).href;
+
 export type ProviderDependencies = {
   db: Kysely<Database>;
   config: ServerConfig;
@@ -169,6 +175,7 @@ export type ProviderDependencies = {
 
 export const createProvider = ({ db, config }: ProviderDependencies): Provider => {
   const resource = apiResource(config.publicUrl);
+  const mcp = mcpResource(config.publicUrl);
 
   const configuration: Configuration = {
     adapter: postgresAdapter(db),
@@ -252,12 +259,12 @@ export const createProvider = ({ db, config }: ProviderDependencies): Provider =
         defaultResource: () => resource,
         useGrantedResource: () => true,
         getResourceServerInfo(_ctx, indicator) {
-          if (indicator !== resource) {
+          if (indicator !== resource && indicator !== mcp) {
             throw new errors.InvalidTarget();
           }
           return {
-            scope: API_SCOPES.join(' '),
-            audience: resource,
+            scope: (indicator === mcp ? MCP_SCOPES : API_SCOPES).join(' '),
+            audience: indicator,
             accessTokenTTL: 15 * MINUTE,
             accessTokenFormat: 'opaque',
           };

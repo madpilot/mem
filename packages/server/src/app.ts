@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import formbody from '@fastify/formbody';
 import middie from '@fastify/middie';
 import Fastify from 'fastify';
@@ -6,6 +7,7 @@ import type { Kysely } from 'kysely';
 import type Provider from 'oidc-provider';
 import type { ServerConfig } from './config.js';
 import type { Database } from './db/schema.js';
+import { Authenticator } from './api/authenticate.js';
 import { registerApi } from './api/register.js';
 import { registerInteractions } from './auth/interactions.js';
 import { PASSKEYS_JS } from './auth/passkeys-script.js';
@@ -15,11 +17,12 @@ import { RequestLimiter } from './auth/request-limiter.js';
 import { LoginThrottle } from './auth/throttle.js';
 import type { LockoutLimits } from './auth/throttle.js';
 import type { Clock } from './auth/interactions.js';
-import { apiResource, createProvider, PROVIDER_PATH_PREFIX } from './auth/provider.js';
-import { API_SCOPES } from './auth/scopes.js';
+import { apiResource, createProvider, mcpResource, PROVIDER_PATH_PREFIX } from './auth/provider.js';
+import { API_SCOPES, Scope } from './auth/scopes.js';
 import { AUTH_CSS } from './auth/views.js';
 import { registerWebLogin } from './auth/web-login.js';
 import { isTokenResponse, WebSessions } from './auth/web-session.js';
+import { MCP_PATH, registerMcp } from './mcp/endpoint.js';
 import type { ChangeFeed } from './sync/change-listener.js';
 import { DEFAULT_STREAM_OPTIONS } from './sync/stream.js';
 import type { StreamOptions } from './sync/stream.js';
@@ -214,10 +217,22 @@ export const buildApp = async ({
     bearer_methods_supported: ['header'],
     resource_name: 'mem API',
   };
+  const mcp = mcpResource(config.publicUrl);
+  const mcpMetadataUrl = `${config.publicUrl.origin}/.well-known/oauth-protected-resource${MCP_PATH}`;
+  const mcpMetadata = {
+    resource: mcp,
+    authorization_servers: [config.publicUrl.origin],
+    // Only reading is offered, so a client that asks for everything listed gets read-only access.
+    // Writing needs tasks:write asked for by name, which the consent page then lists.
+    scopes_supported: [Scope.TasksRead],
+    bearer_methods_supported: ['header'],
+    resource_name: 'mem',
+  };
   // RFC 9728 puts the metadata for https://host/v1 at /.well-known/oauth-protected-resource/v1.
-  // Some clients only try the root, so both are served.
-  app.get('/.well-known/oauth-protected-resource', () => protectedResourceMetadata);
   app.get('/.well-known/oauth-protected-resource/v1', () => protectedResourceMetadata);
+  app.get(`/.well-known/oauth-protected-resource${MCP_PATH}`, () => mcpMetadata);
+  // Some MCP clients only try the root. mem's own clients never look, so it describes /mcp.
+  app.get('/.well-known/oauth-protected-resource', () => mcpMetadata);
 
   app.get('/assets/auth.css', (_request, reply) =>
     reply
@@ -233,6 +248,7 @@ export const buildApp = async ({
   );
   app.get('/healthz', () => ({ status: 'ok' }));
 
+  const relaySecret = randomBytes(32).toString('base64url');
   await registerApi(app, {
     db,
     provider,
@@ -245,6 +261,22 @@ export const buildApp = async ({
     authFailuresPerMinute: limits.apiAuthFailuresPerMinute,
     changes,
     stream,
+    relay: { secret: relaySecret, resource: mcp },
+  });
+
+  await registerMcp(app, {
+    authenticator: new Authenticator({
+      provider,
+      resource: mcp,
+      resourceMetadataUrl: mcpMetadataUrl,
+      limiter: new RequestLimiter(limits.apiRequestsPerMinutePerGrant, clock),
+      failureLimiter: new RequestLimiter(limits.apiAuthFailuresPerMinute, clock),
+      origin: config.publicUrl.origin,
+      scope: Scope.TasksRead,
+    }),
+    origin: config.publicUrl.origin,
+    resourceMetadataUrl: mcpMetadataUrl,
+    relaySecret,
   });
 
   registerInteractions(app, {

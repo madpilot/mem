@@ -89,6 +89,10 @@ anyone can register a client, and the rules below limit what one can do:
 
 - Access tokens last 15 minutes and are bound to the API audience (`<origin>/v1`). They're opaque,
   not JWTs, so revoking a grant takes effect on the next request.
+- MCP clients ask for the `<origin>/mcp` audience instead. `/v1` refuses those tokens, except on
+  requests the MCP endpoint relays in-process, which carry a secret made at startup. Relaying the
+  token keeps one set of API rules without letting an MCP token be used against the whole API, or
+  issuing the endpoint a token of its own.
 - Refresh tokens rotate on every use. Reusing a spent refresh token revokes the whole grant.
   `oidc-provider` does this itself when `rotateRefreshToken` is on, and
   `packages/server/test/auth.test.ts` checks it.
@@ -123,7 +127,7 @@ anyone can register a client, and the rules below limit what one can do:
 | --- | --- | --- |
 | `tasks:read` | Reading tasks, categories, alarms, places and the change feed | All clients |
 | `tasks:write` | Creating, updating, completing and deleting tasks, alarms and places | Native apps, CLI, web, and MCP when requested |
-| `categories:write` | Creating, renaming, moving and deleting categories | Native apps, CLI, web, and MCP when requested |
+| `categories:write` | Creating, renaming, moving and deleting categories | Native apps, CLI and web |
 | `account:admin` | Managing grants, and reading passkeys and the audit log | Web BFF session only |
 
 ## Web app
