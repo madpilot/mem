@@ -40,6 +40,8 @@ export const AddTaskRow = ({ preset }: AddTaskRowProps) => {
     <button
       type="button"
       className={styles.row}
+      // The A shortcut opens the list's first add row.
+      data-add-row
       onClick={() => {
         setOpen(true);
       }}

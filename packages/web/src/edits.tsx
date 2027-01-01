@@ -2,9 +2,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { SignedOutError } from './api.js';
-import type { Task } from './api.js';
+import type { Task, TaskDate, TaskPatch } from './api.js';
 import { DeferredDeletes } from './deferred-deletes.js';
 import { useDependencies } from './dependencies.js';
+import { taskCount } from './lists.js';
 
 /** A line at the foot of the window, with Undo when the change can be taken back. */
 export type Notice = {
@@ -12,12 +13,21 @@ export type Notice = {
   undo?: () => void;
 };
 
-/** Completing and deleting, which hide a task at once and offer Undo. */
+/** Completing, deleting and rescheduling, which offer Undo. */
 export type Edits = {
   /** True while a task is being completed or deleted, so the lists leave it out. */
   isHidden: (id: string) => boolean;
-  complete: (task: Task) => void;
-  remove: (task: Task) => void;
+  /** Completes the task, and these open sub-tasks of it with it. */
+  complete: (task: Task, subTasks?: Array<Task>) => void;
+  /** Completes each task on its own, as completing a bulk selection does. */
+  completeAll: (tasks: Array<Task>) => void;
+  /** Changes the same fields on each task, as the row menu and a bulk selection do. */
+  edit: (tasks: Array<Task>, patch: TaskPatch) => void;
+  /** Copies the task beside itself, with copies of these sub-tasks under the copy. */
+  duplicate: (task: Task, subTasks: Array<Task>) => void;
+  remove: (tasks: Array<Task>) => void;
+  /** Moves each task's do date to `date`, as Today's Reschedule does with the overdue ones. */
+  reschedule: (tasks: Array<Task>, date: TaskDate) => void;
   /** Reports a failed write, or sends the browser to sign in if that's why it failed. */
   failed: (error: unknown, message: string) => void;
   notice: Notice | undefined;
@@ -110,15 +120,17 @@ export const EditsProvider = ({ children }: EditsProviderProps) => {
     };
   }, [notice, undoWindowMs]);
 
-  const complete = (task: Task) => {
-    hide(task.id);
-    api.completeTask(task.id).then(
+  const complete = (task: Task, subTasks: Array<Task> = []) => {
+    const ids = [task.id, ...subTasks.map((subTask) => subTask.id)];
+    ids.forEach(hide);
+    api.completeTask(task.id, subTasks.length > 0).then(
       async () => {
-        await refreshThenShow(task.id);
+        await queryClient.invalidateQueries();
+        ids.forEach(show);
         setNotice({
-          message: 'Task completed',
+          message: subTasks.length > 0 ? 'Tasks completed' : 'Task completed',
           undo: () => {
-            api.reopenTask(task.id).then(
+            Promise.all(ids.map((id) => api.reopenTask(id))).then(
               () => queryClient.invalidateQueries(),
               (error: unknown) => {
                 failed(error, 'Couldn’t reopen the task.');
@@ -128,29 +140,118 @@ export const EditsProvider = ({ children }: EditsProviderProps) => {
         });
       },
       (error: unknown) => {
-        show(task.id);
+        ids.forEach(show);
         failed(error, 'Couldn’t complete the task.');
       },
     );
   };
 
-  const remove = (task: Task) => {
-    hide(task.id);
-    deletesRef.current?.hold(task.id);
+  const completeAll = (tasks: Array<Task>) => {
+    const ids = tasks.map((task) => task.id);
+    ids.forEach(hide);
+    Promise.all(ids.map((id) => api.completeTask(id))).then(
+      async () => {
+        await queryClient.invalidateQueries();
+        ids.forEach(show);
+        setNotice({
+          message: ids.length === 1 ? 'Task completed' : `${taskCount(ids.length)} completed`,
+          undo: () => {
+            Promise.all(ids.map((id) => api.reopenTask(id))).then(
+              () => queryClient.invalidateQueries(),
+              (error: unknown) => {
+                failed(error, 'Couldn’t reopen the tasks.');
+              },
+            );
+          },
+        });
+      },
+      async (error: unknown) => {
+        await queryClient.invalidateQueries();
+        ids.forEach(show);
+        failed(error, 'Couldn’t complete the tasks.');
+      },
+    );
+  };
+
+  const edit = (tasks: Array<Task>, patch: TaskPatch) => {
+    Promise.all(tasks.map((task) => api.updateTask(task.id, patch)))
+      .finally(() => queryClient.invalidateQueries())
+      .catch((error: unknown) => {
+        failed(error, 'Couldn’t change the task.');
+      });
+  };
+
+  // Without the sub-tasks' own alarms: the web can't set reminders yet.
+  const duplicate = (task: Task, subTasks: Array<Task>) => {
+    const copyOf = (original: Task, parentTaskId: string | null) =>
+      api.createTask({
+        title: original.title,
+        priority: original.priority,
+        categoryId: original.categoryId,
+        ...(original.notes === null || original.notes === '' ? {} : { notes: original.notes }),
+        ...(original.doDate === null ? {} : { doDate: original.doDate }),
+        ...(original.deadline === null ? {} : { deadline: original.deadline }),
+        ...(parentTaskId === null ? {} : { parentTaskId }),
+      });
+    copyOf(task, task.parentTaskId)
+      .then((copy) => Promise.all(subTasks.map((subTask) => copyOf(subTask, copy.id))))
+      .then(
+        () => queryClient.invalidateQueries(),
+        (error: unknown) => {
+          failed(error, 'Couldn’t duplicate the task.');
+          return queryClient.invalidateQueries();
+        },
+      );
+  };
+
+  const remove = (tasks: Array<Task>) => {
+    const ids = tasks.map((task) => task.id);
+    for (const id of ids) {
+      hide(id);
+      deletesRef.current?.hold(id);
+    }
     setNotice({
-      message: 'Task deleted',
+      message: ids.length === 1 ? 'Task deleted' : `${taskCount(ids.length)} deleted`,
       undo: () => {
-        if (deletesRef.current?.undo(task.id) === true) {
-          show(task.id);
+        for (const id of ids) {
+          if (deletesRef.current?.undo(id) === true) {
+            show(id);
+          }
         }
       },
     });
   };
 
+  const reschedule = (tasks: Array<Task>, date: TaskDate) => {
+    const moveAll = (to: (task: Task) => TaskDate | null) =>
+      Promise.all(tasks.map((task) => api.updateTask(task.id, { doDate: to(task) }))).finally(() =>
+        queryClient.invalidateQueries(),
+      );
+    moveAll(() => date).then(
+      () => {
+        setNotice({
+          message: `${taskCount(tasks.length)} rescheduled`,
+          undo: () => {
+            moveAll((task) => task.doDate).catch((error: unknown) => {
+              failed(error, 'Couldn’t put the tasks back.');
+            });
+          },
+        });
+      },
+      (error: unknown) => {
+        failed(error, 'Couldn’t reschedule the tasks.');
+      },
+    );
+  };
+
   const value: Edits = {
     isHidden: (id) => hidden.has(id),
     complete,
+    completeAll,
+    edit,
+    duplicate,
     remove,
+    reschedule,
     failed,
     notice,
     dismiss: () => {

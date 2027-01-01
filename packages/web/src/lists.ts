@@ -1,5 +1,6 @@
 import type { Category, Task, TodayList } from './api.js';
 import { dayOf } from './dates.js';
+import { addDays } from './schedule.js';
 
 /** A task with its sub-tasks beneath it, when they're in the same list. */
 export type TaskTree = {
@@ -59,13 +60,15 @@ export const tasksIn = (tasks: Array<Task>, categoryId: string): Array<Task> =>
   tasks.filter((task) => task.categoryId === categoryId);
 
 /**
- * Open tasks dated after today, by the day of their do date, or of their deadline when they have
- * no do date.
+ * Every day from today, each with the open tasks for it: by the day of their do date, or of their
+ * deadline when they have no do date. Runs `count` days, or on to the last task's day if that's
+ * later, so there's always somewhere to add to. Earlier days are overdue, and Today lists those.
  */
 export const upcomingDays = (
   tasks: Array<Task>,
   today: string,
   timeZone: string,
+  count: number,
 ): Array<UpcomingDay> => {
   const byDay = new Map<string, Array<Task>>();
   for (const task of tasks) {
@@ -74,14 +77,21 @@ export const upcomingDays = (
       continue;
     }
     const day = dayOf(date, timeZone);
-    if (day > today) {
+    if (day >= today) {
       byDay.set(day, [...(byDay.get(day) ?? []), task]);
     }
   }
-  return [...byDay.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([day, dayTasks]) => ({ day, tasks: dayTasks }));
+  const last = [addDays(today, count - 1), ...byDay.keys()].sort().at(-1) ?? today;
+  const days: Array<UpcomingDay> = [];
+  for (let day = today; day <= last; day = addDays(day, 1)) {
+    days.push({ day, tasks: byDay.get(day) ?? [] });
+  }
+  return days;
 };
+
+/** "1 task" or "N tasks", as the apps count them. */
+export const taskCount = (count: number): string =>
+  count === 1 ? '1 task' : `${String(count)} tasks`;
 
 // Fractional indexes sort by character code, not by locale, so no localeCompare.
 const byPosition = (a: Category, b: Category): number => {

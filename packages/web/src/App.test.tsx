@@ -86,8 +86,8 @@ class FakeMemApi implements MemApi {
     return this.task(id);
   }
 
-  completeTask(id: string): Promise<Task> {
-    this.completed.push(id);
+  completeTask(id: string, includingSubTasks = false): Promise<Task> {
+    this.completed.push(includingSubTasks ? `${id} and its sub-tasks` : id);
     return this.takeOut(id);
   }
 
@@ -273,12 +273,59 @@ describe('App', () => {
       ).toBeDefined();
     });
 
+    it('moves late do dates to the day picked, leaving deadlines, and back on Undo', async () => {
+      api.tasks = api.todayList.tasks;
+      subject();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Reschedule' }));
+      const picker = screen.getByRole('dialog', { name: 'Do Date' });
+      await userEvent.click(within(picker).getByRole('button', { name: /^Tomorrow/ }));
+
+      expect(await screen.findByText('1 task rescheduled')).toBeDefined();
+      expect(api.patches).toEqual([{ doDate: on('2027-01-02') }]);
+      await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      await waitFor(() => {
+        expect(api.patches).toEqual([{ doDate: on('2027-01-02') }, { doDate: on('2026-12-31') }]);
+      });
+    });
+
     it('names each task’s category', async () => {
       subject();
 
       const main = screen.getByRole('main');
 
       expect(await within(main).findByText('Work')).toBeDefined();
+    });
+  });
+
+  describe('on Upcoming', () => {
+    it('lists every day from today, each adding tasks for that day', async () => {
+      subject('/upcoming');
+
+      const tomorrow = await screen.findByRole('region', { name: '2 Jan · Tomorrow · Saturday' });
+      await userEvent.click(within(tomorrow).getByRole('button', { name: 'Add task' }));
+      await userEvent.type(
+        within(tomorrow).getByRole('textbox', { name: 'New task' }),
+        'Pack{Enter}',
+      );
+
+      await waitFor(() => {
+        expect(api.created).toEqual([{ title: 'Pack', priority: 3, doDate: on('2027-01-02') }]);
+      });
+    });
+
+    it('marks days with tasks on the week strip, and selects the day clicked', async () => {
+      api.tasks = [buildTask({ title: 'Book the dentist', doDate: on('2027-01-03') })];
+      subject('/upcoming');
+      expect(await screen.findByText('Book the dentist')).toBeDefined();
+
+      const sunday = screen.getByRole('button', { name: /3 January/ });
+      await userEvent.click(sunday);
+
+      expect(sunday.getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('button', { name: /1 January/ }).getAttribute('aria-pressed')).toBe(
+        'false',
+      );
     });
   });
 
@@ -465,6 +512,21 @@ describe('App', () => {
       expect(await screen.findByText('Renew both passports')).toBeDefined();
     });
 
+    it('sets a date from the schedule picker', async () => {
+      subject('/inbox');
+
+      await userEvent.click(await screen.findByRole('link', { name: 'Renew the passport' }));
+      const dialog = await screen.findByRole('complementary', { name: 'Task' });
+      await userEvent.click(await within(dialog).findByRole('button', { name: 'Deadline' }));
+      const picker = screen.getByRole('dialog', { name: 'Deadline' });
+      await userEvent.click(within(picker).getByRole('button', { name: /^Next Week/ }));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => {
+        expect(api.patches).toEqual([{ deadline: on('2027-01-04') }]);
+      });
+    });
+
     it('closes without saving when nothing changed', async () => {
       subject('/inbox');
 
@@ -505,6 +567,276 @@ describe('App', () => {
         await new Promise((resolve) => setTimeout(resolve, UNDO_WINDOW_MS * 2));
         expect(api.deleted).toEqual([]);
       });
+    });
+  });
+
+  describe('from a task’s menu', () => {
+    let task: Task;
+
+    beforeEach(() => {
+      task = buildTask({ title: 'Renew the passport', categoryId: inbox.id });
+      api.tasks = [task];
+    });
+
+    const openMenu = async () => {
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Actions for “Renew the passport”' }),
+      );
+      return screen.getByRole('menu', { name: 'Actions for “Renew the passport”' });
+    };
+
+    it('ticks the current priority and changes it', async () => {
+      subject('/inbox');
+
+      const menu = await openMenu();
+      expect(
+        within(menu)
+          .getByRole('menuitemradio', { name: 'Priority 3' })
+          .getAttribute('aria-checked'),
+      ).toBe('true');
+      await userEvent.click(within(menu).getByRole('menuitemradio', { name: 'Priority 1' }));
+
+      await waitFor(() => {
+        expect(api.patches).toEqual([{ priority: 1 }]);
+      });
+    });
+
+    it('moves the task to the category picked', async () => {
+      subject('/inbox');
+
+      await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Move To…' }));
+      await userEvent.click(
+        within(screen.getByRole('dialog', { name: 'Move To' })).getByRole('button', {
+          name: 'Work',
+        }),
+      );
+
+      await waitFor(() => {
+        expect(api.patches).toEqual([{ categoryId: work.id }]);
+      });
+    });
+
+    it('schedules the task', async () => {
+      subject('/inbox');
+
+      await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Schedule' }));
+      await userEvent.click(
+        within(screen.getByRole('dialog', { name: 'Do Date' })).getByRole('button', {
+          name: /^Today/,
+        }),
+      );
+
+      await waitFor(() => {
+        expect(api.patches).toEqual([{ doDate: on(TODAY) }]);
+      });
+    });
+
+    it('opens on a right-click, and deletes from there', async () => {
+      subject('/inbox');
+
+      await userEvent.pointer({
+        keys: '[MouseRight]',
+        target: await screen.findByText('Renew the passport'),
+      });
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Delete Task' }));
+
+      expect(screen.queryByText('Renew the passport')).toBeNull();
+      expect(screen.getByText('Task deleted')).toBeDefined();
+    });
+
+    it('duplicates the task with its open sub-tasks under the copy', async () => {
+      const subTask = buildTask({
+        title: 'Book the photo',
+        categoryId: inbox.id,
+        parentTaskId: task.id,
+      });
+      api.tasks = [task, subTask];
+      subject('/inbox');
+
+      await userEvent.click(
+        within(await openMenu()).getByRole('menuitem', { name: 'Duplicate Task' }),
+      );
+
+      await waitFor(() => {
+        expect(api.created.map(({ title }) => title)).toEqual([
+          'Renew the passport',
+          'Book the photo',
+        ]);
+      });
+      const copy = api.tasks.find(
+        (candidate) => candidate.title === 'Renew the passport' && candidate.id !== task.id,
+      );
+      expect(api.created[1]?.parentTaskId).toBe(copy?.id);
+    });
+  });
+
+  describe('completing a task with open sub-tasks', () => {
+    let parent: Task;
+    let subTask: Task;
+
+    beforeEach(() => {
+      parent = buildTask({ title: 'Plan the offsite', categoryId: inbox.id });
+      subTask = buildTask({
+        title: 'Book a venue',
+        categoryId: inbox.id,
+        parentTaskId: parent.id,
+      });
+      api.tasks = [parent, subTask];
+    });
+
+    const answer = async (choice: string) => {
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Complete “Plan the offsite”' }),
+      );
+      const dialog = screen.getByRole('dialog', { name: 'Complete its sub-task too?' });
+      await userEvent.click(within(dialog).getByRole('button', { name: choice }));
+    };
+
+    it('completes them all, and Undo reopens them all', async () => {
+      subject('/inbox');
+
+      await answer('Complete All');
+
+      await waitFor(() => {
+        expect(api.completed).toEqual([`${parent.id} and its sub-tasks`]);
+      });
+      await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+      expect(api.reopened).toEqual([parent.id, subTask.id]);
+    });
+
+    it('completes only the parent when asked', async () => {
+      subject('/inbox');
+
+      await answer('Only This Task');
+
+      await waitFor(() => {
+        expect(api.completed).toEqual([parent.id]);
+      });
+    });
+  });
+
+  describe('picking several tasks', () => {
+    let tasks: Array<Task>;
+
+    beforeEach(() => {
+      tasks = ['Buy milk', 'Call Sam', 'Fix the gate'].map((title) =>
+        buildTask({ title, categoryId: inbox.id }),
+      );
+      api.tasks = tasks;
+    });
+
+    const clickTitle = async (title: string, modifier?: string) => {
+      const link = await screen.findByRole('link', { name: title });
+      if (modifier === undefined) {
+        await userEvent.click(link);
+        return;
+      }
+      // One session, so the key held down is still down for the click.
+      const user = userEvent.setup();
+      await user.keyboard(`{${modifier}>}`);
+      await user.click(link);
+      await user.keyboard(`{/${modifier}}`);
+    };
+
+    it('picks with Command-click, and changes them all from the bar', async () => {
+      subject('/inbox');
+
+      await clickTitle('Buy milk');
+      await clickTitle('Fix the gate', 'Meta');
+      const bar = screen.getByRole('toolbar', { name: 'Selected tasks' });
+      expect(within(bar).getByText('2 selected')).toBeDefined();
+      expect(screen.queryByRole('complementary', { name: 'Task' })).toBeNull();
+
+      await userEvent.click(within(bar).getByRole('button', { name: 'Priority' }));
+      await userEvent.click(
+        within(screen.getByRole('dialog', { name: 'Priority' })).getByRole('button', {
+          name: 'Priority 1',
+        }),
+      );
+
+      await waitFor(() => {
+        expect(api.patches).toEqual([{ priority: 1 }, { priority: 1 }]);
+      });
+      expect(screen.queryByRole('toolbar', { name: 'Selected tasks' })).toBeNull();
+    });
+
+    it('picks a range with Shift-click, and deletes it after asking', async () => {
+      subject('/inbox');
+
+      await clickTitle('Buy milk');
+      await clickTitle('Fix the gate', 'Shift');
+      expect(screen.getByText('3 selected')).toBeDefined();
+      await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      await userEvent.click(
+        within(screen.getByRole('dialog', { name: 'Delete 3 tasks?' })).getByRole('button', {
+          name: 'Delete',
+        }),
+      );
+
+      expect(screen.queryByText('Call Sam')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      expect(await screen.findByText('Call Sam')).toBeDefined();
+    });
+  });
+
+  describe('keyboard shortcuts', () => {
+    beforeEach(() => {
+      api.tasks = ['Buy milk', 'Call Sam'].map((title) =>
+        buildTask({ title, categoryId: inbox.id }),
+      );
+    });
+
+    it('steps through the list with J, opening each task', async () => {
+      subject('/inbox');
+      await screen.findByText('Buy milk');
+
+      await userEvent.keyboard('jj');
+
+      const detail = await screen.findByRole('complementary', { name: 'Task' });
+      expect(await within(detail).findByDisplayValue('Call Sam')).toBeDefined();
+    });
+
+    it('completes the task the keys are on with E', async () => {
+      subject('/inbox');
+      await screen.findByText('Buy milk');
+
+      await userEvent.keyboard('j');
+      const detail = await screen.findByRole('complementary', { name: 'Task' });
+      const title = await within(detail).findByRole('textbox', { name: 'Title' });
+      const picked = api.tasks.find((task) => task.title === title.getAttribute('value'));
+      await userEvent.click(document.body);
+      await userEvent.keyboard('e');
+
+      await waitFor(() => {
+        expect(api.completed).toEqual([picked?.id]);
+      });
+    });
+
+    it('goes to a list with G then its letter', async () => {
+      subject('/inbox');
+      await screen.findByText('Buy milk');
+
+      await userEvent.keyboard('gt');
+
+      expect(await screen.findByRole('heading', { name: 'Today', level: 1 })).toBeDefined();
+    });
+
+    it('lists the shortcuts on ?', async () => {
+      subject('/inbox');
+      await screen.findByText('Buy milk');
+
+      await userEvent.keyboard('?');
+
+      expect(screen.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeDefined();
+    });
+
+    it('leaves keys typed into a field alone', async () => {
+      subject('/inbox');
+
+      await userEvent.type(await openQuickAdd(), 'jet');
+
+      expect(screen.getByRole('textbox', { name: 'New task' })).toHaveProperty('value', 'jet');
+      expect(screen.queryByRole('complementary', { name: 'Task' })).toBeNull();
     });
   });
 

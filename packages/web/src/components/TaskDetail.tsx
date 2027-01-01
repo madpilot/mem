@@ -5,10 +5,12 @@ import type { Task } from '../api.js';
 import { useDependencies } from '../dependencies.js';
 import { useEdits } from '../edits.js';
 import { outline } from '../lists.js';
-import { useCategories } from '../queries.js';
-import { formOf, patchFrom } from '../task-form.js';
+import { useCategories, useTodayDate } from '../queries.js';
+import { dateOf, fieldsOf, formOf, patchFrom } from '../task-form.js';
 import type { DateFields, TaskForm } from '../task-form.js';
-import { CloseIcon } from './Icons.js';
+import { describeDate } from '../dates.js';
+import { CalendarIcon, CloseIcon } from './Icons.js';
+import { SchedulePicker } from './SchedulePicker.js';
 import styles from './TaskDetail.module.css';
 
 export type TaskDetailProps = {
@@ -16,38 +18,48 @@ export type TaskDetailProps = {
   close: () => void;
 };
 
-type DateInputsProps = {
+type DateButtonProps = {
+  /** "Do Date" or "Deadline", as the apps title their pickers. */
   label: string;
   value: DateFields;
   onChange: (value: DateFields) => void;
 };
 
-const DateInputs = ({ label, value, onChange }: DateInputsProps) => (
-  <fieldset className={styles.dates}>
-    <legend className={styles.label}>{label}</legend>
-    <input
-      type="date"
-      aria-label={`${label} date`}
-      className={styles.input}
-      value={value.date}
-      onChange={(event) => {
-        // A time means nothing without a day, so clearing the day clears it too.
-        const date = event.target.value;
-        onChange({ date, time: date === '' ? '' : value.time });
-      }}
-    />
-    <input
-      type="time"
-      aria-label={`${label} time`}
-      className={styles.input}
-      value={value.time}
-      disabled={value.date === ''}
-      onChange={(event) => {
-        onChange({ ...value, time: event.target.value });
-      }}
-    />
-  </fieldset>
-);
+/** A date as a button that opens the schedule picker, as the apps' detail shows it. */
+const DateButton = ({ label, value, onChange }: DateButtonProps) => {
+  const { timeZone, locale } = useDependencies();
+  const today = useTodayDate();
+  const [picking, setPicking] = useState(false);
+  const date = dateOf(value);
+  return (
+    <div className={styles.field}>
+      <span className={styles.label}>{label}</span>
+      <button
+        type="button"
+        className={[styles.input, styles.date].join(' ')}
+        aria-label={label}
+        onClick={() => {
+          setPicking(true);
+        }}
+      >
+        <CalendarIcon className={styles.dateIcon} />
+        {date === null ? 'No date' : describeDate(date, today, timeZone, locale)}
+      </button>
+      {picking && (
+        <SchedulePicker
+          title={label}
+          value={date}
+          onPick={(picked) => {
+            onChange(fieldsOf(picked, timeZone));
+          }}
+          close={() => {
+            setPicking(false);
+          }}
+        />
+      )}
+    </div>
+  );
+};
 
 type EditorProps = {
   task: Task;
@@ -144,26 +156,28 @@ const Editor = ({ task, close }: EditorProps) => {
           </select>
         </label>
       </div>
-      <DateInputs
-        label="Do date"
-        value={form.doDate}
-        onChange={(doDate) => {
-          setForm({ ...form, doDate });
-        }}
-      />
-      <DateInputs
-        label="Deadline"
-        value={form.deadline}
-        onChange={(deadline) => {
-          setForm({ ...form, deadline });
-        }}
-      />
+      <div className={styles.pair}>
+        <DateButton
+          label="Do Date"
+          value={form.doDate}
+          onChange={(doDate) => {
+            setForm({ ...form, doDate });
+          }}
+        />
+        <DateButton
+          label="Deadline"
+          value={form.deadline}
+          onChange={(deadline) => {
+            setForm({ ...form, deadline });
+          }}
+        />
+      </div>
       <div className={styles.actions}>
         <button
           type="button"
           className={styles.danger}
           onClick={() => {
-            remove(task);
+            remove([task]);
             close();
           }}
         >

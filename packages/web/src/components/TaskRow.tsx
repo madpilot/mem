@@ -1,8 +1,12 @@
-import { Link, useSearchParams } from 'react-router';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import type { MouseEvent } from 'react';
 import type { Task, TaskDate } from '../api.js';
 import { dayOf, describeDate } from '../dates.js';
 import { useDependencies } from '../dependencies.js';
 import { useEdits } from '../edits.js';
+import { Click } from '../list-selection.js';
+import { useSelection } from '../selection.js';
 import { useCategories, useTodayDate } from '../queries.js';
 import {
   AlarmIcon,
@@ -14,6 +18,7 @@ import {
   ParentIcon,
   SubTasksIcon,
 } from './Icons.js';
+import { SubTaskPrompt, TaskMenu } from './TaskActions.js';
 import styles from './TaskRow.module.css';
 
 export type TaskRowProps = {
@@ -25,7 +30,8 @@ export type TaskRowProps = {
   /** For lists that span categories, such as Today. */
   showsCategory?: boolean;
   showsNotes?: boolean;
-  subTaskCount?: number;
+  /** Its open sub-tasks, counted on the row and asked about when it's completed. */
+  subTasks?: Array<Task>;
   /** The parent's title, for a sub-task listed away from its parent. */
   parentTitle?: string | undefined;
   /** Set for a parent whose sub-tasks are listed, to show or hide them. */
@@ -35,6 +41,14 @@ export type TaskRowProps = {
 export type RowCollapse = {
   collapsed: boolean;
   toggle: () => void;
+};
+
+/** Command-click adds or removes a task and Shift-click picks a range, as on the Mac. */
+const clickOf = (event: MouseEvent): Click => {
+  if (event.metaKey || event.ctrlKey) {
+    return Click.Toggle;
+  }
+  return event.shiftKey ? Click.Extend : Click.Plain;
 };
 
 const PRIORITY_CLASS: Record<number, string | undefined> = {
@@ -49,14 +63,17 @@ export const TaskRow = ({
   hidesDoDate = false,
   showsCategory = false,
   showsNotes = false,
-  subTaskCount = 0,
+  subTasks = [],
   parentTitle,
   collapse,
 }: TaskRowProps) => {
   const { timeZone, locale } = useDependencies();
   const { complete } = useEdits();
-  const [searchParams] = useSearchParams();
+  const { selection, click } = useSelection();
   const today = useTodayDate();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const subTaskCount = subTasks.length;
   const category = useCategories().data?.find((candidate) => candidate.id === task.categoryId);
   // Overdue red, today green, later grey, as the apps colour dates.
   const tone = (date: TaskDate) => {
@@ -69,22 +86,41 @@ export const TaskRow = ({
   const rowClass = [
     styles.row,
     nested ? styles.nested : undefined,
-    searchParams.get('task') === task.id ? styles.selected : undefined,
+    selection.ids.has(task.id) ? styles.selected : undefined,
+    menuOpen ? styles.menuOpen : undefined,
   ].join(' ');
 
   return (
-    <li className={rowClass}>
+    <li
+      className={rowClass}
+      data-task-id={task.id}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        setMenuOpen(true);
+      }}
+    >
       <button
         type="button"
         className={[styles.check, PRIORITY_CLASS[task.priority]].join(' ')}
         aria-label={`Complete “${task.title}”`}
         onClick={() => {
-          complete(task);
+          if (subTaskCount > 0) {
+            setAsking(true);
+          } else {
+            complete(task);
+          }
         }}
       />
       <div className={styles.body}>
         <div className={styles.line}>
-          <Link to={{ search: `?task=${task.id}` }} className={styles.title}>
+          <Link
+            to={{ search: `?task=${task.id}` }}
+            className={styles.title}
+            onClick={(event) => {
+              event.preventDefault();
+              click(task.id, clickOf(event));
+            }}
+          >
             {task.title}
           </Link>
           {collapse !== undefined && (
@@ -100,6 +136,14 @@ export const TaskRow = ({
               <ChevronIcon className={styles.chevron} />
             </button>
           )}
+          <span className={styles.actions}>
+            <TaskMenu
+              task={task}
+              subTasks={subTasks}
+              isOpen={menuOpen}
+              onOpenChange={setMenuOpen}
+            />
+          </span>
         </div>
         {showsNotes && task.notes !== null && task.notes !== '' && (
           <span className={styles.notes}>{task.notes}</span>
@@ -146,6 +190,15 @@ export const TaskRow = ({
           )}
         </span>
       </div>
+      {asking && (
+        <SubTaskPrompt
+          task={task}
+          subTasks={subTasks}
+          close={() => {
+            setAsking(false);
+          }}
+        />
+      )}
     </li>
   );
 };

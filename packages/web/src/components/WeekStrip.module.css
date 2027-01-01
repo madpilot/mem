@@ -1,0 +1,139 @@
+.strip {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  margin: 0 -8px 16px;
+  padding: 4px 8px 10px;
+  border-bottom: 1px solid var(--separator);
+  background: var(--background);
+}
+
+.bar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.month {
+  flex: 1;
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.step,
+.todayButton {
+  display: grid;
+  place-items: center;
+  height: 28px;
+  border: 1px solid var(--separator);
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.step {
+  width: 28px;
+  padding: 0;
+}
+
+.todayButton {
+  padding: 0 10px;
+}
+
+.step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.back,
+.forward {
+  width: 16px;
+  height: 16px;
+}
+
+.back {
+  transform: rotate(90deg);
+}
+
+.forward {
+  transform: rotate(-90deg);
+}
+
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  padding: 6px 0 4px;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.day:hover:not(:disabled, .selected) {
+  background: var(--hover);
+}
+
+.day:disabled {
+  cursor: default;
+}
+
+.weekday {
+  color: var(--secondary);
+  font-size: 0.75rem;
+}
+
+.date {
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+
+.dot,
+.noDot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+
+.dot {
+  background: var(--secondary);
+}
+
+.selected {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.selected .weekday {
+  color: inherit;
+}
+
+.selected .dot {
+  background: #ffffff;
+}
+
+.today {
+  color: var(--accent);
+}
+
+.today .weekday {
+  color: var(--accent);
+}
+
+.past {
+  color: var(--tertiary);
+}

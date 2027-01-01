@@ -24,10 +24,10 @@ export const TaskList = ({
   const [collapsed, toggle] = useStoredSet('collapsedTasks');
   const openTasks = useOpenTasks().data ?? [];
   const titles = new Map(openTasks.map((task) => [task.id, task.title]));
-  const openSubTasks = new Map<string, number>();
+  const openSubTasks = new Map<string, Array<Task>>();
   for (const task of openTasks) {
     if (task.parentTaskId !== null && !isHidden(task.id)) {
-      openSubTasks.set(task.parentTaskId, (openSubTasks.get(task.parentTaskId) ?? 0) + 1);
+      openSubTasks.set(task.parentTaskId, [...(openSubTasks.get(task.parentTaskId) ?? []), task]);
     }
   }
   const shown = tasks.filter(
@@ -43,7 +43,7 @@ export const TaskList = ({
           hidesDoDate={hidesDoDate}
           showsCategory={showsCategory}
           showsNotes={showsNotes}
-          subTaskCount={openSubTasks.get(task.id) ?? 0}
+          subTasks={openSubTasks.get(task.id) ?? []}
           parentTitle={task.parentTaskId === null ? undefined : titles.get(task.parentTaskId)}
           collapse={
             subTasks.length === 0
