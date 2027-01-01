@@ -7,6 +7,8 @@ import type Provider from 'oidc-provider';
 import type { ServerConfig } from './config.js';
 import type { Database } from './db/schema.js';
 import { registerInteractions } from './auth/interactions.js';
+import { PASSKEYS_JS } from './auth/passkeys-script.js';
+import { Passkeys, relyingParty } from './auth/passkeys.js';
 import type { Clock } from './auth/interactions.js';
 import { apiResource, createProvider, PROVIDER_PATH_PREFIX } from './auth/provider.js';
 import { API_SCOPES } from './auth/scopes.js';
@@ -100,12 +102,19 @@ export const buildApp = async ({
       .header('Cache-Control', 'public, max-age=3600')
       .send(AUTH_CSS),
   );
+  app.get('/assets/passkeys.js', (_request, reply) =>
+    reply
+      .type('text/javascript; charset=utf-8')
+      .header('Cache-Control', 'public, max-age=3600')
+      .send(PASSKEYS_JS),
+  );
   app.get('/healthz', () => ({ status: 'ok' }));
 
   registerInteractions(app, {
     db,
     provider,
     totpKey: config.totpKey,
+    passkeys: new Passkeys(db, relyingParty(config.publicUrl)),
     clock,
     origin: config.publicUrl.origin,
   });

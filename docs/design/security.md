@@ -30,10 +30,34 @@ metadata itself.
 - There's one account. Sign-up is disabled.
 - The owner is created by a bootstrap command run inside the container. The command prints
   recovery codes once.
-- The primary login is a passkey (WebAuthn).
+- The primary login is a passkey (WebAuthn). Passkeys are discoverable credentials with user
+  verification required, so sign-in asks for no username and the passkey counts as both factors.
+  The relying party ID is the hostname of `MEM_PUBLIC_URL`. Changing that hostname orphans every
+  passkey, and sign-in falls back to the recovery login.
+- After a recovery login, while the account has no passkey, the server offers to add one. The offer
+  can be declined each time.
+- That offer is the weak point: anyone who completes one recovery login, by phishing the password
+  and a TOTP code in real time or by finding a recovery code, can add their own passkey and keep
+  access. Attestation is `none`, so any authenticator is accepted. Three things make that visible
+  and reversible:
+  - The sign-in and consent pages name each passkey added in the last 14 days, with the date it
+    was added. These pages are shown before sign-in, so anyone who loads them sees the name and
+    date too. The name is one the person who added it chose, so this reveals little.
+  - `passkey.registered` records the authenticator's AAGUID, whether the passkey can sync and
+    whether it's backed up, so an unfamiliar authenticator stands out in the audit log. Failed
+    registrations are recorded as `passkey.registration_failed`.
+  - The `passkeys` server command lists passkeys and removes one, recorded as `passkey.removed`.
+    It runs in the container, so removing a passkey needs access to the host rather than a
+    sign-in.
+- Changing the password or TOTP secret doesn't remove passkeys. There's no command to change
+  either yet; when there is, it should decide whether to.
+- Each WebAuthn challenge is stored against the sign-in's `oidc-provider` interaction, lasts five
+  minutes and is deleted when it's answered, so an assertion can't be replayed. Only the browser
+  holding the interaction cookie can answer it.
 - The recovery login is a password (argon2id) plus a TOTP code. A recovery code can replace the TOTP
   code once.
-- Each successful login, failed login, new grant and revocation is written to `audit_events`.
+- Each successful login, failed login (including a passkey sign-in whose challenge has expired),
+  new grant and revocation is written to `audit_events`.
 
 ### Flows
 

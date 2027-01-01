@@ -1,15 +1,19 @@
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Kysely } from 'kysely';
 import type Provider from 'oidc-provider';
 import type { Database } from '../db/schema.js';
 import { keepClient } from './adapter.js';
-import { AuditEventType, recordAuditEvent } from './audit.js';
+import { AuditEventType, LoginMethod, recordAuditEvent } from './audit.js';
 import type { RequestOrigin } from './audit.js';
 import { LoginOutcome, SecondFactor, verifyLogin } from './login.js';
+import { PasskeyOutcome } from './passkeys.js';
+import type { Passkeys } from './passkeys.js';
 import { isFirstParty } from './provider.js';
 import { isApiScope } from './scopes.js';
 import type { Scope } from './scopes.js';
-import { consentPage, errorPage, loginPage } from './views.js';
+import { consentPage, errorPage, loginPage, passkeyEnrolmentPage } from './views.js';
+import type { RecentPasskey } from './views.js';
 
 /** Returns the current time. Tests replace it to step through TOTP windows. */
 export type Clock = () => Date;
@@ -18,6 +22,7 @@ export type InteractionDependencies = {
   db: Kysely<Database>;
   provider: Provider;
   totpKey: Buffer;
+  passkeys: Passkeys;
   clock: Clock;
   /** The server's public origin. Form posts from anywhere else are refused. */
   origin: string;
@@ -25,6 +30,7 @@ export type InteractionDependencies = {
 
 type UidParams = { uid: string };
 type LoginBody = { password: string; code: string };
+type RegisterBody = { name: string; credential: RegistrationResponseJSON };
 
 const UID_PARAMS = {
   type: 'object',
@@ -41,8 +47,55 @@ const LOGIN_BODY = {
   },
 } as const;
 
+// Only the fields mem reads are listed. SimpleWebAuthn checks the rest when it verifies.
+const credentialSchema = (response: Record<string, unknown>) =>
+  ({
+    type: 'object',
+    required: ['id', 'rawId', 'type', 'response'],
+    properties: {
+      id: { type: 'string', minLength: 1, maxLength: 1024 },
+      rawId: { type: 'string', minLength: 1, maxLength: 1024 },
+      type: { const: 'public-key' },
+      response,
+      clientExtensionResults: { type: 'object', default: {} },
+    },
+  }) as const;
+
+const REGISTER_BODY = {
+  type: 'object',
+  required: ['credential'],
+  properties: {
+    name: { type: 'string', maxLength: 64, default: '' },
+    credential: credentialSchema({
+      type: 'object',
+      required: ['clientDataJSON', 'attestationObject'],
+      properties: {
+        clientDataJSON: { type: 'string' },
+        attestationObject: { type: 'string' },
+        transports: { type: 'array', items: { type: 'string' }, maxItems: 16 },
+      },
+    }),
+  },
+} as const;
+
+const AUTHENTICATION_BODY = credentialSchema({
+  type: 'object',
+  required: ['clientDataJSON', 'authenticatorData', 'signature'],
+  properties: {
+    clientDataJSON: { type: 'string' },
+    authenticatorData: { type: 'string' },
+    signature: { type: 'string' },
+    userHandle: { type: 'string' },
+  },
+});
+
 const EXPIRED = 'This sign-in has expired. Start again from your app.';
 const LOGIN_FAILED = 'The password or code is incorrect.';
+const PASSKEY_FAILED = 'That passkey could not be used to sign in.';
+const PASSKEY_NOT_ADDED = 'The passkey could not be added. Try again, or choose Not now.';
+const DEFAULT_PASSKEY_NAME = 'Passkey';
+
+const PASSKEY_NOTICE_MS = 14 * 24 * 60 * 60 * 1000;
 
 const originOf = (request: FastifyRequest): RequestOrigin => ({
   ip: request.ip,
@@ -69,12 +122,15 @@ const thirdPartyRedirectHost = (params: Record<string, unknown>): string | undef
 const sendHtml = (reply: FastifyReply, status: number, html: string) =>
   reply.code(status).type('text/html; charset=utf-8').send(html);
 
+const sendError = (reply: FastifyReply, status: number, error: string) =>
+  reply.code(status).send({ error });
+
 /**
  * The sign-in and consent pages oidc-provider sends people to. Each step finishes by handing a
  * result back to oidc-provider, which redirects to the next step or back to the client.
  */
 export const registerInteractions = (app: FastifyInstance, deps: InteractionDependencies) => {
-  const { db, provider, totpKey, clock, origin } = deps;
+  const { db, provider, totpKey, passkeys, clock, origin } = deps;
 
   const details = async (request: FastifyRequest<{ Params: UidParams }>, reply: FastifyReply) => {
     const interaction = await provider
@@ -102,18 +158,38 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
     return request.headers.referer?.startsWith(`${origin}/`) ?? false;
   };
 
+  const resultUrl = (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    result: Parameters<Provider['interactionResult']>[2],
+  ): Promise<string> =>
+    // Merged so a consent result keeps the login from earlier in the same authorization, which the
+    // check for apps that registered themselves looks for.
+    provider.interactionResult(request.raw, reply.raw, result, {
+      mergeWithLastSubmission: true,
+    });
+
   const finish = async (
     request: FastifyRequest,
     reply: FastifyReply,
     result: Parameters<Provider['interactionResult']>[2],
+  ) => reply.redirect(await resultUrl(request, reply, result), 303);
+
+  const loginInteraction = async (
+    request: FastifyRequest<{ Params: UidParams }>,
+    reply: FastifyReply,
   ) => {
-    // Merged so a consent result keeps the login from earlier in the same authorization, which the
-    // check for apps that registered themselves looks for.
-    const redirectTo = await provider.interactionResult(request.raw, reply.raw, result, {
-      mergeWithLastSubmission: true,
-    });
-    return reply.redirect(redirectTo, 303);
+    const interaction = await details(request, reply);
+    return interaction?.prompt.name === 'login' ? interaction : undefined;
   };
+
+  const recentPasskeys = async (): Promise<Array<RecentPasskey>> => {
+    const since = clock().getTime() - PASSKEY_NOTICE_MS;
+    return (await passkeys.list()).filter((passkey) => passkey.createdAt.getTime() > since);
+  };
+
+  const clientIdOf = (params: Record<string, unknown>): string | null =>
+    typeof params.client_id === 'string' ? params.client_id : null;
 
   app.addHook('preHandler', async (request, reply) => {
     // The matched route, not request.url: the router decodes the path, so /%69nteraction/... would
@@ -138,7 +214,15 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
 
       const name = await clientName(interaction.params.client_id);
       if (interaction.prompt.name === 'login') {
-        return sendHtml(reply, 200, loginPage({ uid: interaction.uid, clientName: name }));
+        return sendHtml(
+          reply,
+          200,
+          loginPage({
+            uid: interaction.uid,
+            clientName: name,
+            recentPasskeys: await recentPasskeys(),
+          }),
+        );
       }
 
       const missing = interaction.prompt.details.missingResourceScopes;
@@ -158,6 +242,7 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
           clientName: name,
           scopes: [...scopes],
           redirectHost: thirdPartyRedirectHost(interaction.params),
+          recentPasskeys: await recentPasskeys(),
         }),
       );
     },
@@ -167,13 +252,12 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
     '/interaction/:uid/login',
     { schema: { params: UID_PARAMS, body: LOGIN_BODY } },
     async (request, reply) => {
-      const interaction = await details(request, reply);
-      if (interaction?.prompt.name !== 'login') {
+      const interaction = await loginInteraction(request, reply);
+      if (interaction === undefined) {
         return sendHtml(reply, 400, errorPage(EXPIRED));
       }
 
-      const clientId =
-        typeof interaction.params.client_id === 'string' ? interaction.params.client_id : null;
+      const clientId = clientIdOf(interaction.params);
       const result = await verifyLogin(db, totpKey, {
         password: request.body.password,
         code: request.body.code,
@@ -194,6 +278,7 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
             uid: interaction.uid,
             clientName: await clientName(clientId),
             error: LOGIN_FAILED,
+            recentPasskeys: await recentPasskeys(),
           }),
         );
       }
@@ -203,7 +288,7 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
         userId: result.userId,
         clientId,
         ...originOf(request),
-        details: { secondFactor: result.secondFactor },
+        details: { method: LoginMethod.Password, secondFactor: result.secondFactor },
       });
       if (result.secondFactor === SecondFactor.RecoveryCode) {
         await recordAuditEvent(db, {
@@ -214,7 +299,145 @@ export const registerInteractions = (app: FastifyInstance, deps: InteractionDepe
         });
       }
 
+      // Until there's a passkey, each password sign-in offers to add one. The challenge stored
+      // here also stands for the password sign-in, so register and skip can finish it.
+      if ((await passkeys.count(result.userId)) === 0) {
+        const options = await passkeys.startRegistration(
+          { interactionUid: interaction.uid, now: clock() },
+          result.userId,
+        );
+        return sendHtml(reply, 200, passkeyEnrolmentPage({ uid: interaction.uid, options }));
+      }
+
       return finish(request, reply, { login: { accountId: result.userId } });
+    },
+  );
+
+  app.post<{ Params: UidParams; Body: RegisterBody }>(
+    '/interaction/:uid/passkey/register',
+    { schema: { params: UID_PARAMS, body: REGISTER_BODY } },
+    async (request, reply) => {
+      const interaction = await loginInteraction(request, reply);
+      if (interaction === undefined) {
+        return sendError(reply, 400, EXPIRED);
+      }
+
+      const trimmed = request.body.name.trim();
+      const name = trimmed === '' ? DEFAULT_PASSKEY_NAME : trimmed;
+      const result = await passkeys.finishRegistration({
+        interactionUid: interaction.uid,
+        now: clock(),
+        response: request.body.credential,
+        name,
+      });
+      if (result.outcome === PasskeyOutcome.Expired) {
+        return sendError(reply, 400, EXPIRED);
+      }
+      if (result.outcome === PasskeyOutcome.Failed) {
+        await recordAuditEvent(db, {
+          type: AuditEventType.PasskeyRegistrationFailed,
+          userId: result.userId,
+          clientId: clientIdOf(interaction.params),
+          ...originOf(request),
+          details: { reason: result.reason },
+        });
+        // The challenge is spent, so offer the page again with a fresh one.
+        await passkeys.startRegistration(
+          { interactionUid: interaction.uid, now: clock() },
+          result.userId,
+        );
+        return sendError(reply, 400, PASSKEY_NOT_ADDED);
+      }
+
+      await recordAuditEvent(db, {
+        type: AuditEventType.PasskeyRegistered,
+        userId: result.userId,
+        clientId: clientIdOf(interaction.params),
+        ...originOf(request),
+        details: { passkeyId: result.passkeyId, name, ...result.authenticator },
+      });
+      const redirectTo = await resultUrl(request, reply, {
+        login: { accountId: result.userId },
+      });
+      return { redirectTo };
+    },
+  );
+
+  app.post<{ Params: UidParams }>(
+    '/interaction/:uid/passkey/skip',
+    { schema: { params: UID_PARAMS } },
+    async (request, reply) => {
+      const interaction = await loginInteraction(request, reply);
+      const userId =
+        interaction === undefined
+          ? undefined
+          : await passkeys.skipRegistration({ interactionUid: interaction.uid, now: clock() });
+      if (userId === undefined) {
+        return sendHtml(reply, 400, errorPage(EXPIRED));
+      }
+      return finish(request, reply, { login: { accountId: userId } });
+    },
+  );
+
+  app.post<{ Params: UidParams }>(
+    '/interaction/:uid/passkey/options',
+    { schema: { params: UID_PARAMS } },
+    async (request, reply) => {
+      const interaction = await loginInteraction(request, reply);
+      if (interaction === undefined) {
+        return sendError(reply, 400, EXPIRED);
+      }
+      return passkeys.startAuthentication({ interactionUid: interaction.uid, now: clock() });
+    },
+  );
+
+  app.post<{ Params: UidParams; Body: AuthenticationResponseJSON }>(
+    '/interaction/:uid/passkey/verify',
+    { schema: { params: UID_PARAMS, body: AUTHENTICATION_BODY } },
+    async (request, reply) => {
+      const interaction = await loginInteraction(request, reply);
+      if (interaction === undefined) {
+        return sendError(reply, 400, EXPIRED);
+      }
+
+      const clientId = clientIdOf(interaction.params);
+      const result = await passkeys.finishAuthentication({
+        interactionUid: interaction.uid,
+        now: clock(),
+        response: request.body,
+      });
+      if (result.outcome === PasskeyOutcome.Expired) {
+        await recordAuditEvent(db, {
+          type: AuditEventType.LoginFailed,
+          userId: null,
+          clientId,
+          ...originOf(request),
+          details: { method: LoginMethod.Passkey, reason: 'Challenge missing or expired' },
+        });
+        return sendError(reply, 400, EXPIRED);
+      }
+      if (result.outcome === PasskeyOutcome.Failed) {
+        await recordAuditEvent(db, {
+          type: AuditEventType.LoginFailed,
+          userId: result.userId,
+          clientId,
+          ...originOf(request),
+          details: { method: LoginMethod.Passkey, reason: result.reason },
+        });
+        return sendError(reply, 401, PASSKEY_FAILED);
+      }
+
+      await recordAuditEvent(db, {
+        type: AuditEventType.LoginSucceeded,
+        userId: result.userId,
+        clientId,
+        ...originOf(request),
+        details: { method: LoginMethod.Passkey, passkeyId: result.passkeyId },
+      });
+      const redirectTo = await resultUrl(request, reply, {
+        login: { accountId: result.userId },
+      });
+      return { redirectTo };
     },
   );
 

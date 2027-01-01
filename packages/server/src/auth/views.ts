@@ -15,6 +15,7 @@ button { margin-top: 1.25rem; width: 100%; padding: 0.7rem; font-size: 1rem; bor
 button.secondary { background: none; color: #57534e; }
 .error { color: #b91c1c; }
 .warning { padding: 0.75rem; border-radius: 0.375rem; background: #fef3c7; color: #78350f; }
+.divider { margin: 1.5rem 0 0; text-align: center; color: #78716c; }
 code { font-size: 1.5rem; letter-spacing: 0.1em; }
 `;
 
@@ -45,18 +46,47 @@ ${body}
 const errorLine = (message: string | undefined): string =>
   message === undefined ? '' : `<p class="error" role="alert">${escapeHtml(message)}</p>`;
 
+/** A passkey added recently enough that the owner is told about it. */
+export type RecentPasskey = {
+  name: string;
+  createdAt: Date;
+};
+
+// In UTC: the server doesn't know the reader's time zone, and a day either way doesn't matter here.
+const ADDED_ON = new Intl.DateTimeFormat('en-AU', { dateStyle: 'long', timeZone: 'UTC' });
+
+// Adding a passkey turns one stolen password sign-in into lasting access, so the owner sees each
+// new one on the sign-in screens for a while, in case they didn't add it.
+const recentPasskeyNotices = (passkeys: Array<RecentPasskey>): string =>
+  passkeys
+    .map(
+      (passkey) =>
+        `<p class="warning">A passkey named <strong>${escapeHtml(passkey.name)}</strong> was added on ${ADDED_ON.format(passkey.createdAt)}. If you didn’t add it, remove it with the server’s passkeys command.</p>`,
+    )
+    .join('\n');
+
 export type LoginPageOptions = {
   uid: string;
   clientName: string;
   error?: string;
+  recentPasskeys?: Array<RecentPasskey>;
 };
 
-export const loginPage = ({ uid, clientName, error }: LoginPageOptions): string =>
+export const loginPage = ({
+  uid,
+  clientName,
+  error,
+  recentPasskeys = [],
+}: LoginPageOptions): string =>
   page(
     'Sign in',
     `<h1>Sign in to mem</h1>
+${recentPasskeyNotices(recentPasskeys)}
 <p>${escapeHtml(clientName)} wants to sign in.</p>
 ${errorLine(error)}
+<p class="error" role="alert" id="passkey-error" hidden></p>
+<button type="button" id="passkey-sign-in" data-uid="${escapeHtml(uid)}">Sign in with a passkey</button>
+<p class="divider">or use your password</p>
 <form method="post" action="/interaction/${escapeHtml(uid)}/login">
 <label for="password">Password</label>
 <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
@@ -66,7 +96,30 @@ ${errorLine(error)}
 </form>
 <form method="post" action="/interaction/${escapeHtml(uid)}/abort">
 <button type="submit" class="secondary">Cancel</button>
-</form>`,
+</form>
+<script src="/assets/passkeys.js" defer></script>`,
+  );
+
+export type PasskeyEnrolmentPageOptions = {
+  uid: string;
+  /** The `PublicKeyCredentialCreationOptionsJSON` to pass to the browser. */
+  options: unknown;
+};
+
+/** Offered after a password sign-in while the account has no passkey. */
+export const passkeyEnrolmentPage = ({ uid, options }: PasskeyEnrolmentPageOptions): string =>
+  page(
+    'Add a passkey',
+    `<h1>Add a passkey?</h1>
+<p>Next time, sign in with your fingerprint, face or device PIN instead of your password and code.</p>
+<p class="error" role="alert" id="passkey-error" hidden></p>
+<label for="passkey-name">Name this passkey</label>
+<input id="passkey-name" type="text" maxlength="64" placeholder="My laptop">
+<button type="button" id="passkey-register" data-uid="${escapeHtml(uid)}" data-options="${escapeHtml(JSON.stringify(options))}">Add passkey</button>
+<form method="post" action="/interaction/${escapeHtml(uid)}/passkey/skip">
+<button type="submit" class="secondary">Not now</button>
+</form>
+<script src="/assets/passkeys.js" defer></script>`,
   );
 
 export type ConsentPageOptions = {
@@ -75,6 +128,7 @@ export type ConsentPageOptions = {
   scopes: Array<Scope>;
   /** Set for an app that registered itself: the host it will send the browser to. */
   redirectHost?: string | undefined;
+  recentPasskeys?: Array<RecentPasskey>;
 };
 
 const thirdPartyWarning = (redirectHost: string | undefined): string =>
@@ -87,10 +141,12 @@ export const consentPage = ({
   clientName,
   scopes,
   redirectHost,
+  recentPasskeys = [],
 }: ConsentPageOptions): string =>
   page(
     'Allow access',
     `<h1>Allow access?</h1>
+${recentPasskeyNotices(recentPasskeys)}
 ${thirdPartyWarning(redirectHost)}
 <p><strong>${escapeHtml(clientName)}</strong> is asking to:</p>
 <ul>
