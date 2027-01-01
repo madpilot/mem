@@ -275,7 +275,6 @@ export const buildApp = async ({
     origin: config.publicUrl.origin,
     resourceMetadataUrl: mcpMetadataUrl,
     relaySecret,
-    clock,
   });
 
   registerInteractions(app, {

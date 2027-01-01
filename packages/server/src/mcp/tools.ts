@@ -4,6 +4,7 @@ import { Scope } from '../auth/scopes.js';
 type Task = Schemas['Task'];
 type TaskDate = Schemas['TaskDate'];
 type TaskPatch = Schemas['TaskPatch'];
+type StructuredTaskCreate = Schemas['StructuredTaskCreate'];
 type Category = Schemas['Category'];
 
 /** A tool's arguments as the client sent them, before they're checked. */
@@ -33,7 +34,6 @@ export type JsonSchema = Record<string, unknown>;
 export type ToolContext = {
   /** The API, called as the client whose token the request carried. */
   api: MemClient;
-  now: () => Date;
 };
 
 export type Tool = {
@@ -68,6 +68,15 @@ const TIME_ZONE_HINT =
   'Don’t guess.';
 
 const TASK_ID_HINT = 'The task’s id, or its shortId.';
+
+const DATE_HINT =
+  'A wall-clock date, YYYY-MM-DD, or YYYY-MM-DDTHH:mm with a time. Work out relative dates such ' +
+  'as “tomorrow” yourself, from the date get_today gives.';
+
+const PRIORITY_HINT = '1 is highest and 4 lowest.';
+const DEFAULT_PRIORITY = 3;
+
+const CATEGORY_HINT = 'A category’s name, as search_tasks and get_task give it.';
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_TIME_PATTERN = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/;
@@ -343,20 +352,19 @@ const addTask: Tool = {
   name: 'add_task',
   title: 'Add Task',
   description:
-    'Adds a task from one line of text, read the way mem’s quick add reads it. “#Name” files it ' +
-    'in a category, “!!1” to “!!4” sets the priority (1 is highest, 3 the default), a date or ' +
-    'time such as “tomorrow 9am” or “in 2 hours” sets the do date, and “due fri” or “by 5pm ' +
-    'thursday” sets the deadline. What’s left becomes the title. For example: “Draft spec #work ' +
-    'tomorrow 9am by fri”.',
+    'Adds a task. Without a category it goes in the Inbox, and without a priority it gets 3.',
   scope: Scope.TasksWrite,
   inputSchema: {
     type: 'object',
     properties: {
-      text: { type: 'string', maxLength: 1000, description: 'The task, as you’d type it.' },
-      tz: { type: 'string', description: TIME_ZONE_HINT },
-      notes: { type: 'string', maxLength: 10000, description: 'Notes to add to the task.' },
+      title: { type: 'string', minLength: 1, maxLength: 500 },
+      notes: { type: 'string', maxLength: 10000 },
+      priority: { type: 'integer', minimum: 1, maximum: 4, description: PRIORITY_HINT },
+      category: { type: 'string', description: CATEGORY_HINT },
+      doDate: { type: 'string', description: `When to do it. ${DATE_HINT}` },
+      deadline: { type: 'string', description: `When it's due. ${DATE_HINT}` },
     },
-    required: ['text', 'tz'],
+    required: ['title'],
     additionalProperties: false,
   },
   annotations: {
@@ -365,25 +373,26 @@ const addTask: Tool = {
     idempotentHint: false,
     openWorldHint: false,
   },
-  run: async (args, { api, now }) => {
-    const rawInput = requiredText(args, 'text');
-    const tz = requiredText(args, 'tz');
+  run: async (args, { api }) => {
+    const title = requiredText(args, 'title');
     const notes = text(args, 'notes');
-    const created = unwrap(
-      await api.POST('/v1/tasks', {
-        body: { rawInput, inputAt: now().toISOString(), inputTz: tz },
-      }),
-    );
-    const task =
-      notes === undefined || notes === ''
-        ? created
-        : unwrap(
-            await api.PATCH('/v1/tasks/{id}', {
-              params: { path: { id: created.id } },
-              body: { notes },
-            }),
-          );
-    return withTasks({ task: viewOf(task, await categoriesOf(api)) });
+    const priority = integer(args, 'priority', 1, 4);
+    const categoryName = text(args, 'category');
+    const doDate = floatingDate(args, 'doDate');
+    const deadline = floatingDate(args, 'deadline');
+    const categories = await categoriesOf(api);
+    const body: StructuredTaskCreate = {
+      title,
+      ...(notes === undefined ? {} : { notes }),
+      priority: priority ?? DEFAULT_PRIORITY,
+      ...(categoryName === undefined
+        ? {}
+        : { categoryId: categoryNamed(categories, categoryName).id }),
+      ...(doDate === undefined || doDate === null ? {} : { doDate }),
+      ...(deadline === undefined || deadline === null ? {} : { deadline }),
+    };
+    const task = unwrap(await api.POST('/v1/tasks', { body }));
+    return withTasks({ task: viewOf(task, categories) });
   },
 };
 
@@ -392,8 +401,7 @@ const updateTask: Tool = {
   title: 'Update Task',
   description:
     'Changes a task’s title, notes, priority, category, do date or deadline. Give only the ' +
-    'fields to change. Dates are wall-clock dates, YYYY-MM-DD, or YYYY-MM-DDTHH:mm with a time. ' +
-    'null clears notes, the do date or the deadline.',
+    'fields to change. null clears notes, the do date or the deadline.',
   scope: Scope.TasksWrite,
   inputSchema: {
     type: 'object',
@@ -401,13 +409,13 @@ const updateTask: Tool = {
       id: { type: 'string', description: TASK_ID_HINT },
       title: { type: 'string', minLength: 1, maxLength: 500 },
       notes: { type: ['string', 'null'], maxLength: 10000 },
-      priority: { type: 'integer', minimum: 1, maximum: 4 },
+      priority: { type: 'integer', minimum: 1, maximum: 4, description: PRIORITY_HINT },
       category: {
         type: 'string',
-        description: 'The name of the category to move it to. A sub-task moves with its parent.',
+        description: `The category to move it to. A sub-task moves with its parent. ${CATEGORY_HINT}`,
       },
-      doDate: { type: ['string', 'null'] },
-      deadline: { type: ['string', 'null'] },
+      doDate: { type: ['string', 'null'], description: `When to do it, or null. ${DATE_HINT}` },
+      deadline: { type: ['string', 'null'], description: `When it's due, or null. ${DATE_HINT}` },
     },
     required: ['id'],
     additionalProperties: false,

@@ -359,7 +359,7 @@ describe('with reading granted', () => {
       jsonrpc: '2.0',
       id: 1,
       method: 'tools/call',
-      params: { name: 'add_task', arguments: { text: 'Buy milk', tz: MELBOURNE } },
+      params: { name: 'add_task', arguments: { title: 'Buy milk' } },
     });
 
     expect(response.statusCode).toBe(403);
@@ -370,22 +370,46 @@ describe('with reading granted', () => {
 });
 
 describe('with writing granted', () => {
-  it('adds a task from text, as quick add reads it', async () => {
+  it('adds a task with the fields given', async () => {
     await createCategory('Work');
 
     const result = await callTool(writer, 'add_task', {
-      text: 'Draft spec #work tomorrow 9am !!1',
-      tz: MELBOURNE,
+      title: 'Draft spec tomorrow',
       notes: 'The one from Monday',
+      priority: 1,
+      category: 'work',
+      doDate: '2027-01-03T09:00',
+      deadline: '2027-01-08',
     });
 
     expect(taskOf(result)).toMatchObject({
-      title: 'Draft spec',
-      category: 'Work',
-      priority: 1,
-      doDate: '2027-01-03T09:00',
+      title: 'Draft spec tomorrow',
       notes: 'The one from Monday',
+      priority: 1,
+      category: 'Work',
+      doDate: '2027-01-03T09:00',
+      deadline: '2027-01-08',
     });
+  });
+
+  it('files a task with only a title in the Inbox, at the default priority', async () => {
+    const result = await callTool(writer, 'add_task', { title: 'Buy milk #2' });
+
+    expect(taskOf(result)).toMatchObject({
+      title: 'Buy milk #2',
+      priority: 3,
+      category: 'Inbox',
+      doDate: null,
+      deadline: null,
+    });
+  });
+
+  it('adds nothing when the category isn’t found', async () => {
+    const result = await callTool(writer, 'add_task', { title: 'Buy milk', category: 'Shops' });
+
+    expect(result.isError).toBe(true);
+    const search = await callTool(writer, 'search_tasks', {});
+    expect(tasksOf(search)).toEqual([]);
   });
 
   it('changes only the fields given', async () => {

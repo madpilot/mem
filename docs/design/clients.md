@@ -257,7 +257,7 @@ server whose web app hasn't been built serves only the API.
 | `get_today` | `tasks:read` | Requires `tz` |
 | `search_tasks` | `tasks:read` | Filter by category, status and text |
 | `get_task` | `tasks:read` | |
-| `add_task` | `tasks:write` | Runs the parser. Requires `tz`. |
+| `add_task` | `tasks:write` | Takes the fields, not quick-add text. The model reads the request better than the parser, and quick-add syntax in a title can't be misread. |
 | `update_task` | `tasks:write` | |
 | `complete_task` | `tasks:write` | |
 
