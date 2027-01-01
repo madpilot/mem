@@ -37,6 +37,34 @@ public enum Upcoming {
     }
 }
 
+extension Upcoming {
+    /// `days` with the empty days between them filled in, from `start` through at least `count`
+    /// days, or further if a task falls later. Days before `start` are left out.
+    public static func everyDay(_ days: [UpcomingDay], from start: String, count: Int)
+        -> [UpcomingDay]
+    {
+        var calendar = Calendar(identifier: .gregorian)
+        // Whole days on the wall calendar, so no zone's DST change can skip or repeat one.
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        let format = Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day()
+        guard let first = try? format.parse(start) else { return days }
+        let byDay = Dictionary(days.map { ($0.date, $0.tasks) }, uniquingKeysWith: +)
+        let last = max(
+            days.last.map(\.date) ?? start,
+            calendar.date(byAdding: .day, value: count - 1, to: first).map(format.format) ?? start)
+        var filled: [UpcomingDay] = []
+        var day = first
+        while true {
+            let date = format.format(day)
+            guard date <= last else { break }
+            filled.append(UpcomingDay(date: date, tasks: byDay[date] ?? []))
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+        return filled
+    }
+}
+
 /// The shortcuts offered when picking a date.
 public enum QuickDate: CaseIterable, Sendable {
     case today

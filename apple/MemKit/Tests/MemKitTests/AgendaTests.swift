@@ -70,6 +70,22 @@ struct AgendaTests {
             #expect(days.map { $0.tasks.map(\.id) } == [["today"], ["due"], ["urgent", "later"]])
         }
 
+        @Test("fills the days between tasks, through at least the days asked for")
+        func everyDay() {
+            let report = UpcomingDay(date: "2027-01-02", tasks: [])
+            let days = Upcoming.everyDay([report], from: "2026-12-31", count: 4)
+
+            #expect(days.map(\.date) == ["2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"])
+        }
+
+        @Test("runs past the days asked for to reach the last task")
+        func reachesLast() {
+            let later = UpcomingDay(date: "2027-03-01", tasks: [])
+            let days = Upcoming.everyDay([later], from: "2027-02-27", count: 1)
+
+            #expect(days.map(\.date) == ["2027-02-27", "2027-02-28", "2027-03-01"])
+        }
+
         @Test("places a task by its do date ahead of its deadline")
         func doDateFirst() throws {
             let store = try base.store()

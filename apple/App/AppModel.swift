@@ -39,6 +39,14 @@ final class AppModel {
 
     /// Quick add is open.
     var adding = false
+    /// The day quick add starts with as the do date, when opened from a day in Upcoming.
+    var addingDay: String?
+
+    /// Opens quick add with `day`, a `YYYY-MM-DD` string, already chosen as the do date.
+    func startAdding(on day: String) {
+        addingDay = day
+        adding = true
+    }
     /// The task open in the detail sheet.
     var editing: EditingTask?
 

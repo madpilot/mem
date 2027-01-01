@@ -137,7 +137,13 @@ struct AddTaskView: View {
             LocationSheet { reminders.append(.init(trigger: $0, isPriority: false)) }
         }
         .presentationDragIndicator(.hidden)
-        .onAppear { focused = true }
+        .onAppear {
+            focused = true
+            if let day = model.addingDay {
+                doDate = .chosen(.floatingDate(date: day))
+                model.addingDay = nil
+            }
+        }
         .sheet(item: $picking) { field in
             ScheduleSheet(
                 title: field.rawValue,
