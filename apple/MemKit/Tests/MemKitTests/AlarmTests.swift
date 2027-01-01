@@ -172,6 +172,53 @@ struct AlarmScheduleTests {
         #expect(try upcoming() == ["a1 2027-01-01T22:00:00Z"])
     }
 
+    @Suite("Snoozing a task")
+    struct SnoozingTask {
+        let subject: AlarmScheduleTests
+
+        init() throws {
+            subject = try AlarmScheduleTests()
+        }
+
+        func snooze() throws -> Bool {
+            try subject.store.snooze(
+                taskId: "t1", until: subject.now.addingTimeInterval(3600), now: subject.now,
+                timeZone: subject.melbourne)
+        }
+
+        func snoozed() throws -> [String] {
+            try subject.store.alarms().filter { $0.snoozedUntil != nil }.map(\.id)
+        }
+
+        @Test("snoozes the alarm that just went off")
+        func justFired() throws {
+            try subject.task("t1")
+            try subject.alarm("a-earlier", task: "t1", try subject.at("2026-12-31", "08:00"))
+            try subject.alarm("a-fired", task: "t1", try subject.at("2026-12-31", "09:55"))
+            try subject.alarm("a-next", task: "t1", try subject.at("2026-12-31", "15:00"))
+
+            #expect(try snooze())
+            #expect(try snoozed() == ["a-fired"])
+        }
+
+        @Test("snoozes the next alarm when none went off recently")
+        func next() throws {
+            try subject.task("t1")
+            try subject.alarm("a-old", task: "t1", try subject.at("2026-12-30", "09:00"))
+            try subject.alarm("a-next", task: "t1", try subject.at("2026-12-31", "15:00"))
+
+            #expect(try snooze())
+            #expect(try snoozed() == ["a-next"])
+        }
+
+        @Test("says so when the task has no time-based alarm")
+        func none() throws {
+            try subject.task("t1")
+
+            #expect(try !snooze())
+        }
+    }
+
     @Suite("State")
     struct State {
         let subject: AlarmScheduleTests

@@ -110,3 +110,23 @@ public enum Today {
         }
     }
 }
+
+extension Today {
+    /// How Siri reads Today aloud: the count, and the first few titles in list order.
+    public static func spoken(
+        _ entries: [TodayEntry], naming limit: Int = 3, locale: Locale = .current
+    ) -> String {
+        let titles = entries.prefix(limit).map(\.task.title)
+            .formatted(.list(type: .and).locale(locale))
+        switch entries.count {
+        case 0:
+            return "Nothing's left for Today."
+        case 1:
+            return "One task for Today: \(titles)."
+        case ...limit:
+            return "\(entries.count) tasks for Today: \(titles)."
+        default:
+            return "\(entries.count) tasks for Today. The first \(limit) are \(titles)."
+        }
+    }
+}

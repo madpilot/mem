@@ -86,9 +86,15 @@ These are exposed as App Shortcuts, so they work with no setup and appear in the
 | Intent | Behaviour |
 | --- | --- |
 | Add task | Runs the parser on the spoken text and saves the task |
-| What's on today | Reads the top of Today and shows a snippet |
-| Complete task | Completes a task chosen by name |
-| Snooze task | Snoozes a task's next alarm |
+| What's on today | Reads the count and the first three titles, and shows the top five |
+| Mark task as done | Completes a task chosen by name, leaving its sub-tasks open |
+| Snooze task | Snoozes the task's reminder that went off in the last 12 hours, or else its next one |
+
+- Task names are matched among the open tasks the active focus profile shows, and Today's tasks
+  are offered by name in the phrases.
+- The intents live in MemUI and run in the app's process, through the same model as the UI. App
+  Shortcuts can only be declared in the app's own target, so the phrases are in `apple/Shared`,
+  which both apps compile.
 
 ### Mac
 
