@@ -6,6 +6,8 @@
 --
 -- mem_migrator owns the schema and is the only role that can run DDL. mem_app is the runtime role:
 -- it reads and writes rows, and can't change the schema or read the migration history.
+--
+-- docs/install/README.md repeats these statements for operators to run by hand. Change both.
 
 CREATE ROLE mem_migrator LOGIN PASSWORD :'migrator_password';
 CREATE ROLE mem_app LOGIN PASSWORD :'app_password';
