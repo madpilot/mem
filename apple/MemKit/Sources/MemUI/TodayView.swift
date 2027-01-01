@@ -3,19 +3,38 @@ import SwiftUI
 
 struct TodayView: View {
     @Environment(AppModel.self) private var model
+    @State private var rescheduling = false
 
     var body: some View {
         // A sub-task nests beneath its parent in either section, so it's never listed twice.
         let parents = Set(model.today.map(\.id))
-        let overdue = model.nested(model.today.filter(\.overdue).map(\.task), parents: parents)
-        let due = model.nested(model.today.filter { !$0.overdue }.map(\.task), parents: parents)
+        let deadlines = model.nested(
+            model.today.filter(\.deadlineDue).map(\.task), parents: parents)
+        let overdue = model.nested(
+            model.today.filter { $0.overdue && !$0.deadlineDue }.map(\.task), parents: parents)
+        let due = model.nested(
+            model.today.filter { !$0.overdue && !$0.deadlineDue }.map(\.task), parents: parents)
         let today = Today.localDate(of: Date(), in: .current)
         List {
+            if !deadlines.isEmpty {
+                Section {
+                    NestedTaskRows(rows: deadlines, showsCategory: true)
+                } header: {
+                    DayHeader(text: "Deadlines")
+                }
+            }
             if !overdue.isEmpty {
                 Section {
                     NestedTaskRows(rows: overdue, showsCategory: true)
                 } header: {
-                    DayHeader(text: "Overdue")
+                    HStack {
+                        DayHeader(text: "Overdue")
+                        Spacer()
+                        Button("Reschedule") { rescheduling = true }
+                            .font(.subheadline)
+                            .buttonStyle(.borderless)
+                            .tint(Theme.accent)
+                    }
                 }
             }
             Section {
@@ -34,9 +53,15 @@ struct TodayView: View {
             }
         }
         .refreshable { await model.sync() }
-        .selectionMode(taskIds: (overdue + due).map(\.id))
+        .sheet(isPresented: $rescheduling) {
+            // No current date to show: the overdue tasks each have their own.
+            ScheduleSheet(title: "Do Date", date: nil) { date in
+                if let date { model.rescheduleOverdue(to: date) }
+            }
+        }
+        .selectionMode(taskIds: (deadlines + overdue + due).map(\.id))
         .navigationTitle("Today")
-        .navigationSubtitle(subtitle(count: overdue.count + due.count))
+        .navigationSubtitle(subtitle(count: deadlines.count + overdue.count + due.count))
     }
 }
 

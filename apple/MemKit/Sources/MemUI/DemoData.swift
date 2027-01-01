@@ -57,6 +57,7 @@
                     "t1", "Send the quarterly report", "reports", priority: 1, doDate: today, "a0"),
                 task("t2", "Book the plumber", "home", priority: 2, deadline: yesterday, "a0"),
                 task("t3", "Review pull requests", "work", doDate: today, "a0"),
+                task("t30", "Reply to the strata email", "home", doDate: yesterday, "a3"),
                 task("t4", "Water the tomatoes", "garden", doDate: today, "a0"),
                 task("t5", "Call Sam back", "inbox", priority: 4, doDate: today, "a0"),
                 task("t-reno", "Choose the tiles", "renovation", doDate: today, "a0"),
