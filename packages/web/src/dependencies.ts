@@ -13,6 +13,8 @@ export type Dependencies = {
   /** The locale dates are written in. Undefined means the browser's own. */
   locale: string | undefined;
   now: () => Date;
+  /** How long Undo is offered, and a delete held back. */
+  undoWindowMs: number;
 };
 
 export const DependenciesContext = createContext<Dependencies | undefined>(undefined);

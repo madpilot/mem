@@ -16,8 +16,16 @@
   width: 18px;
   height: 18px;
   margin-top: 2px;
+  padding: 0;
   border: 2px solid var(--priority-4);
   border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.check:hover,
+.check:focus-visible {
+  background: color-mix(in srgb, currentcolor 15%, transparent);
 }
 
 .priority1 {
@@ -44,7 +52,13 @@
 }
 
 .title {
+  color: inherit;
+  text-decoration: none;
   overflow-wrap: anywhere;
+}
+
+.title:hover {
+  text-decoration: underline;
 }
 
 .meta {

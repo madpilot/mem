@@ -1,6 +1,8 @@
+import { Link } from 'react-router';
 import type { Task } from '../api.js';
 import { dayOf, describeDate } from '../dates.js';
 import { useDependencies } from '../dependencies.js';
+import { useEdits } from '../edits.js';
 import { useCategoryNames, useTodayDate } from '../queries.js';
 import { CalendarIcon, FlagIcon } from './Icons.js';
 import styles from './TaskRow.module.css';
@@ -29,18 +31,25 @@ export const TaskRow = ({
   subTaskCount = 0,
 }: TaskRowProps) => {
   const { timeZone, locale } = useDependencies();
+  const { complete } = useEdits();
   const today = useTodayDate();
   const categoryName = useCategoryNames().get(task.categoryId);
   const late = (date: Task['doDate']) => date !== null && dayOf(date, timeZone) < today;
 
   return (
     <li className={nested ? [styles.row, styles.nested].join(' ') : styles.row}>
-      <span
+      <button
+        type="button"
         className={[styles.check, PRIORITY_CLASS[task.priority]].join(' ')}
-        aria-hidden="true"
+        aria-label={`Complete “${task.title}”`}
+        onClick={() => {
+          complete(task);
+        }}
       />
       <div className={styles.body}>
-        <span className={styles.title}>{task.title}</span>
+        <Link to={{ search: `?task=${task.id}` }} className={styles.title}>
+          {task.title}
+        </Link>
         <span className={styles.meta}>
           {task.doDate !== null && !hidesDoDate && (
             <span className={late(task.doDate) ? styles.late : styles.doDate}>

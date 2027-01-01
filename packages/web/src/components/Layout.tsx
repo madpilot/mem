@@ -1,12 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { useCallback, useEffect } from 'react';
+import { NavLink, Outlet, useSearchParams } from 'react-router';
 import { useDependencies } from '../dependencies.js';
 import { LiveUpdates } from '../live.js';
 import { outline } from '../lists.js';
 import { useCategories, useOpenTasks, useToday } from '../queries.js';
 import { HashIcon, InboxIcon, TodayIcon, UpcomingIcon } from './Icons.js';
 import styles from './Layout.module.css';
+import { Notice } from './Notice.js';
+import { TaskDetail } from './TaskDetail.js';
 
 type LinkState = { isActive: boolean };
 
@@ -17,6 +19,15 @@ const linkClass = ({ isActive }: LinkState) =>
 export const Layout = () => {
   const { api, openSocket, streamUrl, signIn } = useDependencies();
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const openTaskId = searchParams.get('task');
+  const closeTask = useCallback(() => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete('task');
+      return next;
+    });
+  }, [setSearchParams]);
   const categories = useCategories().data ?? [];
   const openTasks = useOpenTasks().data ?? [];
   const todayCount = useToday().data?.tasks.length;
@@ -88,6 +99,8 @@ export const Layout = () => {
       <main className={styles.main}>
         <Outlet />
       </main>
+      {openTaskId !== null && <TaskDetail taskId={openTaskId} close={closeTask} />}
+      <Notice />
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import { createSessionClient } from '@mem/client-ts';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { UNDO_WINDOW_MS } from './deferred-deletes.js';
 import { HttpMemApi } from './api.js';
 import { App } from './App.js';
 import './styles/global.css';
@@ -27,6 +28,7 @@ createRoot(root).render(
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         locale: undefined,
         now: () => new Date(),
+        undoWindowMs: UNDO_WINDOW_MS,
       }}
     />
   </StrictMode>,

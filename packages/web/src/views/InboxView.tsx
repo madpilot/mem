@@ -14,6 +14,7 @@ export const InboxView = () => {
       empty="Your Inbox is empty."
       isLoading={isLoading}
       isEmpty={tasks.length === 0}
+      add={{}}
     >
       <TaskList tasks={tasks} />
     </ListView>
