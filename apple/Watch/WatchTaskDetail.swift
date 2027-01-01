@@ -27,23 +27,28 @@ struct WatchTaskDetail: View {
         let alarms = model.alarms(forTask: task.id)
         return List {
             Section {
-                Text(task.title)
-                    .font(.headline)
-                if let category = task.categoryId.flatMap({ model.categoryNames[$0] }) {
-                    Label(category, systemImage: "number")
-                        .foregroundStyle(.secondary)
+                // One card: the title leads, and the category and dates sit beneath it as a
+                // subtitle rather than rows of their own.
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(task.title)
+                        .font(.headline)
+                    if let category = task.categoryId.flatMap({ model.categoryNames[$0] }) {
+                        Text("\(Image(systemName: "number")) \(category)")
+                            .foregroundStyle(.secondary)
+                    }
+                    if let doDate = task.doDate {
+                        Text("\(Image(systemName: "calendar")) \(TaskDateText.describe(doDate))")
+                            .foregroundStyle(.secondary)
+                    }
+                    if let deadline = task.deadline {
+                        Text("\(Image(systemName: "flag")) \(TaskDateText.describe(deadline))")
+                            .foregroundStyle(.red.opacity(0.85))
+                    }
                 }
-                if let doDate = task.doDate {
-                    Label(TaskDateText.describe(doDate), systemImage: "calendar")
-                }
-                if let deadline = task.deadline {
-                    Label(TaskDateText.describe(deadline), systemImage: "flag")
-                        .foregroundStyle(.red)
-                }
+                .font(.footnote)
                 if let notes = task.notes, !notes.isEmpty {
                     Text(notes)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
                 }
             }
             if !subTasks.isEmpty {
