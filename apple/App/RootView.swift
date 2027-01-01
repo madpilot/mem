@@ -94,6 +94,22 @@ private struct SignedInView: View {
         .sheet(item: Bindable(model).customSnooze) { snooze in
             SnoozeView(alarmId: snooze.id)
         }
+        .alert(
+            "You're in \(TimeZoneText.city(model.suggestedTimeZone))",
+            isPresented: Binding(
+                get: { model.suggestedTimeZone != nil },
+                set: { if !$0 { model.declineSuggestedTimeZone() } }),
+            presenting: model.suggestedTimeZone
+        ) { zone in
+            Button("Switch to \(TimeZoneText.city(zone)) Time") { model.chooseTimeZone(zone) }
+            Button("Keep \(TimeZoneText.city(model.timeZone)) Time", role: .cancel) {
+                model.declineSuggestedTimeZone()
+            }
+        } message: { _ in
+            Text(
+                "mem is set to \(TimeZoneText.city(model.timeZone)) time. Switching moves Today to the new zone, and tasks and reminders with a time, such as 9 AM, follow you."
+            )
+        }
     }
 }
 

@@ -59,8 +59,10 @@ snooze left over from before the alarm's time is ignored.
 
 - After every sync or local write, the app works out each time-based alarm's next firing on open
   tasks and replaces its pending notifications with the soonest 64, the most iOS keeps.
-- Absolute alarms fire at their wall-clock time in the phone's current time zone, or at their
-  instant.
+- Absolute alarms fire at their wall-clock time in the time zone chosen in the app's settings, or
+  at their instant. The app takes the phone's zone on first launch, and asks before switching when
+  the phone moves to another, so a trip doesn't silently move every reminder. The widget uses the
+  same zone.
 - Notifications offer Mark as Done alongside the snooze options. Both run in the background and
   sync straight away.
 - Until AlarmKit schedules them (phase 3), priority alarms are time-sensitive notifications, which

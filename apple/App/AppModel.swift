@@ -53,6 +53,8 @@ final class AppModel {
     var selection: Set<String>?
     /// The task being dragged to a new place, and where the drop line shows.
     var taskDrag: TaskDrag?
+    /// The phone's zone, when it has moved away from the one mem is set to.
+    var suggestedTimeZone: TimeZone?
 
     struct TaskDrag: Equatable {
         let id: String
@@ -103,6 +105,10 @@ final class AppModel {
         self.parser = parser
         self.preferences = preferences
         self.tokens = tokens
+        preferences.adoptTimeZoneIfUnset(Self.deviceTimeZone)
+        // Everything that reads TimeZone.current or Calendar.current, SwiftUI's date formatting
+        // included, then works in the chosen zone, without each call site passing it in.
+        NSTimeZone.default = preferences.timeZone
         phase = demo ? .signedIn : .signedOut
         if !demo, let server = preferences.server, (try? tokens.load()) != nil {
             connect(to: server)
@@ -429,6 +435,51 @@ final class AppModel {
 
     func moveTask(_ taskId: String, to drop: TaskDrop) {
         perform { try store.moveTask(id: taskId, to: drop) }
+    }
+
+    /// The phone's own zone, which TimeZone.current stops reporting once the default is set.
+    static var deviceTimeZone: TimeZone {
+        NSTimeZone.resetSystemTimeZone()
+        return NSTimeZone.system
+    }
+
+    var timeZone: TimeZone {
+        _ = revision
+        return preferences.timeZone
+    }
+
+    /// Looks for the phone having moved to another zone, to offer switching to it.
+    func checkTimeZone() {
+        suggestedTimeZone = preferences.suggestedTimeZone(device: Self.deviceTimeZone)
+    }
+
+    func chooseTimeZone(_ timeZone: TimeZone) {
+        preferences.setTimeZone(timeZone)
+        NSTimeZone.default = timeZone
+        suggestedTimeZone = nil
+        // Today and the widget depend on the zone even when no task has changed.
+        WidgetCenter.shared.reloadAllTimelines()
+        reload()
+    }
+
+    func declineSuggestedTimeZone() {
+        if let suggestedTimeZone {
+            preferences.declineTimeZone(suggestedTimeZone)
+        }
+        suggestedTimeZone = nil
+    }
+
+    /// How many reminders go off at a place, all of which go when it's deleted.
+    func reminderCount(atPlace placeId: String) -> Int {
+        let alarms = (try? store.alarms()) ?? []
+        return alarms.filter { alarm in
+            if case .location(let id, _) = alarm.trigger { return id == placeId }
+            return false
+        }.count
+    }
+
+    func deletePlace(_ placeId: String) {
+        perform { try store.delete(.place, id: placeId) }
     }
 
     func duplicate(_ task: TaskItem) {
