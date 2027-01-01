@@ -1,5 +1,5 @@
 import { faker } from '@faker-js/faker';
-import type { Category, Task } from '../api.js';
+import type { Alarm, Category, Place, Task } from '../api.js';
 
 const instant = () => faker.date.recent().toISOString();
 
@@ -38,3 +38,28 @@ export const buildTask = (overrides: Partial<Task> = {}): Task => {
     ...overrides,
   };
 };
+
+type AlarmBase = Omit<Alarm, 'kind' | 'at' | 'anchor' | 'offsetMinutes' | 'placeId' | 'trigger'>;
+
+/** The fields every kind of alarm has, to spread into one. */
+export const alarmBase = (overrides: Partial<AlarmBase> = {}): AlarmBase => ({
+  id: faker.string.uuid(),
+  taskId: faker.string.uuid(),
+  isPriority: false,
+  snoozedUntil: null,
+  createdAt: instant(),
+  updatedAt: instant(),
+  ...overrides,
+});
+
+export const buildPlace = (overrides: Partial<Place> = {}): Place => ({
+  id: faker.string.uuid(),
+  name: faker.location.city(),
+  address: faker.location.streetAddress(),
+  latitude: faker.location.latitude(),
+  longitude: faker.location.longitude(),
+  radiusM: 150,
+  createdAt: instant(),
+  updatedAt: instant(),
+  ...overrides,
+});

@@ -2,7 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { SignedOutError } from './api.js';
-import type { Category, CategoryPatch, Task, TaskDate, TaskPatch } from './api.js';
+import type { Alarm, Category, CategoryPatch, NewAlarm, Task, TaskDate, TaskPatch } from './api.js';
+import { copyOfAlarm } from './alarms.js';
 import { categoryPosition } from './category-moves.js';
 import type { CategoryDrop } from './category-moves.js';
 import { DeferredDeletes } from './deferred-deletes.js';
@@ -30,7 +31,10 @@ export type Edits = {
   completeAll: (tasks: Array<Task>) => void;
   /** Changes the same fields on each task, as the row menu and a bulk selection do. */
   edit: (tasks: Array<Task>, patch: TaskPatch) => void;
-  /** Copies the task beside itself, with copies of these sub-tasks under the copy. */
+  addAlarm: (task: Task, alarm: NewAlarm) => void;
+  /** Deletes a reminder, with Undo adding it back. */
+  removeAlarm: (alarm: Alarm) => void;
+  /** Copies the task and its reminders beside itself, with copies of these sub-tasks under it. */
   duplicate: (task: Task, subTasks: Array<Task>) => void;
   remove: (tasks: Array<Task>) => void;
   /** Moves each task's do date to `date`, as Today's Reschedule does with the overdue ones. */
@@ -221,8 +225,15 @@ export const EditsProvider = ({ children }: EditsProviderProps) => {
         ...(original.deadline === null ? {} : { deadline: original.deadline }),
         ...(parentTaskId === null ? {} : { parentTaskId }),
       });
-    copyOf(task, task.parentTaskId)
-      .then((copy) => Promise.all(subTasks.map((subTask) => copyOf(subTask, copy.id))))
+    const copyWithAlarms = async (original: Task, parentTaskId: string | null) => {
+      const copy = await copyOf(original, parentTaskId);
+      await Promise.all(
+        original.alarms.map((alarm) => api.createAlarm(copy.id, copyOfAlarm(alarm))),
+      );
+      return copy;
+    };
+    copyWithAlarms(task, task.parentTaskId)
+      .then((copy) => Promise.all(subTasks.map((subTask) => copyWithAlarms(subTask, copy.id))))
       .then(
         () => queryClient.invalidateQueries(),
         (error: unknown) => {
@@ -319,7 +330,38 @@ export const EditsProvider = ({ children }: EditsProviderProps) => {
     });
   };
 
+  const addAlarm = (task: Task, alarm: NewAlarm) => {
+    api.createAlarm(task.id, alarm).then(
+      () => queryClient.invalidateQueries(),
+      (error: unknown) => {
+        failed(error, 'Couldn’t add the reminder.');
+      },
+    );
+  };
+
+  const removeAlarm = (alarm: Alarm) => {
+    api.deleteAlarm(alarm.id).then(
+      () => queryClient.invalidateQueries(),
+      (error: unknown) => {
+        failed(error, 'Couldn’t delete the reminder.');
+      },
+    );
+    setNotice({
+      message: 'Reminder deleted',
+      undo: () => {
+        api.createAlarm(alarm.taskId, copyOfAlarm(alarm)).then(
+          () => queryClient.invalidateQueries(),
+          (error: unknown) => {
+            failed(error, 'Couldn’t put the reminder back.');
+          },
+        );
+      },
+    });
+  };
+
   const value: Edits = {
+    addAlarm,
+    removeAlarm,
     removeCategory,
     archiveCategory,
     moveCategory,

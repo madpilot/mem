@@ -208,3 +208,30 @@ export const TrashIcon = (props: IconProps) => (
     <path d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
   </Svg>
 );
+
+export const PinIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z" />
+    <circle cx="12" cy="10" r="2.3" />
+  </Svg>
+);
+
+export const LocationIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M20.5 3.5 3.5 10.5l7 2.5 2.5 7z" />
+  </Svg>
+);
+
+export const PriorityAlarmIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <circle cx="12" cy="13" r="6" />
+    <path d="M12 10v3l2 1.2M3.5 9.5a10 10 0 0 0 0 7M20.5 9.5a10 10 0 0 1 0 7" />
+  </Svg>
+);
+
+export const ClockIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  </Svg>
+);

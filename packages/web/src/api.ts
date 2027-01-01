@@ -9,6 +9,11 @@ export type TaskDate = Schemas['TaskDate'];
 export type NewTask = Schemas['StructuredTaskCreate'];
 export type TaskPatch = Schemas['TaskPatch'];
 type TaskQuery = { status: Schemas['TaskStatus']; parent?: string };
+export type Alarm = Schemas['Alarm'];
+export type NewAlarm = Schemas['AlarmCreate'];
+export type Place = Schemas['Place'];
+export type NewPlace = Schemas['PlaceCreate'];
+export type PlacePatch = Schemas['PlacePatch'];
 export type FocusProfile = Schemas['FocusProfile'];
 export type NewFocusProfile = Schemas['FocusProfileCreate'];
 export type FocusProfilePatch = Schemas['FocusProfilePatch'];
@@ -48,6 +53,13 @@ export interface MemApi {
   updateCategory(id: string, patch: CategoryPatch): Promise<Category>;
   /** Moves its tasks to its parent, or the Inbox, and its children up a level. */
   deleteCategory(id: string, keepalive?: boolean): Promise<void>;
+  createAlarm(taskId: string, alarm: NewAlarm): Promise<Alarm>;
+  deleteAlarm(id: string): Promise<void>;
+  places(): Promise<Array<Place>>;
+  createPlace(place: NewPlace): Promise<Place>;
+  updatePlace(id: string, patch: PlacePatch): Promise<Place>;
+  /** Also deletes the location alarms that use it. */
+  deletePlace(id: string): Promise<void>;
   focusProfiles(): Promise<Array<FocusProfile>>;
   createFocusProfile(profile: NewFocusProfile): Promise<FocusProfile>;
   updateFocusProfile(id: string, patch: FocusProfilePatch): Promise<FocusProfile>;
@@ -161,6 +173,43 @@ export class HttpMemApi implements MemApi {
     const { response } = await this.client.DELETE('/v1/categories/{id}', {
       params: { path: { id } },
       keepalive,
+    });
+    this.checkGone(response);
+  }
+
+  async createAlarm(taskId: string, alarm: NewAlarm): Promise<Alarm> {
+    return this.unwrap(
+      await this.client.POST('/v1/tasks/{id}/alarms', {
+        params: { path: { id: taskId } },
+        body: alarm,
+      }),
+    );
+  }
+
+  async deleteAlarm(id: string): Promise<void> {
+    const { response } = await this.client.DELETE('/v1/alarms/{id}', {
+      params: { path: { id } },
+    });
+    this.checkGone(response);
+  }
+
+  async places(): Promise<Array<Place>> {
+    return this.unwrap(await this.client.GET('/v1/places')).items;
+  }
+
+  async createPlace(place: NewPlace): Promise<Place> {
+    return this.unwrap(await this.client.POST('/v1/places', { body: place }));
+  }
+
+  async updatePlace(id: string, patch: PlacePatch): Promise<Place> {
+    return this.unwrap(
+      await this.client.PATCH('/v1/places/{id}', { params: { path: { id } }, body: patch }),
+    );
+  }
+
+  async deletePlace(id: string): Promise<void> {
+    const { response } = await this.client.DELETE('/v1/places/{id}', {
+      params: { path: { id } },
     });
     this.checkGone(response);
   }

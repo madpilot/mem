@@ -69,6 +69,12 @@ describe('the web app', () => {
       expect(response.headers['content-security-policy']).toContain("script-src 'self'");
     });
 
+    it('lets only its own pages ask for the browser’s location', async () => {
+      const response = await get(server, '/today');
+
+      expect(response.headers['permissions-policy']).toContain('geolocation=(self)');
+    });
+
     it('serves bundles for a year, since their names change with their contents', async () => {
       const response = await get(server, '/app/index-abc.js');
 
