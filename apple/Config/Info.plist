@@ -22,6 +22,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>mem sounds priority reminders as alarms, so they go off even on silent or in a Focus.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>mem watches the places your location reminders use, so they go off when you arrive or leave, even while mem is closed.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
