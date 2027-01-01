@@ -32,6 +32,20 @@ extension MemStore {
             timeZone: timeZone)
     }
 
+    /// Snoozes the task's alarm that just went off, or else its next one. Returns `false` when it
+    /// has no time-based alarm to snooze.
+    @discardableResult
+    public func snooze(
+        taskId: String, until date: Date, now: Date = Date(), timeZone: TimeZone = .current
+    ) throws -> Bool {
+        guard let task = try tasks().first(where: { $0.id == taskId }),
+            let alarm = AlarmSchedule.toSnooze(
+                alarms: try alarms(), task: task, now: now, timeZone: timeZone)
+        else { return false }
+        try snooze(alarmId: alarm.alarmId, until: date)
+        return true
+    }
+
     /// Snoozes an alarm on every device: the snooze syncs, and each reschedules to match.
     public func snooze(alarmId: String, until date: Date) throws {
         try write(.alarm, id: alarmId, fields: ["snoozedUntil": .string(Instant.format(date))])

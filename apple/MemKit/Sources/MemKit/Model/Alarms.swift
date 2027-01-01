@@ -98,6 +98,20 @@ public enum AlarmSchedule {
             .filter { $0.fireDate > start && $0.fireDate <= end }
     }
 
+    /// The alarm that "snooze" means for a task: one that went off in the last `recent` seconds,
+    /// the latest first, or else the next one still to go off.
+    public static func toSnooze(
+        alarms: [AlarmItem],
+        task: TaskItem,
+        now: Date,
+        timeZone: TimeZone,
+        recent: TimeInterval = 12 * 60 * 60
+    ) -> ScheduledAlarm? {
+        let firings = firings(alarms: alarms, tasks: [task], timeZone: timeZone)
+        let justFired = firings.last { $0.fireDate <= now && $0.fireDate > now - recent }
+        return justFired ?? firings.first { $0.fireDate > now }
+    }
+
     private static func firings(alarms: [AlarmItem], tasks: [TaskItem], timeZone: TimeZone)
         -> [ScheduledAlarm]
     {

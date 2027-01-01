@@ -205,3 +205,41 @@ struct TaskActionTests {
         #expect(try store.tasks().first?.title == "Call Sam tomorrow")
     }
 }
+
+@Suite("Today, spoken")
+struct TodaySpokenTests {
+    let australia = Locale(identifier: "en_AU")
+
+    func entries(_ titles: String...) -> [TodayEntry] {
+        titles.map { title in
+            let row = SyncedRow(
+                entity: .task, id: title, fields: ["title": .string(title)], fieldClocks: [:],
+                seq: nil)
+            return TodayEntry(task: TaskItem(row: row)!, overdue: false)
+        }
+    }
+
+    @Test("says when nothing is left")
+    func none() {
+        #expect(Today.spoken([]) == "Nothing's left for Today.")
+    }
+
+    @Test("names a single task")
+    func one() {
+        #expect(Today.spoken(entries("Call Sam")) == "One task for Today: Call Sam.")
+    }
+
+    @Test("names every task when there are only a few")
+    func few() {
+        #expect(
+            Today.spoken(entries("A", "B", "C"), locale: australia)
+                == "3 tasks for Today: A, B, and C.")
+    }
+
+    @Test("names the first few of a longer list")
+    func many() {
+        #expect(
+            Today.spoken(entries("A", "B", "C", "D"), locale: australia)
+                == "4 tasks for Today. The first 3 are A, B, and C.")
+    }
+}

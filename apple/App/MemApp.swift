@@ -19,6 +19,8 @@ struct MemApp: App {
         // The Focus filter and Siri run in this process and act through the same model, so what
         // they change shows straight away.
         AppDependencyManager.shared.add(dependency: model)
+        // Siri offers Today's tasks by name in "Mark … as done" and "Snooze …".
+        model.todayChanged = { MemShortcuts.updateAppShortcutParameters() }
     }
 
     var body: some Scene {

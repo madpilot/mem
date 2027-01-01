@@ -144,6 +144,9 @@ public final class AppModel {
     /// Bumped on every reload. Reads that go straight to the store depend on it, so views
     /// showing them refresh when a sync lands.
     private var revision = 0
+    /// Called when Today's tasks change. The apps refresh Siri's task names here, since their
+    /// App Shortcuts can only be declared in the app's own target.
+    @ObservationIgnored public var todayChanged: (() -> Void)?
 
     let store: MemStore
     let parser: TaskParser?
@@ -365,6 +368,7 @@ public final class AppModel {
             // when what it shows has changed.
             if latest != today {
                 WidgetCenter.shared.reloadAllTimelines()
+                todayChanged?()
             }
             today = latest
             revision += 1
@@ -418,6 +422,17 @@ public final class AppModel {
         }
     }
 
+    /// Snoozes the task's alarm that just went off, or else its next one. Returns `false` when it
+    /// has none to snooze.
+    func snooze(taskId: String, option: SnoozeOption) -> Bool {
+        var snoozed = false
+        perform {
+            snoozed = try store.snooze(
+                taskId: taskId, until: option.until(now: Date(), timeZone: .current))
+        }
+        return snoozed
+    }
+
     func snooze(alarmId: String, until date: Date) {
         perform { try store.snooze(alarmId: alarmId, until: date) }
     }
@@ -450,14 +465,17 @@ public final class AppModel {
 
     /// Adds a task from a line of text, with what quick add set beside it. `adjust` applies what
     /// was picked in quick add's chips, over what the parser read. With `parentId`, it's a
-    /// sub-task of that task.
+    /// sub-task of that task. `confirms` shows the toast that offers to open it, which Siri,
+    /// speaking its own confirmation, does without.
+    @discardableResult
     func add(
         _ text: String, notes: String = "", reminders: [NewReminder] = [],
-        parentId: String? = nil, adjust: (TaskDraft) -> TaskDraft = { $0 }
-    ) {
+        parentId: String? = nil, confirms: Bool = true,
+        adjust: (TaskDraft) -> TaskDraft = { $0 }
+    ) -> AddedTask? {
         if let parentId {
             addSubTask(text, notes: notes, reminders: reminders, to: parentId, adjust: adjust)
-            return
+            return nil
         }
         var result: AddedTask?
         perform {
@@ -477,9 +495,10 @@ public final class AppModel {
                 result = AddedTask(taskId: id, categoryName: nil)
             }
         }
-        if let result {
+        if let result, confirms {
             added = result
         }
+        return result
     }
 
     /// No toast confirms a sub-task: it appears in the parent's sheet, just behind quick add.
