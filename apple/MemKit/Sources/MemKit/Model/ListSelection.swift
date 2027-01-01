@@ -79,6 +79,24 @@ public struct ListSelection: Equatable, Sendable {
         end = order[to]
     }
 
+    /// Takes the tasks a list picked itself, as a Mac's does, where `order` is the list's tasks
+    /// as shown. The anchor moves to a task picked on its own or added to the others, and
+    /// otherwise stays put, so the keys carry on from where the pointer left off.
+    public mutating func replace(with picked: Set<String>, in order: [String]) {
+        let added = picked.subtracting(ids)
+        ids = picked
+        end = nil
+        if picked.count == 1 {
+            anchor = picked.first
+        } else if added.count == 1 {
+            anchor = added.first
+        } else if let anchor, picked.contains(anchor) {
+            return
+        } else {
+            anchor = order.first(where: picked.contains)
+        }
+    }
+
     private mutating func pickOnly(_ id: String) {
         end = nil
         ids = [id]

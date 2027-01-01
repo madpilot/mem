@@ -20,7 +20,7 @@ struct UpcomingView: View {
                     selected: $selected, today: today, busy: busy,
                     onMonth: { choosingMonth = true })
                 Divider()
-                List {
+                TaskList {
                     ForEach(days) { day in
                         Section {
                             // Each day nests on its own: a sub-task planned for another day than

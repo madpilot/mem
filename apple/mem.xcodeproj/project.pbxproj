@@ -52,6 +52,13 @@
 			remoteGlobalIDString = F10000000000000000000020;
 			remoteInfo = MemWatchWidget;
 		};
+		CE0000000000000000000032 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0000000000000000000070 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CC0000000000000000000060;
+			remoteInfo = "mem-macOS";
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -118,6 +125,7 @@
 		FF0000000000000000000001 /* MemWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MemWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F10000000000000000000001 /* MemWatchWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MemWatchWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		F10000000000000000000004 /* MemWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MemWatch.entitlements; sourceTree = "<group>"; };
+		CE0000000000000000000001 /* mem-macOSUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "mem-macOSUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -127,6 +135,7 @@
 		EE0000000000000000000001 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
 		FF0000000000000000000002 /* Watch */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Watch; sourceTree = "<group>"; };
 		F10000000000000000000002 /* WatchWidget */ = {isa = PBXFileSystemSynchronizedRootGroup; path = WatchWidget; sourceTree = "<group>"; };
+		CE0000000000000000000002 /* MacUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = MacUITests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -180,6 +189,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CE0000000000000000000022 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -188,6 +204,7 @@
 			children = (
 				AA0000000000000000000030 /* App */,
 				CC0000000000000000000030 /* Mac */,
+				CE0000000000000000000002 /* MacUITests */,
 				EE0000000000000000000001 /* Shared */,
 				FF0000000000000000000002 /* Watch */,
 				F10000000000000000000002 /* WatchWidget */,
@@ -207,6 +224,7 @@
 				DD0000000000000000000001 /* MemWidget.appex */,
 				FF0000000000000000000001 /* MemWatch.app */,
 				F10000000000000000000001 /* MemWatchWidget.appex */,
+				CE0000000000000000000001 /* mem-macOSUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -380,6 +398,27 @@
 			productReference = F10000000000000000000001 /* MemWatchWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		CE0000000000000000000020 /* mem-macOSUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CE0000000000000000000040 /* Build configuration list for PBXNativeTarget "mem-macOSUITests" */;
+			buildPhases = (
+				CE0000000000000000000021 /* Sources */,
+				CE0000000000000000000022 /* Frameworks */,
+				CE0000000000000000000023 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				CE0000000000000000000031 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				CE0000000000000000000002 /* MacUITests */,
+			);
+			name = "mem-macOSUITests";
+			productName = "mem-macOSUITests";
+			productReference = CE0000000000000000000001 /* mem-macOSUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -389,6 +428,11 @@
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2730;
 				LastUpgradeCheck = 2730;
+				TargetAttributes = {
+					CE0000000000000000000020 = {
+						TestTargetID = CC0000000000000000000060;
+					};
+				};
 			};
 			buildConfigurationList = AA0000000000000000000090 /* Build configuration list for PBXProject "mem" */;
 			developmentRegion = en;
@@ -413,6 +457,7 @@
 				DD0000000000000000000020 /* MemWidget-macOS */,
 				FF0000000000000000000020 /* MemWatch */,
 				F10000000000000000000020 /* MemWatchWidget */,
+				CE0000000000000000000020 /* mem-macOSUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -456,6 +501,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		F10000000000000000000023 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CE0000000000000000000023 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -507,6 +559,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CE0000000000000000000021 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -529,6 +588,11 @@
 			isa = PBXTargetDependency;
 			target = F10000000000000000000020 /* MemWatchWidget */;
 			targetProxy = F10000000000000000000032 /* PBXContainerItemProxy */;
+		};
+		CE0000000000000000000031 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CC0000000000000000000060 /* mem-macOS */;
+			targetProxy = CE0000000000000000000032 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -901,6 +965,38 @@
 			};
 			name = Release;
 		};
+		CE0000000000000000000041 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = au.id.eftos.myles.mem.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+				TEST_TARGET_NAME = "mem-macOS";
+			};
+			name = Debug;
+		};
+		CE0000000000000000000042 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = au.id.eftos.myles.mem.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+				TEST_TARGET_NAME = "mem-macOS";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -963,6 +1059,15 @@
 			buildConfigurations = (
 				F10000000000000000000041 /* Debug */,
 				F10000000000000000000042 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CE0000000000000000000040 /* Build configuration list for PBXNativeTarget "mem-macOSUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CE0000000000000000000041 /* Debug */,
+				CE0000000000000000000042 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
