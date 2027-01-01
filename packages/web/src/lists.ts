@@ -119,3 +119,52 @@ export const outline = (categories: Array<Category>): Array<OutlineRow> => {
   visit(null, 0);
   return rows;
 };
+
+// Drops accents and case, so "cafe" finds "Café", as the apps' search does.
+const folded = (text: string): string =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+
+const byText = (a: string, b: string): number => {
+  if (a < b) {
+    return -1;
+  }
+  if (a > b) {
+    return 1;
+  }
+  return 0;
+};
+
+/**
+ * The open tasks whose title or notes hold `query`, ignoring case and accents. They come by
+ * priority, then in sidebar order of their categories with the Inbox first, then by position, as
+ * the apps list search results.
+ */
+export const searchTasks = (
+  tasks: Array<Task>,
+  categories: Array<Category>,
+  query: string,
+): Array<Task> => {
+  const wanted = folded(query.trim());
+  if (wanted === '') {
+    return [];
+  }
+  const inbox = inboxOf(categories);
+  const rank = new Map(outline(categories).map(({ category }, index) => [category.id, index + 1]));
+  if (inbox !== undefined) {
+    rank.set(inbox.id, 0);
+  }
+  const rankOf = (task: Task) => rank.get(task.categoryId) ?? Number.MAX_SAFE_INTEGER;
+  return tasks
+    .filter(
+      (task) =>
+        task.completedAt === null &&
+        (folded(task.title).includes(wanted) || folded(task.notes ?? '').includes(wanted)),
+    )
+    .sort(
+      (a, b) =>
+        a.priority - b.priority ||
+        rankOf(a) - rankOf(b) ||
+        byText(a.position, b.position) ||
+        byText(a.id, b.id),
+    );
+};

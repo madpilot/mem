@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
-import { NavLink, Outlet, useNavigate, useSearchParams } from 'react-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useDependencies } from '../dependencies.js';
 import { useEdits } from '../edits.js';
 import {
@@ -20,7 +20,7 @@ import { AddTaskDialog } from './AddTask.js';
 import { Categories } from './Categories.js';
 import { BulkBar, Choosing, Choosers } from './BulkActions.js';
 import { WEEK_EVENT, useListKeys } from './ListKeys.js';
-import { AddIcon, DayIcon, InboxIcon, SettingsIcon, UpcomingIcon } from './Icons.js';
+import { AddIcon, DayIcon, InboxIcon, SearchIcon, SettingsIcon, UpcomingIcon } from './Icons.js';
 import styles from './Layout.module.css';
 import { Notice } from './Notice.js';
 import { TaskDetail } from './TaskDetail.js';
@@ -60,6 +60,22 @@ const Shell = () => {
   const { selection, pick, click, clear } = useSelection();
   const { completeAll, edit, remove, notice, dismiss } = useEdits();
   const navigate = useNavigate();
+  const location = useLocation();
+  const searchField = useRef<HTMLInputElement>(null);
+  // Where clearing the search goes back to.
+  const searchedFrom = useRef('/today');
+  const isSearching = location.pathname === '/search';
+  const query = isSearching ? (searchParams.get('q') ?? '') : '';
+  const search = (text: string) => {
+    if (text === '') {
+      void navigate(searchedFrom.current);
+      return;
+    }
+    if (!isSearching) {
+      searchedFrom.current = location.pathname;
+    }
+    void navigate(`/search?q=${encodeURIComponent(text)}`, { replace: isSearching });
+  };
   const categories = useCategories().data ?? [];
   const openTasks = useOpenTasks().data ?? [];
   const todayCount = useToday().data?.tasks.length;
@@ -186,6 +202,10 @@ const Shell = () => {
       case CommandKind.Week:
         window.dispatchEvent(new CustomEvent(WEEK_EVENT, { detail: command.by }));
         return;
+      case CommandKind.Search:
+        searchField.current?.focus();
+        searchField.current?.select();
+        return;
       case CommandKind.ShowShortcuts:
         setChoosing(Choosing.Shortcuts);
         return;
@@ -233,6 +253,27 @@ const Shell = () => {
           <AddIcon className={styles.addIcon} />
           Add task
         </button>
+        <label className={styles.search}>
+          <SearchIcon className={styles.searchIcon} />
+          <input
+            ref={searchField}
+            type="search"
+            className={styles.searchField}
+            aria-label="Search tasks and notes"
+            placeholder="Search"
+            value={query}
+            onChange={(event) => {
+              search(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                search('');
+                event.currentTarget.blur();
+              }
+            }}
+          />
+        </label>
         <ul className={styles.links}>
           <li>
             <NavLink to="/inbox" className={linkClass}>

@@ -1221,6 +1221,65 @@ describe('App', () => {
     });
   });
 
+  describe('searching', () => {
+    beforeEach(() => {
+      api.tasks = [
+        buildTask({ title: 'Buy milk', categoryId: inbox.id }),
+        buildTask({ title: 'Call Sam', notes: 'Ask about the milk run', categoryId: work.id }),
+        buildTask({ title: 'Water the plants', categoryId: inbox.id }),
+      ];
+    });
+
+    const field = () => screen.getByRole('searchbox', { name: 'Search tasks and notes' });
+
+    it('lists the open tasks whose title or notes match, with their category', async () => {
+      subject('/inbox');
+      await screen.findByText('Water the plants');
+
+      await userEvent.type(field(), 'milk');
+
+      const main = screen.getByRole('main');
+      expect(within(main).getByRole('heading', { name: 'Search' })).toBeDefined();
+      expect(await within(main).findByText('Buy milk')).toBeDefined();
+      expect(within(main).getByText('Call Sam')).toBeDefined();
+      expect(within(main).queryByText('Water the plants')).toBeNull();
+    });
+
+    it('says when nothing matches', async () => {
+      subject('/inbox');
+
+      await userEvent.type(field(), 'rent');
+
+      expect(await screen.findByText('No open tasks match “rent”.')).toBeDefined();
+    });
+
+    it('goes back to the list it started from on Escape', async () => {
+      subject('/inbox');
+      await screen.findByText('Water the plants');
+      await userEvent.type(field(), 'milk');
+
+      await userEvent.keyboard('{Escape}');
+
+      expect(
+        await within(screen.getByRole('main')).findByRole('heading', { name: 'Inbox' }),
+      ).toBeDefined();
+      expect(field()).toHaveProperty('value', '');
+    });
+
+    it('puts the cursor in the field on F or /', async () => {
+      subject('/inbox');
+      await screen.findByText('Water the plants');
+
+      await userEvent.keyboard('f');
+      expect(document.activeElement).toBe(field());
+      expect(field()).toHaveProperty('value', '');
+
+      await userEvent.click(document.body);
+      await userEvent.keyboard('/');
+      expect(document.activeElement).toBe(field());
+    });
+  });
+
   describe('keyboard shortcuts', () => {
     beforeEach(() => {
       api.tasks = ['Buy milk', 'Call Sam'].map((title) =>

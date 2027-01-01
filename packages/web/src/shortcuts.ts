@@ -28,6 +28,8 @@ export enum CommandKind {
   /** Moves Upcoming `by` weeks on, or back when negative. */
   Week = 'week',
   ShowShortcuts = 'showShortcuts',
+  /** Puts the cursor in the search field. */
+  Search = 'search',
   /** Takes back the change the banner offers to undo. */
   Undo = 'undo',
   /** G, waiting for the letter that says where to go. */
@@ -89,6 +91,8 @@ const PLAIN: Record<string, Command | undefined> = {
   a: { kind: CommandKind.AddInList },
   q: { kind: CommandKind.QuickAdd },
   m: { kind: CommandKind.ToggleSidebar },
+  f: { kind: CommandKind.Search },
+  '/': { kind: CommandKind.Search },
   arrowup: { kind: CommandKind.Step, by: -1 },
   arrowdown: { kind: CommandKind.Step, by: 1 },
   enter: { kind: CommandKind.Open },
