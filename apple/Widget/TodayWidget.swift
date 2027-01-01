@@ -100,8 +100,8 @@ struct TodayWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let snapshot: TodaySnapshot
 
-    /// How many rows fit under the headers.
-    private var rows: Int {
+    /// The most rows the family could show; fewer are drawn when the text is larger.
+    private var maxRows: Int {
         switch family {
         case .systemSmall: 3
         case .systemMedium: 3
@@ -110,7 +110,7 @@ struct TodayWidgetView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             header
             if snapshot.tasks.isEmpty {
                 Spacer(minLength: 0)
@@ -119,25 +119,39 @@ struct TodayWidgetView: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
             } else {
-                if family != .systemSmall {
-                    HStack(spacing: 6) {
-                        Text(Self.day(snapshot.date)).fontWeight(.semibold)
-                        Text("\(snapshot.tasks.count)").foregroundStyle(.secondary)
+                // Row heights depend on the device and Dynamic Type, so the widget tries the
+                // longest list first and falls back to shorter ones instead of overflowing its
+                // margins.
+                ViewThatFits(in: .vertical) {
+                    ForEach((1...min(maxRows, snapshot.tasks.count)).reversed(), id: \.self) {
+                        count in
+                        list(count)
                     }
-                    .font(.subheadline)
-                }
-                ForEach(snapshot.tasks.prefix(rows)) { task in
-                    WidgetTaskRow(task: task, compact: family == .systemSmall)
-                }
-                if snapshot.tasks.count > rows {
-                    Text("\(snapshot.tasks.count - rows) more")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func list(_ count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if family != .systemSmall {
+                HStack(spacing: 6) {
+                    Text(Self.day(snapshot.date)).fontWeight(.semibold)
+                    Text("\(snapshot.tasks.count)").foregroundStyle(.secondary)
+                }
+                .font(.subheadline)
+            }
+            ForEach(snapshot.tasks.prefix(count)) { task in
+                WidgetTaskRow(task: task, compact: family == .systemSmall)
+            }
+            if snapshot.tasks.count > count {
+                Text("\(snapshot.tasks.count - count) more")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 
     private var header: some View {
@@ -152,7 +166,7 @@ struct TodayWidgetView: View {
                 Image(systemName: "plus")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 30, height: 30)
+                    .frame(width: 28, height: 28)
                     .background(WidgetTheme.accent, in: .circle)
             }
             .accessibilityLabel("Add task")
