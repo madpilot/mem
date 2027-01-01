@@ -1,4 +1,6 @@
+import { createPrivateKey } from 'node:crypto';
 import type { JWKS } from 'oidc-provider';
+import type { ApnsCredentials } from './push/apns.js';
 import { loadDatabaseConfig } from './db/config.js';
 import type { DatabaseConfig, Environment, ReadSecret } from './db/config.js';
 
@@ -20,6 +22,8 @@ export type ServerConfig = {
   /** The 32-byte key that encrypts TOTP secrets at rest. */
   totpKey: Buffer;
   database: DatabaseConfig;
+  /** APNs credentials for silent sync pushes. Without them the server sends none. */
+  apns: ApnsCredentials | undefined;
 };
 
 /** Thrown when the server settings are missing or unsafe. */
@@ -39,6 +43,9 @@ const TOTP_KEY_BYTES = 32;
  * - `MEM_COOKIE_KEYS_FILE`: one key per line
  * - `MEM_JWKS_FILE`: a JSON Web Key Set of private signing keys
  * - `MEM_TOTP_KEY_FILE`: 32 random bytes, base64-encoded
+ * - `MEM_APNS_KEY_FILE`, `MEM_APNS_KEY_ID` and `MEM_APNS_TEAM_ID` (optional, all or none): the
+ *   APNs `.p8` key, its ID and the Apple team ID. `MEM_APNS_TOPIC` is the app's bundle ID
+ *   (default `com.madpilot.mem`)
  * - The `DATABASE_*` settings read by `loadDatabaseConfig`
  */
 export const loadServerConfig = (env: Environment, readSecret: ReadSecret): ServerConfig => {
@@ -51,6 +58,35 @@ export const loadServerConfig = (env: Environment, readSecret: ReadSecret): Serv
     jwks: jwks(readSecret(required(env, 'MEM_JWKS_FILE'))),
     totpKey: totpKey(readSecret(required(env, 'MEM_TOTP_KEY_FILE'))),
     database: loadDatabaseConfig(env, readSecret),
+    apns: apnsCredentials(env, readSecret),
+  };
+};
+
+const APNS_SETTINGS = ['MEM_APNS_KEY_FILE', 'MEM_APNS_KEY_ID', 'MEM_APNS_TEAM_ID'];
+
+const apnsCredentials = (env: Environment, readSecret: ReadSecret): ApnsCredentials | undefined => {
+  const given = APNS_SETTINGS.filter((name) => (env[name] ?? '') !== '');
+  if (given.length === 0) {
+    return undefined;
+  }
+  // Half a configuration would start a server that silently never pushes.
+  if (given.length !== APNS_SETTINGS.length) {
+    throw new ServerConfigError(`${APNS_SETTINGS.join(', ')} must be set together`);
+  }
+  let key;
+  try {
+    key = createPrivateKey(readSecret(required(env, 'MEM_APNS_KEY_FILE')));
+  } catch {
+    throw new ServerConfigError('MEM_APNS_KEY_FILE must hold the .p8 key from Apple');
+  }
+  if (key.asymmetricKeyType !== 'ec') {
+    throw new ServerConfigError('MEM_APNS_KEY_FILE must hold an EC key, as Apple issues');
+  }
+  return {
+    key,
+    keyId: required(env, 'MEM_APNS_KEY_ID'),
+    teamId: required(env, 'MEM_APNS_TEAM_ID'),
+    topic: env.MEM_APNS_TOPIC ?? 'com.madpilot.mem',
   };
 };
 

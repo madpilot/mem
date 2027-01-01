@@ -3,6 +3,9 @@ import pg from 'pg';
 /** Called with the newest seq of a user's committed writes. */
 export type ChangeHandler = (seq: bigint) => void;
 
+/** Called with the user and the newest seq of their committed writes. */
+export type AnyChangeHandler = (userId: string, seq: bigint) => void;
+
 /** Reports a connection failure. The listener has already scheduled a retry. */
 export type ListenerErrorHandler = (error: unknown, message: string) => void;
 
@@ -11,6 +14,8 @@ export type ListenerErrorHandler = (error: unknown, message: string) => void;
 export interface ChangeFeed {
   /** Returns a function that ends the subscription. */
   subscribe(userId: string, handler: ChangeHandler): () => void;
+  /** Hears every user's changes. Returns a function that ends the subscription. */
+  subscribeAll(handler: AnyChangeHandler): () => void;
 }
 
 const CHANNEL = 'changes';
@@ -32,6 +37,7 @@ const parsePayload = (payload: string | undefined): [string, bigint] | undefined
  */
 export class PostgresChangeListener implements ChangeFeed {
   private readonly handlers = new Map<string, Set<ChangeHandler>>();
+  private readonly everyone = new Set<AnyChangeHandler>();
   private readonly pending = new Map<string, bigint>();
   private flushScheduled = false;
   private client: pg.Client | undefined;
@@ -67,6 +73,13 @@ export class PostgresChangeListener implements ChangeFeed {
       if (handlers.size === 0) {
         this.handlers.delete(userId);
       }
+    };
+  }
+
+  subscribeAll(handler: AnyChangeHandler): () => void {
+    this.everyone.add(handler);
+    return () => {
+      this.everyone.delete(handler);
     };
   }
 
@@ -118,7 +131,7 @@ export class PostgresChangeListener implements ChangeFeed {
       return;
     }
     const [userId, seq] = parsed;
-    if (!this.handlers.has(userId)) {
+    if (!this.handlers.has(userId) && this.everyone.size === 0) {
       return;
     }
     const pending = this.pending.get(userId);
@@ -140,6 +153,9 @@ export class PostgresChangeListener implements ChangeFeed {
     for (const [userId, seq] of pending) {
       for (const handler of this.handlers.get(userId) ?? []) {
         handler(seq);
+      }
+      for (const handler of this.everyone) {
+        handler(userId, seq);
       }
     }
   }

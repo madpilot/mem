@@ -57,6 +57,7 @@ export const startServer = async (
     cookieKeys: [randomBytes(32).toString('hex')],
     jwks: { keys: [signingKey()] },
     totpKey: randomBytes(32),
+    apns: undefined,
     database: {
       host: 'unused',
       port: 5432,

@@ -1,7 +1,11 @@
-import { randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadServerConfig, ServerConfigError } from './config.js';
 import type { Environment } from './db/config.js';
+
+const APNS_KEY = generateKeyPairSync('ec', { namedCurve: 'P-256' })
+  .privateKey.export({ format: 'pem', type: 'pkcs8' })
+  .toString();
 
 const PRIVATE_JWKS = JSON.stringify({ keys: [{ kty: 'RSA', n: 'n', e: 'AQAB', d: 'd' }] });
 
@@ -129,6 +133,49 @@ describe('loadServerConfig', () => {
 
     it('refuses it', () => {
       expect(subject).toThrow(ServerConfigError);
+    });
+  });
+
+  describe('without APNs settings', () => {
+    it('sends no pushes', () => {
+      expect(subject().apns).toBeUndefined();
+    });
+  });
+
+  describe('with every APNs setting', () => {
+    beforeEach(() => {
+      env.MEM_APNS_KEY_FILE = '/run/secrets/apns_key';
+      env.MEM_APNS_KEY_ID = 'KEY1234567';
+      env.MEM_APNS_TEAM_ID = 'TEAM123456';
+      secrets['/run/secrets/apns_key'] = APNS_KEY;
+    });
+
+    it('reads the key, and defaults the topic to the iOS bundle ID', () => {
+      expect(subject().apns).toMatchObject({
+        keyId: 'KEY1234567',
+        teamId: 'TEAM123456',
+        topic: 'com.madpilot.mem',
+      });
+    });
+
+    describe('but a key that is not a .p8', () => {
+      beforeEach(() => {
+        secrets['/run/secrets/apns_key'] = 'not a key';
+      });
+
+      it('refuses to start', () => {
+        expect(subject).toThrow(ServerConfigError);
+      });
+    });
+  });
+
+  describe('with only some APNs settings', () => {
+    beforeEach(() => {
+      env.MEM_APNS_KEY_ID = 'KEY1234567';
+    });
+
+    it('refuses to start rather than never pushing', () => {
+      expect(subject).toThrow(/must be set together/);
     });
   });
 });
