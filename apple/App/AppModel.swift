@@ -422,14 +422,13 @@ final class AppModel {
 
     /// Saves a place for a location reminder and returns its ID, or `nil` if the write failed.
     func addPlace(
-        name: String, address: String?, latitude: Double, longitude: Double
+        name: String, address: String?, latitude: Double, longitude: Double, radiusM: Int
     ) -> String? {
         var id: String?
         perform {
-            // About a city block: big enough for GPS drift, small enough to mean "here".
             id = try store.addPlace(
                 name: name, address: address, latitude: latitude, longitude: longitude,
-                radiusM: 150)
+                radiusM: radiusM)
         }
         return id
     }

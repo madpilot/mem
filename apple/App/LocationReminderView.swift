@@ -4,15 +4,20 @@ import MemKit
 import SwiftUI
 
 /// Picks a place for a reminder that goes off on arriving or leaving: where you are now, a saved
-/// place, or an address search.
+/// place, or an address search. A map shows the chosen place with the area that sets it off.
 struct LocationReminderView: View {
     @Environment(AppModel.self) private var model
     @State private var search = PlaceSearch()
     @State private var here = CurrentPlace()
     @State private var selection: Selection?
+    @State private var chosen: ChosenPlace?
     @State private var onArrival = true
-    @State private var saving = false
+    @State private var camera = MapCameraPosition.userLocation(fallback: .automatic)
+    @FocusState private var searching: Bool
     let onSave: (AlarmItem.Trigger) -> Void
+
+    /// About a city block: big enough for GPS drift, small enough to mean "here".
+    static let radiusM = 150
 
     enum Selection: Equatable {
         case here
@@ -20,44 +25,51 @@ struct LocationReminderView: View {
         case result(MKLocalSearchCompletion)
     }
 
+    /// A selection with a position, ready to save and draw.
+    struct ChosenPlace: Equatable {
+        var selection: Selection
+        var name: String
+        var address: String?
+        var coordinate: CLLocationCoordinate2D
+
+        static func == (lhs: ChosenPlace, rhs: ChosenPlace) -> Bool {
+            lhs.selection == rhs.selection
+        }
+    }
+
     var body: some View {
-        List {
-            Section {
-                Picker("Remind me", selection: $onArrival) {
-                    Text("When I Arrive").tag(true)
-                    Text("When I Leave").tag(false)
-                }
-                .pickerStyle(.segmented)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
-            }
-            Section {
-                if search.query.isEmpty {
+        VStack(spacing: 0) {
+            searchField
+            List {
+                Section {
                     row(.here, icon: "location", title: "Current Location", subtitle: hereSubtitle)
-                    ForEach(model.places) { place in
-                        row(
-                            .saved(place.id), icon: "mappin", title: place.name,
-                            subtitle: place.address)
-                    }
-                } else {
-                    ForEach(search.results, id: \.self) { result in
-                        row(
-                            .result(result), icon: "mappin", title: result.title,
-                            subtitle: result.subtitle.isEmpty ? nil : result.subtitle)
+                    if search.query.isEmpty {
+                        ForEach(model.places) { place in
+                            row(
+                                .saved(place.id), icon: "mappin", title: place.name,
+                                subtitle: place.address)
+                        }
+                    } else {
+                        ForEach(search.results, id: \.self) { result in
+                            row(
+                                .result(result), icon: "mappin", title: result.title,
+                                subtitle: result.subtitle.isEmpty ? nil : result.subtitle)
+                        }
                     }
                 }
+            }
+            if let chosen {
+                preview(chosen)
             }
         }
-        .searchable(
-            text: $search.query, placement: .navigationBarDrawer(displayMode: .always),
-            prompt: "Search or Enter Address"
-        )
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("Location Reminders")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") { Task { await save() } }
-                    .disabled(selection == nil || saving)
+                Button("Save", action: save)
+                    .buttonStyle(.glassProminent)
+                    .disabled(chosen == nil)
             }
         }
         .task {
@@ -67,10 +79,51 @@ struct LocationReminderView: View {
         }
     }
 
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Search or Enter Address", text: $search.query)
+                .focused($searching)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+            if !search.query.isEmpty {
+                Button("Clear", systemImage: "xmark.circle.fill") { search.query = "" }
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+    }
+
+    private func preview(_ chosen: ChosenPlace) -> some View {
+        VStack(spacing: 0) {
+            Picker("Remind me", selection: $onArrival) {
+                Text("Arriving").tag(true)
+                Text("Leaving").tag(false)
+            }
+            .pickerStyle(.segmented)
+            .padding()
+            Map(position: $camera) {
+                MapCircle(center: chosen.coordinate, radius: CLLocationDistance(Self.radiusM))
+                    .foregroundStyle(Theme.accent.opacity(0.2))
+                    .stroke(Theme.accent, lineWidth: 3)
+                Marker(chosen.name, coordinate: chosen.coordinate)
+                    .tint(Theme.accent)
+                UserAnnotation()
+            }
+            .frame(height: 260)
+        }
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
     private var hereSubtitle: String? {
         switch here.state {
         case .locating: "Finding you…"
-        case .found(_, let address): address
+        case .found(_, _, let address): address
         case .unavailable: "Location isn't available"
         }
     }
@@ -79,7 +132,7 @@ struct LocationReminderView: View {
         -> some View
     {
         Button {
-            selection = choice
+            select(choice)
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: icon)
@@ -92,14 +145,18 @@ struct LocationReminderView: View {
                         Text(subtitle)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .lineLimit(2)
                     }
                 }
                 Spacer(minLength: 0)
                 if selection == choice {
-                    Image(systemName: "checkmark")
-                        .fontWeight(.semibold)
-                        .foregroundStyle(Theme.accent)
+                    if chosen?.selection == choice {
+                        Image(systemName: "checkmark")
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Theme.accent)
+                    } else {
+                        ProgressView()
+                    }
                 }
             }
             .contentShape(.rect)
@@ -108,27 +165,62 @@ struct LocationReminderView: View {
         .disabled(choice == .here && !here.isFound)
     }
 
-    private func save() async {
-        guard let selection else { return }
-        saving = true
-        defer { saving = false }
-        let placeId: String?
-        switch selection {
-        case .saved(let id):
-            placeId = id
-        case .here:
-            guard case .found(let coordinate, let address) = here.state else { return }
-            placeId = model.addPlace(
-                name: address ?? "Current Location", address: address,
-                latitude: coordinate.latitude, longitude: coordinate.longitude)
-        case .result(let result):
-            guard let coordinate = await PlaceSearch.coordinate(of: result) else {
+    /// Finds where the choice is, so the map can show it and Save has a position to store.
+    private func select(_ choice: Selection) {
+        searching = false
+        selection = choice
+        Task {
+            let place = await locate(choice)
+            // A slower lookup for an earlier tap mustn't replace the latest choice.
+            guard selection == choice else { return }
+            if place == nil, case .result(let result) = choice {
                 model.notice = "Couldn't find where \(result.title) is. Try another result."
-                return
             }
+            withAnimation {
+                chosen = place
+                if let place {
+                    camera = .region(
+                        MKCoordinateRegion(
+                            center: place.coordinate, latitudinalMeters: 700,
+                            longitudinalMeters: 700))
+                }
+            }
+        }
+    }
+
+    private func locate(_ choice: Selection) async -> ChosenPlace? {
+        switch choice {
+        case .here:
+            guard case .found(let coordinate, let name, let address) = here.state else {
+                return nil
+            }
+            return ChosenPlace(
+                selection: choice, name: name ?? "Current Location", address: address,
+                coordinate: coordinate)
+        case .saved(let id):
+            guard let place = model.places.first(where: { $0.id == id }) else { return nil }
+            return ChosenPlace(
+                selection: choice, name: place.name, address: place.address,
+                coordinate: CLLocationCoordinate2D(
+                    latitude: place.latitude, longitude: place.longitude))
+        case .result(let result):
+            guard let coordinate = await PlaceSearch.coordinate(of: result) else { return nil }
+            return ChosenPlace(
+                selection: choice, name: result.title,
+                address: result.subtitle.isEmpty ? nil : result.subtitle, coordinate: coordinate)
+        }
+    }
+
+    private func save() {
+        guard let chosen else { return }
+        let placeId: String?
+        if case .saved(let id) = chosen.selection {
+            placeId = id
+        } else {
             placeId = model.addPlace(
-                name: result.title, address: result.subtitle.isEmpty ? nil : result.subtitle,
-                latitude: coordinate.latitude, longitude: coordinate.longitude)
+                name: chosen.name, address: chosen.address,
+                latitude: chosen.coordinate.latitude, longitude: chosen.coordinate.longitude,
+                radiusM: Self.radiusM)
         }
         if let placeId {
             onSave(.location(placeId: placeId, onArrival: onArrival))
@@ -207,7 +299,7 @@ private final class PlaceSearch: NSObject, MKLocalSearchCompleterDelegate {
 private final class CurrentPlace {
     enum State {
         case locating
-        case found(CLLocationCoordinate2D, address: String?)
+        case found(CLLocationCoordinate2D, name: String?, address: String?)
         case unavailable
     }
 
@@ -228,9 +320,12 @@ private final class CurrentPlace {
                     break
                 }
                 guard let location = update.location else { continue }
-                let address = try? await MKReverseGeocodingRequest(location: location)?
-                    .mapItems.first?.address?.fullAddress.replacingOccurrences(of: "\n", with: ", ")
-                state = .found(location.coordinate, address: address)
+                let found = try? await MKReverseGeocodingRequest(location: location)?
+                    .mapItems.first?.address
+                // The short form ("12 High St") names the place; the full one is its address.
+                state = .found(
+                    location.coordinate, name: found?.shortAddress,
+                    address: found?.fullAddress.replacingOccurrences(of: "\n", with: ", "))
                 return MKCoordinateRegion(
                     center: location.coordinate, latitudinalMeters: 20_000,
                     longitudinalMeters: 20_000)

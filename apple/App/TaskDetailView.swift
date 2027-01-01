@@ -229,7 +229,7 @@ struct TaskDetailView: View {
     }
 
     private func reminderRow(_ alarm: AlarmItem) -> some View {
-        DetailRow(icon: alarm.isPriority ? "alarm.waves.left.and.right" : "alarm") {
+        DetailRow(icon: Self.icon(alarm)) {
             HStack {
                 Text(model.describe(alarm.trigger))
                 if alarm.isPriority {
@@ -246,6 +246,13 @@ struct TaskDetailView: View {
                 .foregroundStyle(.secondary)
             }
         }
+    }
+
+    private static func icon(_ alarm: AlarmItem) -> String {
+        if case .location = alarm.trigger {
+            return "mappin.and.ellipse"
+        }
+        return alarm.isPriority ? "alarm.waves.left.and.right" : "alarm"
     }
 
     private func saveText() {
