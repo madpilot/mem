@@ -18,15 +18,20 @@ extension MemStore {
             timeZone: timeZone)
     }
 
-    /// Moves the do date of every overdue task the focus shows to `date`. Deadlines stay put,
-    /// because a missed deadline is a fact about the task, not a plan to revise; a task overdue
-    /// by its deadline alone stays overdue.
+    /// Moves the do date of every task the focus shows that is late against its do date to
+    /// `date`, and returns how many moved. Tasks whose deadline is today or earlier are left
+    /// alone: moving their do date would hide a deadline that can't move with it.
+    @discardableResult
     public func rescheduleOverdue(
         to date: TaskDate, now: Date = Date(), timeZone: TimeZone = .current, focus: Focus = .none
-    ) throws {
-        for entry in try today(now: now, timeZone: timeZone, focus: focus) where entry.overdue {
+    ) throws -> Int {
+        let late = try today(now: now, timeZone: timeZone, focus: focus).filter {
+            $0.overdue && !$0.deadlineDue
+        }
+        for entry in late {
             try edit(taskId: entry.id, .doDate(date))
         }
+        return late.count
     }
 
     public func alarms() throws -> [AlarmItem] {

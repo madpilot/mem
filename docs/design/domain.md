@@ -114,6 +114,16 @@ Today is sorted by:
 Today has no manual ordering of its own. Overdue tasks are marked, but they don't sort ahead of
 others.
 
+The iPhone and Mac apps split Today into sections, each kept in this order:
+
+1. Deadlines: the deadline is today or earlier.
+2. Overdue: the do date is before today, and no deadline has come due.
+3. Today: the rest.
+
+Overdue's Reschedule moves every Overdue task's do date to one new day and can be undone. It
+never touches a task in Deadlines, because a deadline can't move and a new do date would hide
+that it's due.
+
 The widgets (including CarPlay), complication, CLI, web app, Mac app and MCP all use this
 exact definition. On the iPhone and Watch, the active focus profile removes its hidden categories
 from it.

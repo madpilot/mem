@@ -621,7 +621,10 @@ public final class AppModel {
     }
 
     func rescheduleOverdue(to date: TaskDate) {
-        perform { try store.rescheduleOverdue(to: date, focus: focus) }
+        var moved = 0
+        undoably(TaskCount.describe(moved) + " rescheduled") {
+            moved = try store.rescheduleOverdue(to: date, focus: focus)
+        }
     }
 
     func moveTask(_ taskId: String, to drop: TaskDrop) {
@@ -810,8 +813,8 @@ public final class AppModel {
         }
     }
 
-    /// Takes back the delete the banner offers.
-    func undoDelete() {
+    /// Takes back the change the banner offers.
+    func undo() {
         guard let offer = undoOffer else { return }
         undoOffer = nil
         perform {
@@ -821,14 +824,15 @@ public final class AppModel {
         }
     }
 
-    /// Deletes so it can be undone from a banner. The delete shows at once but is held back from
-    /// the server until the banner has gone, then synced.
-    private func undoably(_ message: String, _ delete: () throws -> Void) {
+    /// Writes so it can be undone from a banner. The change shows at once but is held back from
+    /// the server until the banner has gone, then synced. The message is read after the write,
+    /// so it can count what the write touched.
+    private func undoably(_ message: @autoclosure () -> String, _ write: () throws -> Void) {
         let holdUntil = Date().addingTimeInterval(Self.undoWindow + Self.undoGrace)
         var change: UndoableChange?
-        perform { change = try store.undoable(holdUntil: holdUntil, delete) }
+        perform { change = try store.undoable(holdUntil: holdUntil, write) }
         guard let change else { return }
-        undoOffer = UndoOffer(message: message, change: change)
+        undoOffer = UndoOffer(message: message(), change: change)
         Task {
             try? await Task.sleep(until: .now + .seconds(holdUntil.timeIntervalSinceNow + 0.5))
             await sync()

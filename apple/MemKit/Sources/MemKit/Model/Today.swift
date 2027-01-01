@@ -19,7 +19,10 @@ public enum Today {
                 localDate(of: $0, in: timeZone)
             }
             guard dates.contains(where: { $0 <= today }) else { return nil }
-            return TodayEntry(task: task, overdue: dates.contains { $0 < today })
+            let deadline = task.deadline.map { localDate(of: $0, in: timeZone) }
+            return TodayEntry(
+                task: task, overdue: dates.contains { $0 < today },
+                deadlineDue: deadline.map { $0 <= today } ?? false)
         }
         let order = ordering(categoryRank: rank)
         return entries.sorted { order($0.task, $1.task) }

@@ -73,6 +73,9 @@ public struct TodayEntry: Identifiable, Equatable, Sendable {
     public var task: TaskItem
     /// Its do date or deadline is before today.
     public var overdue: Bool
+    /// Its deadline is today or earlier. These lead Today, ahead of tasks that are only late
+    /// against their do date, because a deadline can't be moved.
+    public var deadlineDue: Bool
 
     public var id: String { task.id }
 }

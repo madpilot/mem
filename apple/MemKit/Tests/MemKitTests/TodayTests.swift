@@ -215,7 +215,7 @@ struct TodaySpokenTests {
             let row = SyncedRow(
                 entity: .task, id: title, fields: ["title": .string(title)], fieldClocks: [:],
                 seq: nil)
-            return TodayEntry(task: TaskItem(row: row)!, overdue: false)
+            return TodayEntry(task: TaskItem(row: row)!, overdue: false, deadlineDue: false)
         }
     }
 

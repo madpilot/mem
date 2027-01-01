@@ -174,7 +174,7 @@ struct Banners: View {
     }
 }
 
-/// "Task deleted" with an Undo button, gone after a few seconds.
+/// "Task deleted" or "3 tasks rescheduled" with an Undo button, gone after a few seconds.
 struct UndoBanner: View {
     @Environment(AppModel.self) private var model
     let offer: AppModel.UndoOffer
@@ -184,7 +184,7 @@ struct UndoBanner: View {
             Text(offer.message)
                 .font(.footnote)
             Spacer()
-            Button("Undo", action: model.undoDelete)
+            Button("Undo", action: model.undo)
                 .font(.footnote.weight(.semibold))
                 .tint(Theme.accent)
         }
