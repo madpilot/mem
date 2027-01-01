@@ -49,6 +49,7 @@ extension View {
 
 private struct SelectionMode: ViewModifier {
     @Environment(AppModel.self) private var model
+    @Environment(\.isInSplitLayout) private var isInSplitLayout
     let taskIds: [String]
     @State private var scheduling = false
     @State private var choosingDeadline = false
@@ -57,28 +58,45 @@ private struct SelectionMode: ViewModifier {
     func body(content: Content) -> some View {
         let selection = model.selection
         let allSelected = selection.map { Set(taskIds).isSubset(of: $0) } ?? false
+        // Picking as the Mac does keeps the window's own toolbar, with the actions in it.
+        let inToolbar = isInSplitLayout && !model.selectsByTapping
         content
             .toolbar {
                 if let selection {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Done", systemImage: "xmark") { model.selection = nil }
-                    }
-                    ToolbarItem(placement: .principal) {
-                        Text("\(selection.count) selected")
-                            .font(.headline)
-                    }
-                    ToolbarItem(placement: .primaryAction) {
-                        Button(allSelected ? "Deselect All" : "Select All") {
-                            model.selection = allSelected ? [] : selection.union(taskIds)
+                    if inToolbar {
+                        ToolbarItemGroup(placement: .primaryAction) {
+                            Text("\(selection.count) selected")
+                                .foregroundStyle(.secondary)
+                            actions
+                                .disabled(selection.isEmpty)
+                        }
+                    } else {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done", systemImage: "xmark") { model.selection = nil }
+                        }
+                        ToolbarItem(placement: .principal) {
+                            Text("\(selection.count) selected")
+                                .font(.headline)
+                        }
+                        ToolbarItem(placement: .primaryAction) {
+                            Button(allSelected ? "Deselect All" : "Select All") {
+                                model.selection =
+                                    allSelected ? [] : selection.union(taskIds)
+                            }
                         }
                     }
                 }
             }
-            .navigationBarBackButtonHidden(selection != nil)
-            .tabBarHidden(selection != nil)
+            .navigationBarBackButtonHidden(selection != nil && !inToolbar)
+            .tabBarHidden(selection != nil && !inToolbar)
             .safeAreaInset(edge: .bottom) {
-                if let selection {
+                if let selection, !inToolbar {
                     bar(isEmpty: selection.isEmpty)
+                }
+            }
+            .onChange(of: taskIds, initial: true) { _, ids in
+                if isInSplitLayout {
+                    model.visibleOrder = ids
                 }
             }
             .sheet(isPresented: $scheduling) {
@@ -95,18 +113,23 @@ private struct SelectionMode: ViewModifier {
             }
     }
 
+    @ViewBuilder
+    private var actions: some View {
+        Button("Do Date", systemImage: "calendar") { scheduling = true }
+        Menu("Move To…", systemImage: "arrow.right.circle") {
+            CategoryPicker(selection: nil) { model.editSelected(.category($0)) }
+        }
+        Button("Deadline", systemImage: "flag.checkered") { choosingDeadline = true }
+        Menu("Priority", systemImage: "flag") {
+            PriorityPicker(selection: nil) { model.editSelected(.priority($0)) }
+        }
+        Button("Delete", systemImage: "trash") { deleting = true }
+            .tint(.red)
+    }
+
     private func bar(isEmpty: Bool) -> some View {
         HStack(spacing: 30) {
-            Button("Do Date", systemImage: "calendar") { scheduling = true }
-            Menu("Move To…", systemImage: "arrow.right.circle") {
-                CategoryPicker(selection: nil) { model.editSelected(.category($0)) }
-            }
-            Button("Deadline", systemImage: "flag.checkered") { choosingDeadline = true }
-            Menu("Priority", systemImage: "flag") {
-                PriorityPicker(selection: nil) { model.editSelected(.priority($0)) }
-            }
-            Button("Delete", systemImage: "trash") { deleting = true }
-                .tint(.red)
+            actions
         }
         .labelStyle(.iconOnly)
         .font(.title3)

@@ -1,3 +1,4 @@
+import MemKit
 import SwiftUI
 
 #if os(macOS)
@@ -103,3 +104,48 @@ extension View {
         #endif
     }
 }
+
+extension ListSelection.Click {
+    #if os(macOS)
+        /// The click that the keys held make of a plain one.
+        init(_ flags: NSEvent.ModifierFlags) {
+            if flags.contains(.command) {
+                self = .toggle
+            } else if flags.contains(.shift) {
+                self = .extend
+            } else {
+                self = .plain
+            }
+        }
+    #else
+        /// The tap that the keys held on a hardware keyboard make of a plain one.
+        init(_ flags: UIKeyModifierFlags) {
+            if flags.contains(.command) {
+                self = .toggle
+            } else if flags.contains(.shift) {
+                self = .extend
+            } else {
+                self = .plain
+            }
+        }
+    #endif
+}
+
+#if os(iOS)
+    /// A tap that reports the keys held, which SwiftUI's own tap can't on iOS.
+    struct KeyedTap: UIGestureRecognizerRepresentable {
+        let action: (ListSelection.Click) -> Void
+
+        func makeUIGestureRecognizer(context: Context) -> UITapGestureRecognizer {
+            UITapGestureRecognizer()
+        }
+
+        func handleUIGestureRecognizerAction(
+            _ recognizer: UITapGestureRecognizer, context: Context
+        ) {
+            if recognizer.state == .ended {
+                action(ListSelection.Click(recognizer.modifierFlags))
+            }
+        }
+    }
+#endif
