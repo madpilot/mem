@@ -28,6 +28,7 @@ struct AddTaskView: View {
     @State private var addingLocation = false
     @State private var detent = Self.compact
     @FocusState private var focused: Bool
+    @FocusState private var addFocused: Bool
 
     private static let compact = PresentationDetent.height(150)
     private static let described = PresentationDetent.height(190)
@@ -64,7 +65,8 @@ struct AddTaskView: View {
 
     private var editorHeight: CGFloat {
         if close != nil {
-            return 30
+            // One line of body text, below the editor's top inset.
+            return 22 + Self.placeholderInset.top
         }
         return showsNotes ? 44 : 56
     }
@@ -77,7 +79,7 @@ struct AddTaskView: View {
             plain.isEmpty ? adjusted(TaskDraft(title: "")) : model.preview(plain).map(adjusted)
         let listed = suggestions(plain)
         let isEmpty = draft?.title.isEmpty ?? plain.trimmingCharacters(in: .whitespaces).isEmpty
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: close == nil ? 10 : 6) {
             if !listed.isEmpty {
                 SuggestionList(suggestions: listed) { pick($0, in: plain) }
             }
@@ -85,27 +87,40 @@ struct AddTaskView: View {
                 .focused($focused)
                 .font(titleFont)
                 .scrollContentBackground(.hidden)
+                // In a list the text lines up with the titles above, not the editor's inset.
+                .padding(.leading, close == nil ? 0 : -Self.placeholderInset.leading)
                 .frame(height: editorHeight)
                 .overlay(alignment: .topLeading) {
                     if plain.isEmpty {
                         Text(parentId == nil ? "Task name" : "Sub-task name")
                             .font(titleFont)
                             .foregroundStyle(.tertiary)
-                            .padding(Self.placeholderInset)
+                            .padding(.top, Self.placeholderInset.top)
+                            // The list pulls the editor back by its inset, so the text is at 0.
+                            .padding(.leading, close == nil ? Self.placeholderInset.leading : 0)
                             .allowsHitTesting(false)
                     }
                 }
+                // Caught before the editor inserts a line break. On the Mac the list behind
+                // would otherwise see Return too, and open the selected task.
+                .onKeyPress(.return) {
+                    submit(plain)
+                    return .handled
+                }
                 .onChange(of: plain) { _, latest in
-                    // Return adds the task; a title never needs a line break.
+                    // Tab moves on to the add button, as it would from a one-line field; the
+                    // editor types it as text first.
+                    if latest.contains("\t") {
+                        text = AttributedString(latest.replacingOccurrences(of: "\t", with: ""))
+                        addFocused = true
+                        return
+                    }
+                    // A break that gets past the key handler, as a software keyboard's Return
+                    // or a paste does. A title never needs one.
                     if latest.contains("\n") {
                         let line = latest.replacingOccurrences(of: "\n", with: "")
                         text = AttributedString(line)
-                        // While suggestions are listed, Return takes the top one.
-                        if let first = suggestions(line).first {
-                            pick(first, in: line)
-                        } else {
-                            save()
-                        }
+                        submit(line)
                     } else {
                         highlight(latest)
                     }
@@ -147,6 +162,8 @@ struct AddTaskView: View {
                     }
                     .buttonStyle(.glassProminent)
                     .buttonBorderShape(.circle)
+                    .focusable()
+                    .focused($addFocused)
                     .disabled(isEmpty)
                     .accessibilityLabel("Add task")
                 }
@@ -155,29 +172,36 @@ struct AddTaskView: View {
             if let close {
                 HStack {
                     Spacer()
+                    // Shortcuts, not key handlers, because the list around the editor has its
+                    // own Return and Escape, and a Mac delivers a shortcut first.
                     Button("Cancel", action: close)
                         .buttonStyle(.bordered)
-                    Button("Add task", action: save)
+                        .keyboardShortcut(.cancelAction)
+                    Button("Add task") { submit(plain) }
                         .buttonStyle(.borderedProminent)
-                        .disabled(isEmpty)
+                        .keyboardShortcut(.defaultAction)
+                        .focusable()
+                        .focused($addFocused)
+                        .disabled(isEmpty && listed.isEmpty)
                 }
             }
         }
         .padding(.horizontal, close == nil ? 16 : 0)
+        // Past the checkbox column, so the editor sits where the new row will.
+        .padding(.leading, close == nil ? 0 : TaskRow.titleInset)
         .padding(.top, close == nil ? 20 : 4)
         .padding(.bottom, close == nil ? 0 : 4)
         .tint(Theme.accent)
-        // A Mac sheet has no swipe down to close it.
-        .onKeyPress(.escape) {
-            if let close {
-                close()
-            } else if let done {
-                done()
-            } else {
-                dismiss()
+        // A Mac sheet has no swipe down to close it. A Mac text view takes Escape as its cancel
+        // command before any key handler sees it, so the Mac listens for that command instead.
+        #if os(macOS)
+            .onExitCommand(perform: cancel)
+        #else
+            .onKeyPress(.escape) {
+                cancel()
+                return .handled
             }
-            return .handled
-        }
+        #endif
         .presentationDetents(
             [Self.compact, Self.described, Self.listing(listed.count)], selection: $detent
         )
@@ -199,9 +223,23 @@ struct AddTaskView: View {
         .presentationDragIndicator(.hidden)
         .onAppear {
             focused = true
+            if close != nil {
+                model.addingInList = true
+            }
             if let day = model.addingDay {
                 doDate = .chosen(.floatingDate(date: day))
                 model.addingDay = nil
+            }
+        }
+        // Once the list behind has stopped taking focus, which it does as the editor appears.
+        .onChange(of: model.addingInList) { _, adding in
+            if adding {
+                focused = true
+            }
+        }
+        .onDisappear {
+            if close != nil {
+                model.addingInList = false
             }
         }
         .sheet(item: $picking) { field in
@@ -436,12 +474,33 @@ struct AddTaskView: View {
         }
     }
 
+    /// Return: takes the top suggestion while any are listed, or adds the task.
+    private func submit(_ line: String) {
+        if let first = suggestions(line).first {
+            pick(first, in: line)
+        } else {
+            save()
+        }
+    }
+
+    private func cancel() {
+        if let close {
+            close()
+        } else if let done {
+            done()
+        } else {
+            dismiss()
+        }
+    }
+
     private func save() {
         let plain = String(text.characters).trimmingCharacters(in: .whitespaces)
         guard !plain.isEmpty else { return }
         model.add(
             plain, notes: notes, reminders: reminders, parentId: parentId, adjust: adjusted)
         reset()
+        // Ready for the next task, even when the add button had the keys.
+        focused = true
         done?()
     }
 

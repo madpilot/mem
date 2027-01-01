@@ -66,6 +66,9 @@ public final class AppModel {
 
     /// Quick add is open.
     var adding = false
+    /// Quick add is open in place of a list's "Add task" row, where the list's own keys must
+    /// leave its text alone.
+    var addingInList = false
     /// The day quick add starts with as the do date, when opened from a day in Upcoming.
     var addingDay: String?
 
