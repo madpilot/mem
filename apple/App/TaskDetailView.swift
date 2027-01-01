@@ -36,8 +36,7 @@ private struct TaskDetailPage: View {
     @State private var confirmingDelete = false
     @State private var askingAboutSubTasks = false
     @State private var showsSubTasks = true
-    @State private var newSubTask = ""
-    @FocusState private var addingSubTask: Bool
+    @State private var addingSubTask = false
 
     enum DateField: String, Identifiable {
         case doDate = "Do Date"
@@ -205,29 +204,21 @@ private struct TaskDetailPage: View {
                 .font(.body.weight(.semibold))
             }
             .padding(.horizontal, 4)
-            if showsSubTasks {
+            if showsSubTasks, !children.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(children) { child in
+                        if child.id != children.first?.id {
+                            RowDivider()
+                        }
                         subTaskRow(child)
-                        RowDivider()
-                    }
-                    DetailRow(icon: "plus") {
-                        TextField("Add Sub-task", text: $newSubTask)
-                            .focused($addingSubTask)
-                            .submitLabel(.done)
-                            .onSubmit {
-                                let text = newSubTask
-                                newSubTask = ""
-                                model.addSubTask(text, to: task.id)
-                                // Stays focused for the next, as sub-tasks are often typed in a
-                                // run. Submitting nothing ends the run.
-                                addingSubTask = !text.trimmingCharacters(in: .whitespaces).isEmpty
-                            }
                     }
                 }
                 .padding(.horizontal, 18)
                 .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 26))
             }
+        }
+        .sheet(isPresented: $addingSubTask) {
+            AddTaskView(parentId: task.id)
         }
     }
 

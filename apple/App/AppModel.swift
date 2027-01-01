@@ -384,12 +384,16 @@ final class AppModel {
     }
 
     /// Adds a task from a line of text, with what quick add set beside it. `adjust` applies what
-    /// was picked in quick add's chips, over what the parser read. `adjust` applies what was picked in quick add's chips,
-    /// over what the parser read.
+    /// was picked in quick add's chips, over what the parser read. With `parentId`, it's a
+    /// sub-task of that task.
     func add(
         _ text: String, notes: String = "", reminders: [NewReminder] = [],
-        adjust: (TaskDraft) -> TaskDraft = { $0 }
+        parentId: String? = nil, adjust: (TaskDraft) -> TaskDraft = { $0 }
     ) {
+        if let parentId {
+            addSubTask(text, notes: notes, reminders: reminders, to: parentId, adjust: adjust)
+            return
+        }
         var result: AddedTask?
         perform {
             if let draft = preview(text) {
@@ -410,6 +414,25 @@ final class AppModel {
         }
         if let result {
             added = result
+        }
+    }
+
+    /// No toast confirms a sub-task: it appears in the parent's sheet, just behind quick add.
+    private func addSubTask(
+        _ text: String, notes: String, reminders: [NewReminder], to parentId: String,
+        adjust: (TaskDraft) -> TaskDraft
+    ) {
+        // Without the parser the whole line is the title; the server can't parse a sub-task
+        // later, as it only reads raw text for a task of its own.
+        let draft = adjust(preview(text) ?? TaskDraft(title: text))
+        // Text that was all date, such as "tomorrow", leaves no title, which the server refuses.
+        guard !draft.title.isEmpty else { return }
+        perform {
+            guard let id = try store.addSubTask(draft, to: parentId, notes: notes) else { return }
+            for reminder in reminders where reminder.fits(draft) {
+                try store.addAlarm(
+                    taskId: id, trigger: reminder.trigger, isPriority: reminder.isPriority)
+            }
         }
     }
 
@@ -451,16 +474,6 @@ final class AppModel {
     func subTaskProgress(of taskId: String) -> SubTaskProgress? {
         _ = revision
         return try? store.subTaskProgress(of: taskId)
-    }
-
-    /// Reads the text as quick add does, but files the sub-task in its parent's category.
-    func addSubTask(_ text: String, to parentId: String) {
-        let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { return }
-        let draft = preview(title) ?? TaskDraft(title: title)
-        // Text that was all date, such as "tomorrow", leaves no title, which the server refuses.
-        guard !draft.title.isEmpty else { return }
-        perform { try store.addSubTask(draft, to: parentId) }
     }
 
     func edit(_ taskId: String, _ edit: TaskEdit) {

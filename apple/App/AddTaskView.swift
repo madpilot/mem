@@ -6,6 +6,8 @@ import SwiftUI
 struct AddTaskView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    /// Adds sub-tasks of this task, which take its category, instead of tasks of their own.
+    var parentId: String? = nil
     @State private var text = AttributedString()
     @State private var priority: Int?
     @State private var categoryId: String?
@@ -58,7 +60,7 @@ struct AddTaskView: View {
                 .frame(height: showsNotes ? 44 : 56)
                 .overlay(alignment: .topLeading) {
                     if plain.isEmpty {
-                        Text("Task name")
+                        Text(parentId == nil ? "Task name" : "Sub-task name")
                             .font(.title3)
                             .foregroundStyle(.tertiary)
                             .padding(.top, 8)
@@ -196,19 +198,11 @@ struct AddTaskView: View {
 
     @ViewBuilder
     private func chips(_ draft: TaskDraft?) -> some View {
-        let category = draft?.categoryId.flatMap { model.categories[$0] }
-        Menu {
-            Picker("Category", selection: categoryBinding(draft?.categoryId)) {
-                ForEach(model.outline) { row in
-                    Text(String(repeating: "   ", count: row.depth) + row.category.name)
-                        .tag(Optional(row.category.id))
-                }
-            }
-        } label: {
-            ChipLabel(
-                title: category?.name ?? "Inbox",
-                systemImage: category.map { $0.isInbox ? "tray" : "number" } ?? "tray",
-                color: nil)
+        if let parent = parentId.flatMap({ model.task(id: $0) }) {
+            ChipLabel(title: parent.title, systemImage: "arrow.turn.left.up", color: nil)
+                .accessibilityLabel("Sub-task of \(parent.title)")
+        } else {
+            categoryChip(draft)
         }
         let dueDate = draft?.doDate
         Chip(
@@ -234,6 +228,23 @@ struct AddTaskView: View {
         ForEach(reminders) { reminder in
             reminderChip(reminder)
                 .id(reminder.id)
+        }
+    }
+
+    private func categoryChip(_ draft: TaskDraft?) -> some View {
+        let category = draft?.categoryId.flatMap { model.categories[$0] }
+        return Menu {
+            Picker("Category", selection: categoryBinding(draft?.categoryId)) {
+                ForEach(model.outline) { row in
+                    Text(String(repeating: "   ", count: row.depth) + row.category.name)
+                        .tag(Optional(row.category.id))
+                }
+            }
+        } label: {
+            ChipLabel(
+                title: category?.name ?? "Inbox",
+                systemImage: category.map { $0.isInbox ? "tray" : "number" } ?? "tray",
+                color: nil)
         }
     }
 
@@ -289,7 +300,10 @@ struct AddTaskView: View {
                 }
             }
         }
-        guard let query = categoryQuery(plain), let hash = plain.lastIndex(of: "#") else {
+        // A sub-task's category is its parent's, so there's none to pick.
+        guard parentId == nil, let query = categoryQuery(plain),
+            let hash = plain.lastIndex(of: "#")
+        else {
             return []
         }
         // A finished name followed by a space matches nothing, which closes the list.
@@ -360,7 +374,8 @@ struct AddTaskView: View {
     private func save() {
         let plain = String(text.characters).trimmingCharacters(in: .whitespaces)
         guard !plain.isEmpty else { return }
-        model.add(plain, notes: notes, reminders: reminders, adjust: adjusted)
+        model.add(
+            plain, notes: notes, reminders: reminders, parentId: parentId, adjust: adjusted)
         text = AttributedString()
         priority = nil
         categoryId = nil

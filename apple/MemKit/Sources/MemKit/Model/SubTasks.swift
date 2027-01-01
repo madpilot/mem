@@ -82,7 +82,8 @@ extension MemStore {
     /// The server places it after its siblings. Returns its ID, or `nil` without the parent.
     @discardableResult
     public func addSubTask(
-        _ draft: TaskDraft, to parentId: String, id: String = UUID().uuidString.lowercased()
+        _ draft: TaskDraft, to parentId: String, notes: String? = nil,
+        id: String = UUID().uuidString.lowercased()
     ) throws -> String? {
         guard let parent = try task(id: parentId) else { return nil }
         var fields: [String: JSONValue] = [
@@ -94,6 +95,9 @@ extension MemStore {
         ]
         if let categoryId = parent.categoryId {
             fields["categoryId"] = .string(categoryId)
+        }
+        if let notes, !notes.isEmpty {
+            fields["notes"] = .string(notes)
         }
         try write(.task, id: id, fields: fields)
         return id
