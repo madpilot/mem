@@ -45,6 +45,12 @@ describe('ListShortcuts', () => {
     expect(subject(press('?', { shiftKey: true }))).toEqual({ kind: CommandKind.ShowShortcuts });
   });
 
+  it('searches on F, / or Command-F', () => {
+    expect(subject(press('f'))).toEqual({ kind: CommandKind.Search });
+    expect(subject(press('/'))).toEqual({ kind: CommandKind.Search });
+    expect(subject(press('f', { metaKey: true }))).toEqual({ kind: CommandKind.Search });
+  });
+
   it('leaves Option and unknown keys alone', () => {
     expect(subject(press('j', { altKey: true }))).toBeUndefined();
     expect(subject(press('b'))).toBeUndefined();

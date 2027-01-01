@@ -1,6 +1,6 @@
 import type { Task } from './api.js';
 import { describe, expect, it } from 'vitest';
-import { nest, outline, todaySections, upcomingDays } from './lists.js';
+import { nest, outline, searchTasks, todaySections, upcomingDays } from './lists.js';
 import { buildCategory, buildTask } from './test/fixtures.js';
 
 const TZ = 'Australia/Melbourne';
@@ -99,5 +99,47 @@ describe('outline', () => {
     const archived = buildCategory({ archivedAt: '2026-12-01T00:00:00Z' });
 
     expect(outline([inbox, archived])).toEqual([]);
+  });
+});
+
+describe('searchTasks', () => {
+  const inbox = buildCategory({ name: 'Inbox', isInbox: true, position: 'a5' });
+  const work = buildCategory({ name: 'Work', position: 'a0' });
+  const home = buildCategory({ name: 'Home', position: 'a1' });
+  const categories = [home, work, inbox];
+
+  it('finds the query in titles and notes, whatever the case and accents', () => {
+    const cafe = buildTask({ title: 'Book the Café', categoryId: work.id, position: 'a0' });
+    const noted = buildTask({
+      title: 'Ring Sam',
+      notes: 'about the cafe menu',
+      categoryId: work.id,
+      position: 'a1',
+    });
+    const other = buildTask({ title: 'Water the plants', categoryId: work.id });
+
+    expect(searchTasks([cafe, noted, other], categories, ' CAFE ')).toEqual([cafe, noted]);
+  });
+
+  it('leaves out completed tasks', () => {
+    const done = buildTask({ title: 'Pay the rent', completedAt: '2027-01-01T00:00:00Z' });
+
+    expect(searchTasks([done], categories, 'rent')).toEqual([]);
+  });
+
+  it('finds nothing for a blank query', () => {
+    expect(searchTasks([buildTask({ title: ' ' })], categories, '  ')).toEqual([]);
+  });
+
+  it('orders by priority, then the Inbox and the sidebar order, then position', () => {
+    const urgentHome = buildTask({ title: 'Plan a', priority: 1, categoryId: home.id });
+    const inInbox = buildTask({ title: 'Plan b', categoryId: inbox.id });
+    const workSecond = buildTask({ title: 'Plan c', categoryId: work.id, position: 'a2' });
+    const workFirst = buildTask({ title: 'Plan d', categoryId: work.id, position: 'a1' });
+    const inHome = buildTask({ title: 'Plan e', categoryId: home.id });
+
+    expect(
+      searchTasks([inHome, workSecond, inInbox, workFirst, urgentHome], categories, 'plan'),
+    ).toEqual([urgentHome, inInbox, workFirst, workSecond, inHome]);
   });
 });

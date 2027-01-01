@@ -80,6 +80,7 @@ const SHORTCUTS: Array<[string, string]> = [
   ['Delete', 'Delete'],
   ['A', 'Add to this list'],
   ['Q', 'Quick add'],
+  ['F, / or ⌘F', 'Search'],
   ['M', 'Show or hide the sidebar'],
   ['G then I, T or U', 'Go to Inbox, Today or Upcoming'],
   ['⇧← / ⇧→', 'Week back or on, in Upcoming'],

@@ -51,6 +51,39 @@
   height: 24px;
 }
 
+.search {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--selected);
+  color: var(--secondary);
+  cursor: text;
+}
+
+.searchIcon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.searchField {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+
+.search:focus-within {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
 .links {
   margin: 0;
   padding: 0;
