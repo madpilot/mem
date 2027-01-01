@@ -20,13 +20,7 @@ import { AddTaskDialog } from './AddTask.js';
 import { Categories } from './Categories.js';
 import { BulkBar, Choosing, Choosers } from './BulkActions.js';
 import { WEEK_EVENT, useListKeys } from './ListKeys.js';
-import {
-  AddIcon,
-  DayIcon,
-  InboxIcon,
-  SettingsIcon,
-  UpcomingIcon,
-} from './Icons.js';
+import { AddIcon, DayIcon, InboxIcon, SettingsIcon, UpcomingIcon } from './Icons.js';
 import styles from './Layout.module.css';
 import { Notice } from './Notice.js';
 import { TaskDetail } from './TaskDetail.js';
