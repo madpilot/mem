@@ -40,15 +40,19 @@ export const hiddenSummary = (
 };
 
 /** Whether another profile has this name, ignoring case, as the server does. */
+/** Something named uniquely, ignoring case, as focus profiles and categories are. */
+export type Named = {
+  id: string;
+  name: string;
+};
+
 export const nameTaken = (
-  profiles: Array<FocusProfile>,
+  named: Array<Named>,
   name: string,
   exceptId: string | undefined,
 ): boolean => {
   const wanted = name.trim().toLocaleLowerCase();
-  return profiles.some(
-    (profile) => profile.id !== exceptId && profile.name.toLocaleLowerCase() === wanted,
-  );
+  return named.some((item) => item.id !== exceptId && item.name.toLocaleLowerCase() === wanted);
 };
 
 const EVENT_NAMES: Record<string, string> = {
