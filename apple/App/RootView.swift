@@ -74,9 +74,18 @@ private struct SignedInView: View {
             .padding(.bottom, 72)
             .accessibilityLabel("Add task")
         }
-        .sheet(isPresented: Bindable(model).adding) {
+        .sheet(
+            isPresented: Bindable(model).adding,
+            onDismiss: {
+                if let id = model.openAfterAdding {
+                    model.openAfterAdding = nil
+                    model.editing = .init(id: id)
+                }
+            }
+        ) {
             AddTaskView()
         }
+        .onAppear { ToastWindow.install(model: model) }
         .sheet(item: Bindable(model).editing) { editing in
             TaskDetailView(taskId: editing.id)
         }

@@ -44,6 +44,20 @@ final class AppModel {
         var id: String
     }
 
+    /// The task quick add last added, confirmed in a toast.
+    var added: AddedTask?
+    /// A task to open in the detail sheet once quick add has closed: a sheet can't present while
+    /// another is still dismissing.
+    var openAfterAdding: String?
+
+    struct AddedTask: Identifiable, Equatable {
+        var taskId: String
+        /// `nil` when the server will read the text, so where it lands isn't known yet.
+        var categoryName: String?
+
+        var id: String { taskId }
+    }
+
     /// Bumped on every reload. Reads that go straight to the store depend on it, so views
     /// showing them refresh when a sync lands.
     private var revision = 0
@@ -321,15 +335,30 @@ final class AppModel {
     /// Adds a task from a line of text. `adjust` applies what was picked in quick add's chips,
     /// over what the parser read.
     func add(_ text: String, adjust: (TaskDraft) -> TaskDraft = { $0 }) {
+        var result: AddedTask?
         perform {
             if let draft = preview(text) {
-                try store.addTask(adjust(draft))
+                let adjusted = adjust(draft)
+                let id = try store.addTask(adjusted)
+                let category = adjusted.categoryId.flatMap { categories[$0] }
+                result = AddedTask(taskId: id, categoryName: category?.name ?? "Inbox")
             } else {
                 // Without the parser, the server reads the text when it syncs. Chip choices are
                 // lost then, but the iPhone always bundles the parser.
-                try store.addUnparsedTask(text, enteredAt: Date(), timeZone: .current)
+                let id = try store.addUnparsedTask(text, enteredAt: Date(), timeZone: .current)
+                result = AddedTask(taskId: id, categoryName: nil)
             }
         }
+        if let result {
+            added = result
+        }
+    }
+
+    /// Closes quick add and opens the task it just added.
+    func openAdded(_ task: AddedTask) {
+        added = nil
+        openAfterAdding = task.taskId
+        adding = false
     }
 
     func toggle(_ task: TaskItem) {
