@@ -31,6 +31,7 @@ class FakeMemApi implements MemApi {
   categoryList: Array<Category> = [];
   todayList: TodayList = { date: TODAY, tasks: [] };
   tasks: Array<Task> = [];
+  completedTasks: Array<Task> = [];
   signedOut = false;
   todayCalls = 0;
   signOutCalls = 0;
@@ -60,6 +61,12 @@ class FakeMemApi implements MemApi {
 
   openTasks(): Promise<Array<Task>> {
     return this.answer(this.tasks);
+  }
+
+  subTasks(parentId: string): Promise<Array<Task>> {
+    return this.answer(
+      [...this.tasks, ...this.completedTasks].filter((task) => task.parentTaskId === parentId),
+    );
   }
 
   task(id: string): Promise<Task> {
@@ -491,58 +498,119 @@ describe('App', () => {
       expect(api.reopened).toEqual([task.id]);
     });
 
-    it('opens it and saves only what was changed', async () => {
-      subject('/inbox');
-
+    const openDetail = async () => {
       await userEvent.click(await screen.findByRole('link', { name: 'Renew the passport' }));
-      const dialog = await screen.findByRole('complementary', { name: 'Task' });
-      const title = await within(dialog).findByRole('textbox', { name: 'Title' });
+      return screen.findByRole('complementary', { name: 'Task' });
+    };
+
+    it('saves a new title once it’s done with, and nothing for an untouched field', async () => {
+      subject('/inbox');
+      const detail = await openDetail();
+
+      const title = await within(detail).findByRole('textbox', { name: 'Title' });
       await userEvent.clear(title);
-      await userEvent.type(title, 'Renew both passports');
-      await userEvent.selectOptions(
-        within(dialog).getByRole('combobox', { name: 'Priority' }),
-        'Priority 2',
-      );
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await userEvent.type(title, 'Renew both passports{Enter}');
+      await userEvent.click(within(detail).getByRole('textbox', { name: 'Description' }));
+      await userEvent.tab();
 
       await waitFor(() => {
-        expect(screen.queryByRole('complementary', { name: 'Task' })).toBeNull();
+        expect(api.patches).toEqual([{ title: 'Renew both passports' }]);
       });
-      expect(api.patches).toEqual([{ title: 'Renew both passports', priority: 2 }]);
-      expect(await screen.findByText('Renew both passports')).toBeDefined();
+      expect(
+        await within(screen.getByRole('main')).findByText('Renew both passports'),
+      ).toBeDefined();
     });
 
-    it('sets a date from the schedule picker', async () => {
+    it('saves a description typed just before closing', async () => {
       subject('/inbox');
+      const detail = await openDetail();
 
-      await userEvent.click(await screen.findByRole('link', { name: 'Renew the passport' }));
-      const dialog = await screen.findByRole('complementary', { name: 'Task' });
-      await userEvent.click(await within(dialog).findByRole('button', { name: 'Deadline' }));
+      await userEvent.type(
+        await within(detail).findByRole('textbox', { name: 'Description' }),
+        'Both of them',
+      );
+      await userEvent.keyboard('{Escape}');
+
+      await waitFor(() => {
+        expect(api.patches).toEqual([{ notes: 'Both of them' }]);
+      });
+    });
+
+    it('changes the priority at once', async () => {
+      subject('/inbox');
+      const detail = await openDetail();
+
+      await userEvent.click(await within(detail).findByRole('button', { name: 'Priority' }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Priority 2' }));
+
+      await waitFor(() => {
+        expect(api.patches).toEqual([{ priority: 2 }]);
+      });
+    });
+
+    it('adds a deadline from its chip', async () => {
+      subject('/inbox');
+      const detail = await openDetail();
+
+      await userEvent.click(await within(detail).findByRole('button', { name: 'Deadline' }));
       const picker = screen.getByRole('dialog', { name: 'Deadline' });
       await userEvent.click(within(picker).getByRole('button', { name: /^Next Week/ }));
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
       await waitFor(() => {
         expect(api.patches).toEqual([{ deadline: on('2027-01-04') }]);
       });
     });
 
-    it('closes without saving when nothing changed', async () => {
+    it('counts its sub-tasks done, and adds another', async () => {
+      const done = buildTask({
+        title: 'Find the old one',
+        parentTaskId: task.id,
+        completedAt: '2026-12-30T00:00:00Z',
+      });
+      api.completedTasks = [done];
+      api.tasks = [task, buildTask({ title: 'Book the photo', parentTaskId: task.id })];
       subject('/inbox');
+      const detail = await openDetail();
 
-      await userEvent.click(await screen.findByRole('link', { name: 'Renew the passport' }));
-      await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
+      const subTasks = within(detail).getByRole('region', { name: 'Sub-tasks' });
+      expect(await within(subTasks).findByText('1/2')).toBeDefined();
+      await userEvent.click(within(subTasks).getByRole('button', { name: 'Add Sub-task' }));
+      await userEvent.type(
+        within(subTasks).getByRole('textbox', { name: 'New task' }),
+        'Fill in the form{Enter}',
+      );
 
       await waitFor(() => {
-        expect(screen.queryByRole('complementary', { name: 'Task' })).toBeNull();
+        expect(api.created).toEqual([
+          { title: 'Fill in the form', priority: 3, parentTaskId: task.id },
+        ]);
       });
-      expect(api.patches).toEqual([]);
+      expect(within(subTasks).queryByRole('combobox', { name: 'Category' })).toBeNull();
+    });
+
+    it('leads back to the parent from a sub-task', async () => {
+      const subTask = buildTask({ title: 'Book the photo', parentTaskId: task.id });
+      api.tasks = [task, subTask];
+      subject(`/inbox?task=${subTask.id}`);
+
+      await userEvent.click(
+        await screen.findByRole('link', { name: 'Sub-task of Renew the passport' }),
+      );
+
+      const detail = screen.getByRole('complementary', { name: 'Task' });
+      expect(await within(detail).findByDisplayValue('Renew the passport')).toBeDefined();
     });
 
     describe('once deleted', () => {
       const deleteIt = async () => {
         await userEvent.click(await screen.findByRole('link', { name: 'Renew the passport' }));
-        await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+        await userEvent.click(await screen.findByRole('button', { name: 'More' }));
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Delete Task' }));
+        await userEvent.click(
+          within(screen.getByRole('dialog', { name: 'Delete this task?' })).getByRole('button', {
+            name: 'Delete Task',
+          }),
+        );
       };
 
       it('hides it at once, then sends the delete when Undo has gone', async () => {
@@ -870,8 +938,10 @@ describe('App', () => {
 
       await userEvent.keyboard('j');
       const detail = await screen.findByRole('complementary', { name: 'Task' });
-      const title = await within(detail).findByRole('textbox', { name: 'Title' });
-      const picked = api.tasks.find((task) => task.title === title.getAttribute('value'));
+      await within(detail).findByRole('textbox', { name: 'Title' });
+      const picked = api.tasks.find(
+        (task) => within(detail).queryByDisplayValue(task.title) !== null,
+      );
       await userEvent.click(document.body);
       await userEvent.keyboard('e');
 

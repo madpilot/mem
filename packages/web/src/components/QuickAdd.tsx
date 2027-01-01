@@ -301,28 +301,34 @@ export const QuickAdd = ({ preset, close }: QuickAddProps) => {
               : []),
           ]}
         />
-        <label className={styles.chip}>
-          {category?.isInbox === false ? (
-            <HashIcon className={styles.chipIcon} />
-          ) : (
-            <InboxIcon className={styles.chipIcon} />
-          )}
-          <select
-            className={styles.select}
-            aria-label="Category"
-            value={category?.id ?? ''}
-            onChange={(event) => {
-              const id = event.target.value;
-              setChoices({ ...choices, categoryId: { value: id === inbox?.id ? undefined : id } });
-            }}
-          >
-            {rows.map(({ category: row, depth }) => (
-              <option key={row.id} value={row.id}>
-                {`${'\u00a0\u00a0\u00a0'.repeat(depth)}${row.name}`}
-              </option>
-            ))}
-          </select>
-        </label>
+        {/* A sub-task files itself in its parent's category. */}
+        {preset.parentTaskId === undefined && (
+          <label className={styles.chip}>
+            {category?.isInbox === false ? (
+              <HashIcon className={styles.chipIcon} />
+            ) : (
+              <InboxIcon className={styles.chipIcon} />
+            )}
+            <select
+              className={styles.select}
+              aria-label="Category"
+              value={category?.id ?? ''}
+              onChange={(event) => {
+                const id = event.target.value;
+                setChoices({
+                  ...choices,
+                  categoryId: { value: id === inbox?.id ? undefined : id },
+                });
+              }}
+            >
+              {rows.map(({ category: row, depth }) => (
+                <option key={row.id} value={row.id}>
+                  {`${'\u00a0\u00a0\u00a0'.repeat(depth)}${row.name}`}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <button
           type="button"
           className={styles.chip}

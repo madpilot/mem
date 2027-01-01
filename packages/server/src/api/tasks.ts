@@ -262,7 +262,7 @@ export class TaskService {
 
   async listTasks(request: FastifyRequest<{ Querystring: ListQuery }>) {
     const { userId } = this.auth.principalOf(request);
-    const { category, status = 'open', q, cursor, limit = DEFAULT_LIMIT } = request.query;
+    const { category, parent, status = 'open', q, cursor, limit = DEFAULT_LIMIT } = request.query;
 
     let query = this.db
       .selectFrom('tasks')
@@ -272,6 +272,9 @@ export class TaskService {
       .limit(limit + 1);
     if (category !== undefined) {
       query = query.where('categoryId', '=', category);
+    }
+    if (parent !== undefined) {
+      query = query.where('parentTaskId', '=', parent);
     }
     if (q !== undefined) {
       const pattern = `%${escapeLike(q)}%`;

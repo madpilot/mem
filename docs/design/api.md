@@ -51,7 +51,7 @@ A server response that doesn't validate against the document fails the contract 
 | Method and path | Scope | Purpose |
 | --- | --- | --- |
 | `GET /v1/today?tz=` | `tasks:read` | The Today list, sorted |
-| `GET /v1/tasks` | `tasks:read` | Filter by `category`, `status` (`open` or `completed`) and `q` (text search) |
+| `GET /v1/tasks` | `tasks:read` | Filter by `category`, `parent` (sub-tasks of a task), `status` (`open` or `completed`) and `q` (text search) |
 | `GET /v1/tasks/{id}` | `tasks:read` | One task with its alarms |
 | `POST /v1/tasks` | `tasks:write` | Create from structured fields, or from `rawInput`, `inputAt` and `inputTz` for deferred parsing |
 | `PATCH /v1/tasks/{id}` | `tasks:write` | Update fields, including `position` and `parentTaskId` |

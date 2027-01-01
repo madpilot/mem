@@ -1321,6 +1321,8 @@ export interface operations {
             query?: {
                 /** @description Only tasks in this category. Doesn't include descendant categories. */
                 category?: components["schemas"]["Uuid"];
+                /** @description Only sub-tasks of this task. */
+                parent?: components["schemas"]["Uuid"];
                 status?: components["schemas"]["TaskStatus"];
                 /** @description Case-insensitive text search over titles and notes. */
                 q?: string;

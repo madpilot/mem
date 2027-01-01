@@ -28,6 +28,8 @@ export type Edits = {
   remove: (tasks: Array<Task>) => void;
   /** Moves each task's do date to `date`, as Today's Reschedule does with the overdue ones. */
   reschedule: (tasks: Array<Task>, date: TaskDate) => void;
+  /** Reopens a completed task, as its ticked check does in the detail. */
+  reopen: (task: Task) => void;
   /** Reports a failed write, or sends the browser to sign in if that's why it failed. */
   failed: (error: unknown, message: string) => void;
   notice: Notice | undefined;
@@ -222,6 +224,15 @@ export const EditsProvider = ({ children }: EditsProviderProps) => {
     });
   };
 
+  const reopen = (task: Task) => {
+    api.reopenTask(task.id).then(
+      () => queryClient.invalidateQueries(),
+      (error: unknown) => {
+        failed(error, 'Couldn’t reopen the task.');
+      },
+    );
+  };
+
   const reschedule = (tasks: Array<Task>, date: TaskDate) => {
     const moveAll = (to: (task: Task) => TaskDate | null) =>
       Promise.all(tasks.map((task) => api.updateTask(task.id, { doDate: to(task) }))).finally(() =>
@@ -252,6 +263,7 @@ export const EditsProvider = ({ children }: EditsProviderProps) => {
     duplicate,
     remove,
     reschedule,
+    reopen,
     failed,
     notice,
     dismiss: () => {
