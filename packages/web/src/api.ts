@@ -10,6 +10,7 @@ export type FocusProfile = Schemas['FocusProfile'];
 export type NewFocusProfile = Schemas['FocusProfileCreate'];
 export type FocusProfilePatch = Schemas['FocusProfilePatch'];
 export type Grant = Schemas['Grant'];
+export type Passkey = Schemas['Passkey'];
 export type AuditEvent = Schemas['AuditEvent'];
 export type AuditEventPage = Schemas['AuditEventPage'];
 
@@ -43,6 +44,7 @@ export interface MemApi {
   deleteFocusProfile(id: string): Promise<void>;
   grants(): Promise<Array<Grant>>;
   revokeGrant(id: string): Promise<void>;
+  passkeys(): Promise<Array<Passkey>>;
   /** A page of the audit log, newest first. Without a cursor, the first page. */
   auditEvents(cursor?: string): Promise<AuditEventPage>;
   signOut(): Promise<void>;
@@ -155,6 +157,10 @@ export class HttpMemApi implements MemApi {
       params: { path: { id } },
     });
     this.checkGone(response);
+  }
+
+  async passkeys(): Promise<Array<Passkey>> {
+    return this.unwrap(await this.client.GET('/v1/account/passkeys')).items;
   }
 
   async auditEvents(cursor?: string): Promise<AuditEventPage> {

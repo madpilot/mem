@@ -121,6 +121,7 @@ clients like everything else. The upgrade endpoint itself is documented in a des
 | `GET /v1/account/grants` | `account:admin` | List active OAuth grants per client |
 | `DELETE /v1/account/grants/{id}` | `account:admin` | Revoke a grant |
 | `GET /v1/account/audit` | `account:admin` | Read the audit log |
+| `GET /v1/account/passkeys` | `account:admin` | List passkeys. Removing one is a server command |
 
 ### Outside `/v1`
 

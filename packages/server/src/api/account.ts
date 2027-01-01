@@ -13,6 +13,7 @@ import { badRequest, notFound } from './problem.js';
 type Schemas = components['schemas'];
 type Grant = Schemas['Grant'];
 type AuditEvent = Schemas['AuditEvent'];
+type Passkey = Schemas['Passkey'];
 type AuditRow = Selectable<AuditEventsTable>;
 type IdParams = { id: string };
 type AuditQuery = { cursor?: string; limit?: number };
@@ -136,6 +137,23 @@ export class AccountService {
       at: this.clock(),
     });
     return reply.code(204).send();
+  }
+
+  async listPasskeys(request: FastifyRequest) {
+    const { userId } = this.auth.principalOf(request);
+    const rows = await this.db
+      .selectFrom('passkeys')
+      .select(['id', 'name', 'createdAt', 'lastUsedAt'])
+      .where('userId', '=', userId)
+      .orderBy('createdAt', 'desc')
+      .execute();
+    const items: Array<Passkey> = rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      createdAt: row.createdAt.toISOString(),
+      lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
+    }));
+    return { items };
   }
 
   async listAuditEvents(request: FastifyRequest<{ Querystring: AuditQuery }>) {
