@@ -1,17 +1,43 @@
 import MemKit
 import SwiftUI
 
-/// Every field of one task, editable, with its reminders.
+/// The task sheet. A sub-task opens on top of its parent's page, so Back returns there.
 struct TaskDetailView: View {
-    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let taskId: String
+
+    var body: some View {
+        NavigationStack {
+            TaskDetailPage(taskId: taskId, close: { dismiss() })
+                .navigationDestination(for: TaskLink.self) { link in
+                    TaskDetailPage(taskId: link.id, close: { dismiss() })
+                }
+        }
+        .tint(Theme.accent)
+    }
+}
+
+struct TaskLink: Hashable {
+    var id: String
+}
+
+/// Every field of one task, editable, with its reminders and sub-tasks.
+private struct TaskDetailPage: View {
+    @Environment(AppModel.self) private var model
+    /// Pops a pushed page, or closes the sheet from the first.
+    @Environment(\.dismiss) private var dismiss
+    let taskId: String
+    let close: () -> Void
     @State private var title = ""
     @State private var notes = ""
     @State private var picking: DateField?
     @State private var addingReminder = false
     @State private var addingLocation = false
     @State private var confirmingDelete = false
+    @State private var askingAboutSubTasks = false
+    @State private var showsSubTasks = true
+    @State private var newSubTask = ""
+    @FocusState private var addingSubTask: Bool
 
     enum DateField: String, Identifiable {
         case doDate = "Do Date"
@@ -21,30 +47,27 @@ struct TaskDetailView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if let task = model.task(id: taskId) {
-                    content(task)
-                } else {
-                    ContentUnavailableView("Task deleted", systemImage: "trash")
-                }
+        Group {
+            if let task = model.task(id: taskId) {
+                content(task)
+            } else {
+                ContentUnavailableView("Task deleted", systemImage: "trash")
             }
-            .background(Color(.systemGroupedBackground))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Menu("More", systemImage: "ellipsis") {
-                        Button("Delete Task", systemImage: "trash", role: .destructive) {
-                            confirmingDelete = true
-                        }
+        }
+        .background(Color(.systemGroupedBackground))
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Close", systemImage: "xmark", action: close)
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Menu("More", systemImage: "ellipsis") {
+                    Button("Delete Task", systemImage: "trash", role: .destructive) {
+                        confirmingDelete = true
                     }
                 }
             }
-            .navigationBarTitleDisplayMode(.inline)
         }
-        .tint(Theme.accent)
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             let task = model.task(id: taskId)
             title = task?.title ?? ""
@@ -65,10 +88,18 @@ struct TaskDetailView: View {
 
     private func content(_ task: TaskItem) -> some View {
         ScrollView {
-            card(task)
-                .padding(.horizontal)
-                .padding(.top, 4)
+            VStack(alignment: .leading, spacing: 20) {
+                card(task)
+                // Sub-tasks nest one level only.
+                if !task.isSubTask {
+                    subTasks(task)
+                }
+            }
+            .padding(.horizontal)
+            .padding(.top, 4)
+            .padding(.bottom, 24)
         }
+        .subTaskCompletion(task, isPresented: $askingAboutSubTasks)
         .sheet(item: $picking) { field in
             ScheduleSheet(
                 title: field.rawValue, date: field == .doDate ? task.doDate : task.deadline
@@ -95,7 +126,11 @@ struct TaskDetailView: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 14) {
                 CheckCircle(priority: task.priority, isCompleted: task.isCompleted) {
-                    model.toggle(task)
+                    if model.asksAboutSubTasks(task) {
+                        askingAboutSubTasks = true
+                    } else {
+                        model.toggle(task)
+                    }
                 }
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 8 }
                 TextField("Task name", text: $title, axis: .vertical)
@@ -106,6 +141,16 @@ struct TaskDetailView: View {
             DetailRow(icon: "text.alignleft") {
                 TextField("Description", text: $notes, axis: .vertical)
                     .lineLimit(1...8)
+            }
+            if let parent = task.parentTaskId.flatMap({ model.task(id: $0) }) {
+                RowDivider()
+                NavigationLink(value: TaskLink(id: parent.id)) {
+                    DetailRow(icon: "arrow.turn.left.up") {
+                        Text(parent.title).lineLimit(1)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Sub-task of \(parent.title)")
             }
             RowDivider()
             categoryMenu(task) {
@@ -130,6 +175,88 @@ struct TaskDetailView: View {
         .padding(.top, 6)
         .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 26))
         .clipShape(.rect(cornerRadius: 26))
+    }
+
+    private func subTasks(_ task: TaskItem) -> some View {
+        let children = model.subTasks(of: task.id)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Button {
+                    withAnimation { showsSubTasks.toggle() }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "chevron.down")
+                            .font(.footnote.weight(.semibold))
+                            .rotationEffect(.degrees(showsSubTasks ? 0 : -90))
+                        Text("Sub-tasks").font(.headline)
+                        if !children.isEmpty {
+                            Text("\(children.filter(\.isCompleted).count)/\(children.count)")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                Button("Add Sub-task", systemImage: "plus") {
+                    showsSubTasks = true
+                    addingSubTask = true
+                }
+                .labelStyle(.iconOnly)
+                .font(.body.weight(.semibold))
+            }
+            .padding(.horizontal, 4)
+            if showsSubTasks {
+                VStack(spacing: 0) {
+                    ForEach(children) { child in
+                        subTaskRow(child)
+                        RowDivider()
+                    }
+                    DetailRow(icon: "plus") {
+                        TextField("Add Sub-task", text: $newSubTask)
+                            .focused($addingSubTask)
+                            .submitLabel(.done)
+                            .onSubmit {
+                                let text = newSubTask
+                                newSubTask = ""
+                                model.addSubTask(text, to: task.id)
+                                // Stays focused for the next, as sub-tasks are often typed in a
+                                // run. Submitting nothing ends the run.
+                                addingSubTask = !text.trimmingCharacters(in: .whitespaces).isEmpty
+                            }
+                    }
+                }
+                .padding(.horizontal, 18)
+                .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 26))
+            }
+        }
+    }
+
+    private func subTaskRow(_ child: TaskItem) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            CheckCircle(priority: child.priority, isCompleted: child.isCompleted) {
+                model.toggle(child)
+            }
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
+            NavigationLink(value: TaskLink(id: child.id)) {
+                HStack {
+                    Text(child.title)
+                        .strikethrough(child.isCompleted)
+                        .foregroundStyle(child.isCompleted ? .secondary : .primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.vertical, 13)
+        .contextMenu {
+            Button("Delete Sub-task", systemImage: "trash", role: .destructive) {
+                model.delete(child)
+            }
+        }
     }
 
     /// Actions for what the rows above don't show yet.

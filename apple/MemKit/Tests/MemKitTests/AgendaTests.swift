@@ -26,7 +26,8 @@ struct AgendaTests {
     func task(
         _ store: MemStore, _ id: String, title: String? = nil, notes: String? = nil,
         priority: Int = 3, position: String = "a0", doDate: TaskDate? = nil,
-        deadline: TaskDate? = nil
+        deadline: TaskDate? = nil, categoryId: String = "inbox", parentTaskId: String? = nil,
+        completed: Bool = false
     ) throws {
         try store.apply(serverRows: [
             SyncedRow(
@@ -34,11 +35,13 @@ struct AgendaTests {
                 id: id,
                 fields: [
                     "title": .string(title ?? id), "notes": notes.map(JSONValue.string) ?? .null,
-                    "priority": .number(Double(priority)), "categoryId": .string("inbox"),
+                    "priority": .number(Double(priority)), "categoryId": .string(categoryId),
+                    "parentTaskId": parentTaskId.map(JSONValue.string) ?? .null,
                     "position": .string(position),
                     "doDate": try doDate.map(JSONValue.init(encoding:)) ?? .null,
                     "deadline": try deadline.map(JSONValue.init(encoding:)) ?? .null,
-                    "completedAt": .null, "deletedAt": .null,
+                    "completedAt": completed ? .string("2026-12-30T00:00:00.000Z") : .null,
+                    "deletedAt": .null,
                 ],
                 fieldClocks: [:],
                 seq: "2"

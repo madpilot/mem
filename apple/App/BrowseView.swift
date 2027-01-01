@@ -447,9 +447,7 @@ struct CategoryTasksView: View {
     var body: some View {
         let tasks = model.openTasks(in: category)
         List {
-            ForEach(tasks) { task in
-                TaskRow(task: task, showsNotes: true, list: tasks)
-            }
+            NestedTaskRows(rows: tasks)
         }
         .listStyle(.plain)
         .overlay {

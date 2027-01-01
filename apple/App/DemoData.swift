@@ -26,7 +26,7 @@
             func task(
                 _ id: String, _ title: String, _ categoryId: String, priority: Int = 3,
                 doDate: String? = nil, deadline: String? = nil, notes: String? = nil,
-                _ position: String
+                parent: String? = nil, done: Bool = false, _ position: String
             ) -> SyncedRow {
                 let date = { (day: String?) -> JSONValue in
                     guard let day else { return .null }
@@ -39,7 +39,9 @@
                         "notes": notes.map(JSONValue.string) ?? .null,
                         "priority": .number(Double(priority)), "position": .string(position),
                         "doDate": date(doDate), "deadline": date(deadline),
-                        "completedAt": .null, "deletedAt": .null,
+                        "parentTaskId": parent.map(JSONValue.string) ?? .null,
+                        "completedAt": done ? .string(Instant.format(Date())) : .null,
+                        "deletedAt": .null,
                     ], fieldClocks: [:], seq: "2")
             }
             try! store.apply(serverRows: [
@@ -63,6 +65,9 @@
                     "t9", "Draft the annual plan", "reports", priority: 2, doDate: day(1),
                     notes: "Start from last year's goals", "a1"),
                 task("t10", "Pick up the dry cleaning", "inbox", "a1"),
+                task("t11", "Book a venue", "work", parent: "t6", done: true, "a0"),
+                task("t12", "Draft the agenda", "work", doDate: today, parent: "t6", "a1"),
+                task("t13", "Set a dinner budget", "work", parent: "t6", "a2"),
                 SyncedRow(
                     entity: .alarm, id: "a1",
                     fields: [

@@ -20,7 +20,7 @@ final class AppModel {
     private(set) var phase: Phase
     private(set) var today: [TodayEntry] = []
     private(set) var outline: [OutlineRow] = []
-    private(set) var inbox: [TaskItem] = []
+    private(set) var inbox: [NestedTask] = []
     private(set) var upcoming: [UpcomingDay] = []
     /// Open tasks in each category, by category ID.
     private(set) var counts: [String: Int] = [:]
@@ -314,7 +314,7 @@ final class AppModel {
             outline = Today.outline(categories)
             inbox =
                 try categories.first(where: \.isInbox).map {
-                    try store.openTasks(inCategory: $0.id)
+                    try store.nestedOpenTasks(inCategory: $0.id)
                 } ?? []
             upcoming = try store.upcoming()
             counts = try store.openTaskCounts()
@@ -431,7 +431,36 @@ final class AppModel {
     }
 
     func delete(_ task: TaskItem) {
-        perform { try store.delete(.task, id: task.id) }
+        perform { try store.deleteTask(id: task.id) }
+    }
+
+    /// Completing this task should ask whether its open sub-tasks are done too.
+    func asksAboutSubTasks(_ task: TaskItem) -> Bool {
+        !task.isCompleted && (subTaskProgress(of: task.id)?.open ?? 0) > 0
+    }
+
+    func complete(_ task: TaskItem, includingSubTasks: Bool) {
+        perform { try store.complete(taskId: task.id, includingSubTasks: includingSubTasks) }
+    }
+
+    func subTasks(of taskId: String) -> [TaskItem] {
+        _ = revision
+        return (try? store.subTasks(of: taskId)) ?? []
+    }
+
+    func subTaskProgress(of taskId: String) -> SubTaskProgress? {
+        _ = revision
+        return try? store.subTaskProgress(of: taskId)
+    }
+
+    /// Reads the text as quick add does, but files the sub-task in its parent's category.
+    func addSubTask(_ text: String, to parentId: String) {
+        let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return }
+        let draft = preview(title) ?? TaskDraft(title: title)
+        // Text that was all date, such as "tomorrow", leaves no title, which the server refuses.
+        guard !draft.title.isEmpty else { return }
+        perform { try store.addSubTask(draft, to: parentId) }
     }
 
     func edit(_ taskId: String, _ edit: TaskEdit) {
@@ -531,7 +560,7 @@ final class AppModel {
         selection = nil
         perform {
             for id in ids {
-                try store.delete(.task, id: id)
+                try store.deleteTask(id: id)
             }
         }
     }
@@ -609,8 +638,9 @@ final class AppModel {
         (try? store.search(query)) ?? []
     }
 
-    func openTasks(in category: CategoryItem) -> [TaskItem] {
-        (try? store.openTasks(inCategory: category.id)) ?? []
+    func openTasks(in category: CategoryItem) -> [NestedTask] {
+        _ = revision
+        return (try? store.nestedOpenTasks(inCategory: category.id)) ?? []
     }
 
     /// Writes locally, shows the result straight away, then syncs it.

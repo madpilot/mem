@@ -12,7 +12,13 @@ struct TaskRow: View {
     /// The tasks in this row's section, in the order shown. Rows in a list can be dragged to
     /// reorder them; a row without one, such as a search result, can't.
     var list: [TaskItem] = []
+    /// Indented beneath its parent, which names it, so the row doesn't.
+    var isNested = false
+    var progress: SubTaskProgress? = nil
+    /// Set where the row's sub-tasks can be hidden: whether they are, and how to flip it.
+    var collapse: SubTaskCollapse? = nil
     @State private var scheduling = false
+    @State private var askingAboutSubTasks = false
     @State private var height: CGFloat = 52
     @State private var choosingDeadline = false
 
@@ -24,7 +30,7 @@ struct TaskRow: View {
                 SelectCircle(isSelected: isSelected)
             } else {
                 CheckCircle(priority: task.priority, isCompleted: task.isCompleted) {
-                    model.toggle(task)
+                    toggle()
                 }
                 .labelStyle(.iconOnly)
             }
@@ -40,8 +46,24 @@ struct TaskRow: View {
                 }
                 details
             }
+            if let collapse {
+                Spacer(minLength: 0)
+                Button(
+                    collapse.isCollapsed ? "Show Sub-tasks" : "Hide Sub-tasks",
+                    systemImage: "chevron.down"
+                ) {
+                    withAnimation { collapse.toggle() }
+                }
+                .labelStyle(.iconOnly)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .rotationEffect(.degrees(collapse.isCollapsed ? -90 : 0))
+                .buttonStyle(.plain)
+                .padding(.top, 3)
+            }
         }
         .padding(.vertical, 4)
+        .padding(.leading, isNested ? 34 : 0)
         .contentShape(.rect)
         .onTapGesture {
             if selecting {
@@ -57,8 +79,8 @@ struct TaskRow: View {
         }
         .listRowBackground(
             DropLines(
-                above: model.taskDrag?.lineAbove == task.id ? 0 : nil,
-                below: model.taskDrag?.lineBelow == task.id ? 0 : nil,
+                above: model.taskDrag?.lineAbove == task.id ? lineDepth : nil,
+                below: model.taskDrag?.lineBelow == task.id ? lineDepth : nil,
                 background: isSelected ? Color(.systemGray5) : Color(.systemBackground))
         )
         .modifier(
@@ -70,7 +92,7 @@ struct TaskRow: View {
         .swipeActions(edge: .leading) {
             if !selecting {
                 Button(task.isCompleted ? "Not Done" : "Done", systemImage: "checkmark") {
-                    model.toggle(task)
+                    toggle()
                 }
                 .labelStyle(.iconOnly)
                 .tint(Theme.today)
@@ -91,6 +113,7 @@ struct TaskRow: View {
                 menu
             }
         }
+        .subTaskCompletion(task, isPresented: $askingAboutSubTasks)
         .sheet(isPresented: $scheduling) {
             ScheduleSheet(title: "Do Date", date: task.doDate) { date in
                 model.edit(task.id, .doDate(date))
@@ -100,6 +123,16 @@ struct TaskRow: View {
             ScheduleSheet(title: "Deadline", date: task.deadline) { date in
                 model.edit(task.id, .deadline(date))
             }
+        }
+    }
+
+    private var lineDepth: Int { isNested ? 1 : 0 }
+
+    private func toggle() {
+        if model.asksAboutSubTasks(task) {
+            askingAboutSubTasks = true
+        } else {
+            model.toggle(task)
         }
     }
 
@@ -124,8 +157,15 @@ struct TaskRow: View {
     private var details: some View {
         let hasAlarm = model.alarmedTaskIds.contains(task.id)
         let doDate = hidesDoDate ? nil : task.doDate
-        if doDate != nil || task.deadline != nil || hasAlarm || category != nil {
+        let parent = isNested ? nil : task.parentTaskId.flatMap { model.task(id: $0) }
+        if doDate != nil || task.deadline != nil || hasAlarm || category != nil
+            || progress != nil || parent != nil
+        {
             HStack(spacing: 6) {
+                if let progress {
+                    Label("\(progress.done)/\(progress.total)", systemImage: "list.bullet.indent")
+                        .accessibilityLabel("\(progress.done) of \(progress.total) sub-tasks done")
+                }
                 if let doDate {
                     Label(TaskDateText.describe(doDate), systemImage: "calendar")
                         .foregroundStyle(TaskDateText.tone(doDate).color)
@@ -137,6 +177,11 @@ struct TaskRow: View {
                 if hasAlarm {
                     Image(systemName: "alarm")
                         .accessibilityLabel("Has an alarm")
+                }
+                if let parent {
+                    Label(parent.title, systemImage: "arrow.turn.left.up")
+                        .lineLimit(1)
+                        .accessibilityLabel("Sub-task of \(parent.title)")
                 }
                 Spacer(minLength: 8)
                 if let category {
@@ -292,6 +337,36 @@ struct CompactLabelStyle: LabelStyle {
         HStack(spacing: 3) {
             configuration.icon
             configuration.title
+        }
+    }
+}
+
+/// Whether a parent row's sub-tasks are hidden, and how to flip it.
+struct SubTaskCollapse {
+    let isCollapsed: Bool
+    let toggle: () -> Void
+}
+
+extension View {
+    /// Asks whether completing a task with open sub-tasks completes them too.
+    func subTaskCompletion(_ task: TaskItem, isPresented: Binding<Bool>) -> some View {
+        modifier(SubTaskCompletion(task: task, isPresented: isPresented))
+    }
+}
+
+private struct SubTaskCompletion: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let task: TaskItem
+    @Binding var isPresented: Bool
+
+    func body(content: Content) -> some View {
+        let open = model.subTaskProgress(of: task.id)?.open ?? 0
+        content.confirmationDialog(
+            open == 1 ? "Complete its sub-task too?" : "Complete its \(open) sub-tasks too?",
+            isPresented: $isPresented, titleVisibility: .visible
+        ) {
+            Button("Complete All") { model.complete(task, includingSubTasks: true) }
+            Button("Only This Task") { model.complete(task, includingSubTasks: false) }
         }
     }
 }
