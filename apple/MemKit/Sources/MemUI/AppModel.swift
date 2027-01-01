@@ -90,6 +90,8 @@ public final class AppModel {
     var selectsByTapping = false
     /// Where Shift-click ranges and the arrow keys start from, in the split layout.
     var selectionAnchor: String?
+    /// The far end of a range grown with Shift and the arrow keys.
+    var selectionEnd: String?
     /// The split layout's list, its tasks as shown, for Shift-click ranges and the arrow keys.
     var visibleOrder: [String] = []
     /// What the split layout's sidebar has chosen.
@@ -103,12 +105,19 @@ public final class AppModel {
     var searchRequests = 0
     /// A menu command asked to delete the picked tasks, waiting for the confirmation.
     var confirmingDelete = false
-    /// A menu command asked for a category or priority for the picked tasks.
+    /// A menu command or key asked for a category, priority or do date for the picked tasks.
     var choosing: TaskChooser?
+    /// Bumped to open the shown list's own "Add task" row, for the A key.
+    var addInListRequests = 0
+    /// Asks Upcoming to move a week on or back, for Shift and an arrow key.
+    var weekStep: WeekStep?
+    /// The list of keyboard shortcuts is showing.
+    var showingShortcuts = false
 
     enum TaskChooser: String, Identifiable {
         case category
         case priority
+        case doDate
 
         var id: String { rawValue }
     }
@@ -128,6 +137,12 @@ public final class AppModel {
 
     struct EditingTask: Identifiable {
         var id: String
+    }
+
+    /// One request to move Upcoming, told apart from the last so the same step can repeat.
+    struct WeekStep: Equatable {
+        let weeks: Int
+        let id = UUID()
     }
 
     /// The task quick add last added, confirmed in a toast.
@@ -715,6 +730,28 @@ public final class AppModel {
         show(picked)
     }
 
+    /// Grows or shrinks the picked range, for Shift and an arrow key.
+    func extend(_ offset: Int) {
+        var picked = picked
+        picked.extend(offset, in: visibleOrder)
+        show(picked)
+    }
+
+    /// Starts picking several tasks with the open one, or adds the task the keys are on to those
+    /// picked, or takes it out, for X.
+    func togglePickedAtAnchor() {
+        if selection == nil, let id = editing?.id {
+            // One picked task is shown open, so the open task becomes a bulk selection of one.
+            editing = nil
+            selection = [id]
+            selectionAnchor = id
+            selectionEnd = nil
+            selectsByTapping = false
+        } else if let anchor = selectionAnchor {
+            click(anchor, .toggle)
+        }
+    }
+
     /// Opens the task the arrow keys last left on, for Return once the inspector is closed.
     func openAnchor() {
         guard editing == nil, selection == nil, let selectionAnchor,
@@ -725,6 +762,7 @@ public final class AppModel {
 
     /// Steps back from picking: drops a bulk selection, or closes the open task.
     func deselect() {
+        selectionEnd = nil
         if selection != nil {
             selection = nil
         } else {
@@ -744,12 +782,13 @@ public final class AppModel {
     private var picked: ListSelection {
         ListSelection(
             ids: selection ?? Set(editing.map { [$0.id] } ?? []),
-            anchor: selectionAnchor ?? editing?.id)
+            anchor: selectionAnchor ?? editing?.id, end: selectionEnd)
     }
 
     /// One task opens in the inspector; several are a bulk selection, which closes it.
     private func show(_ picked: ListSelection) {
         selectionAnchor = picked.anchor
+        selectionEnd = picked.end
         selectsByTapping = false
         if let single = picked.single {
             selection = nil

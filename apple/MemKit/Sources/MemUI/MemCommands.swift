@@ -4,8 +4,9 @@ import SwiftUI
 /// The menu bar on the Mac and the iPad, which also lists the shortcuts while Command is held.
 /// The task commands act on the picked tasks, or the one open.
 ///
-/// Return, Escape, Delete and the arrow keys aren't here: a menu item would take them from the
-/// text fields. The split layout's list handles them instead.
+/// Return, Escape, Delete, the arrow keys and the single-letter keys aren't here: a menu item
+/// would take them from the text fields. The split layout's list handles them instead, and
+/// Keyboard Shortcuts in the Help menu lists them.
 public struct MemCommands: Commands {
     let model: AppModel
 
@@ -20,6 +21,9 @@ public struct MemCommands: Commands {
             Button("New Task") { model.adding = true }
                 .keyboardShortcut("n")
                 .disabled(!isSignedIn)
+            Button("Sync Now") { Task { await model.sync() } }
+                .keyboardShortcut("s")
+                .disabled(!isSignedIn || !model.canSync || model.isSyncing)
         }
         // Replaces Find and the spelling menus, whose Command-F would win over this one. Text
         // fields keep spelling in their own right-click menu.
@@ -55,6 +59,11 @@ public struct MemCommands: Commands {
             Button("Delete…") { model.confirmingDelete = true }
                 .keyboardShortcut(.delete)
                 .disabled(!hasTargets)
+        }
+        CommandGroup(after: .help) {
+            Button("Keyboard Shortcuts") { model.showingShortcuts = true }
+                .keyboardShortcut("/")
+                .disabled(!isSignedIn)
         }
     }
 }
