@@ -222,7 +222,7 @@ struct TaskDetailView: View {
     private func reminderRow(_ alarm: AlarmItem) -> some View {
         DetailRow(icon: alarm.isPriority ? "alarm.waves.left.and.right" : "alarm") {
             HStack {
-                Text(AlarmText.describe(alarm.trigger))
+                Text(model.describe(alarm.trigger))
                 if alarm.isPriority {
                     Text("Priority")
                         .font(.caption)

@@ -220,7 +220,7 @@ struct AddTaskView: View {
                     Button(role: .destructive) {
                         reminders.removeAll { $0.id == reminder.id }
                     } label: {
-                        Label(AlarmText.describe(reminder.trigger), systemImage: "minus.circle")
+                        Label(model.describe(reminder.trigger), systemImage: "minus.circle")
                     }
                 }
                 Button("Add Reminder", systemImage: "plus") { addingReminder = true }

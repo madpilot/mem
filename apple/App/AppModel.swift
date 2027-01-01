@@ -25,6 +25,8 @@ final class AppModel {
     /// Open tasks in each category, by category ID.
     private(set) var counts: [String: Int] = [:]
     private(set) var alarmedTaskIds: Set<String> = []
+    /// Saved places for location reminders, by name.
+    private(set) var places: [PlaceItem] = []
     private(set) var isSyncing = false
     /// Something the user should know about, such as the server being unreachable.
     var notice: String?
@@ -285,6 +287,7 @@ final class AppModel {
             upcoming = try store.upcoming()
             counts = try store.openTaskCounts()
             alarmedTaskIds = try store.alarmedTaskIds()
+            places = try store.places()
             let alarms = phase == .signedIn ? try store.upcomingAlarms() : []
             notifications?.schedule(alarms)
         } catch {
@@ -415,6 +418,30 @@ final class AppModel {
 
     func addAlarm(to taskId: String, trigger: AlarmItem.Trigger, isPriority: Bool) {
         perform { try store.addAlarm(taskId: taskId, trigger: trigger, isPriority: isPriority) }
+    }
+
+    /// Saves a place for a location reminder and returns its ID, or `nil` if the write failed.
+    func addPlace(
+        name: String, address: String?, latitude: Double, longitude: Double
+    ) -> String? {
+        var id: String?
+        perform {
+            // About a city block: big enough for GPS drift, small enough to mean "here".
+            id = try store.addPlace(
+                name: name, address: address, latitude: latitude, longitude: longitude,
+                radiusM: 150)
+        }
+        return id
+    }
+
+    /// How a reminder reads, naming its place for a location reminder.
+    func describe(_ trigger: AlarmItem.Trigger) -> String {
+        if case .location(let placeId, let onArrival) = trigger,
+            let place = places.first(where: { $0.id == placeId })
+        {
+            return onArrival ? "Arriving at \(place.name)" : "Leaving \(place.name)"
+        }
+        return AlarmText.describe(trigger)
     }
 
     func deleteAlarm(_ alarm: AlarmItem) {
