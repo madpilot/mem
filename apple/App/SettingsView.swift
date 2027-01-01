@@ -12,13 +12,25 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Account") {
+            Section {
                 LabeledContent("Server", value: Preferences.shared.server?.host() ?? "None")
                 Button {
                     Task { await model.sync() }
                 } label: {
-                    HStack {
-                        Text("Sync Now")
+                    HStack(spacing: 14) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .foregroundStyle(Theme.accent)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Sync")
+                                .foregroundStyle(Color.primary)
+                            // Redrawn each minute so "1 minute ago" doesn't go stale while the
+                            // screen is open.
+                            TimelineView(.periodic(from: .now, by: 60)) { context in
+                                Text(Self.lastSync(model.lastSyncedAt, now: context.date))
+                                    .font(.footnote)
+                                    .foregroundStyle(Color.secondary)
+                            }
+                        }
                         Spacer()
                         if model.isSyncing {
                             ProgressView()
@@ -26,6 +38,8 @@ struct SettingsView: View {
                     }
                 }
                 .disabled(model.isSyncing)
+            } header: {
+                Text("Account")
             }
 
             Section("Appearance") {
@@ -120,6 +134,15 @@ struct SettingsView: View {
         if let url = URL(string: address) {
             openURL(url)
         }
+    }
+
+    private static func lastSync(_ date: Date?, now: Date) -> String {
+        guard let date else { return "Not synced yet" }
+        if now.timeIntervalSince(date) < 60 {
+            return "Last successful sync: just now"
+        }
+        let relative = date.formatted(.relative(presentation: .numeric, unitsStyle: .wide))
+        return "Last successful sync: \(relative)"
     }
 
     private static var version: String {

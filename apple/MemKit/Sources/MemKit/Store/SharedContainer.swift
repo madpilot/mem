@@ -59,6 +59,12 @@ public struct Preferences: @unchecked Sendable {
         defaults.set(timeZone.identifier, forKey: "declinedTimeZone")
     }
 
+    /// When a sync last reached the server.
+    public var lastSyncedAt: Date? {
+        get { defaults.object(forKey: "lastSyncedAt") as? Date }
+        nonmutating set { defaults.set(newValue, forKey: "lastSyncedAt") }
+    }
+
     /// This install's HLC node ID. Fixed for the life of the install, so two devices never share
     /// one and their stamps never tie.
     public var nodeId: String {

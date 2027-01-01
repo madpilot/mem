@@ -274,6 +274,7 @@ final class AppModel {
             try await syncRetryingUnauthorized(engine)
             notice = nil
             succeeded = true
+            preferences.lastSyncedAt = Date()
         } catch SyncError.unauthorized {
             signOut()
             notice = "Your session ended. Sign in again."
@@ -441,6 +442,11 @@ final class AppModel {
     static var deviceTimeZone: TimeZone {
         NSTimeZone.resetSystemTimeZone()
         return NSTimeZone.system
+    }
+
+    var lastSyncedAt: Date? {
+        _ = revision
+        return preferences.lastSyncedAt
     }
 
     var timeZone: TimeZone {
