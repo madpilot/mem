@@ -148,7 +148,7 @@ struct TodayWidgetView: View {
                 .font(.subheadline)
             }
             ForEach(snapshot.tasks.prefix(count)) { task in
-                WidgetTaskRow(task: task, compact: family == .systemSmall)
+                WidgetTaskRow(task: task, glanceable: family == .systemSmall)
             }
             if snapshot.tasks.count > count {
                 Text("\(snapshot.tasks.count - count) more")
@@ -186,24 +186,27 @@ struct TodayWidgetView: View {
 /// A task with a checkbox that completes it.
 struct WidgetTaskRow: View {
     let task: WidgetTask
-    let compact: Bool
+    /// For the small widget, which CarPlay shows too. WidgetKit doesn't tell a widget it's in the
+    /// car, so the small size is always drawn to be read at a glance: larger text and a bigger
+    /// target, at the cost of fewer rows on the home screen.
+    let glanceable: Bool
 
     var body: some View {
-        HStack(spacing: compact ? 6 : 10) {
+        HStack(spacing: glanceable ? 8 : 10) {
             Button(intent: CompleteTaskIntent(taskId: task.id)) {
                 let color = WidgetPriority.color(task.priority)
                 Circle()
                     .strokeBorder(color, lineWidth: 1.5)
                     .background(Circle().fill(color.opacity(0.12)))
-                    .frame(width: compact ? 14 : 20, height: compact ? 14 : 20)
+                    .frame(width: 20, height: 20)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Mark \(task.title) as done")
             Text(task.title)
-                .font(compact ? .caption : .subheadline)
+                .font(glanceable ? .body.weight(.medium) : .subheadline)
                 .lineLimit(1)
             Spacer(minLength: 0)
-            if task.overdue, !compact {
+            if task.overdue, !glanceable {
                 Text("Overdue").font(.caption2).foregroundStyle(.red)
             }
         }

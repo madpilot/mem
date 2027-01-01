@@ -51,7 +51,7 @@ the `au.id.eftos.myles.mem://add` URL.
 | --- | --- | --- |
 | `systemLarge` | Today's date and up to nine tasks, each with a completion checkbox | iPhone home screen |
 | `systemMedium` (wide) | Today's date and the top three tasks, each with a completion checkbox | iPhone home screen |
-| `systemSmall` | The count of open Today tasks and the top three, with checkboxes | iPhone home screen, StandBy, CarPlay |
+| `systemSmall` | The count of open Today tasks and the top three in large text, with checkboxes | iPhone home screen, StandBy, CarPlay |
 
 - All read from the App Group store and don't make network calls.
 - Timelines reload after every local write or sync, on Focus changes, and at local midnight.
@@ -71,7 +71,8 @@ appears on the CarPlay widget screen. That needs no CarPlay entitlement and no C
   categories in the car.
 - On touchscreen cars, CarPlay widgets can be interactive. Reports of some third-party widgets not
   responding in the car mean the checkbox needs testing in a real car before it's relied on.
-- The small layout uses large text and a short list, because it's read while driving.
+- The small layout uses large text and a short list, because it's read while driving. WidgetKit
+  doesn't tell a widget it's in the car, so the small size looks the same on the home screen.
 
 Rejected: a full CarPlay app. Apple grants the CarPlay entitlement only to certain categories,
 such as navigation, audio, messaging and driving-related tasks, and a general todo app doesn't
