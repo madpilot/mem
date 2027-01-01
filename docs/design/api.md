@@ -79,6 +79,13 @@ A server response that doesn't validate against the document fails the contract 
 | `PATCH /v1/focus-profiles/{id}` | `categories:write` | Rename, change hidden categories or the notify setting |
 | `DELETE /v1/focus-profiles/{id}` | `categories:write` | Delete a profile. A Focus linked to it stops hiding anything. |
 
+`GET /v1/tasks` lists open tasks by priority, then position. Completed tasks come most recently
+completed first, which suits the Logbook. Neither list is in category tree order; only Today is.
+
+`POST /v1/tasks` with raw input parses it straight away, using `inputAt` as now and `inputTz` as the
+time zone, so the task comes back with `needsParse: false`. If the text is only tokens, the raw text
+stays as the title rather than leaving it empty.
+
 Task fields include `recurrenceRule` and `recurrenceBasis` from the start, always `null` in v1, so
 adding recurrence later doesn't change the shape of the API.
 

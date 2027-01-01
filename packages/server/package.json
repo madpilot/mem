@@ -11,12 +11,13 @@
     "start": "pnpm build && node --env-file=../../.dev/app.env dist/bin/serve.js",
     "bootstrap-owner": "pnpm build && node --env-file=../../.dev/app.env dist/bin/bootstrap-owner.js",
     "passkeys": "pnpm build && node --env-file=../../.dev/app.env dist/bin/passkeys.js",
-    "generate": "openapi-typescript ../api-spec/openapi.yaml --output src/api/generated/schema.ts"
+    "generate": "openapi-typescript ../api-spec/openapi.yaml --default-non-nullable=false --output src/api/generated/schema.ts"
   },
   "dependencies": {
     "@fastify/formbody": "9.0.2",
     "@fastify/middie": "9.4.1",
     "@mem/api-spec": "workspace:*",
+    "@mem/parser": "workspace:*",
     "@node-rs/argon2": "2.2.2",
     "@simplewebauthn/server": "14.2.1",
     "fastify": "5.12.10",

@@ -26,8 +26,9 @@ jobs:
           pnpm generate
           git diff --exit-code
       - run: pnpm format:check
-      - run: pnpm lint
+      # Built before lint, because type-aware lint rules read workspace packages' built types.
       - run: pnpm build
+      - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm audit --audit-level high

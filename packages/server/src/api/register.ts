@@ -9,6 +9,7 @@ import type { Database } from '../db/schema.js';
 import { HybridClock } from '../sync/hlc.js';
 import { Authenticator } from './authenticate.js';
 import { CategoryService } from './categories.js';
+import { TaskService } from './tasks.js';
 import { sendProblem } from './problem.js';
 
 export type ApiDependencies = {
@@ -39,6 +40,7 @@ export const registerApi = async (app: FastifyInstance, deps: ApiDependencies): 
   });
   const hlc = new HybridClock(SERVER_NODE, deps.clock);
   const categories = new CategoryService(deps.db, authenticator, hlc);
+  const tasks = new TaskService(deps.db, authenticator, hlc, deps.clock);
 
   // Operations not listed here answer 501 until their slice lands.
   const serviceHandlers = {
@@ -46,6 +48,14 @@ export const registerApi = async (app: FastifyInstance, deps: ApiDependencies): 
     createCategory: categories.createCategory.bind(categories),
     updateCategory: categories.updateCategory.bind(categories),
     deleteCategory: categories.deleteCategory.bind(categories),
+    getToday: tasks.getToday.bind(tasks),
+    listTasks: tasks.listTasks.bind(tasks),
+    getTask: tasks.getTask.bind(tasks),
+    createTask: tasks.createTask.bind(tasks),
+    updateTask: tasks.updateTask.bind(tasks),
+    completeTask: tasks.completeTask.bind(tasks),
+    reopenTask: tasks.reopenTask.bind(tasks),
+    deleteTask: tasks.deleteTask.bind(tasks),
   };
 
   await app.register(async (api) => {
