@@ -127,10 +127,8 @@ private struct TabLayout: View {
         // An overlay, not a safe-area inset: the floating tab bar isn't part of the TabView's
         // safe area, so an inset lands on top of it.
         .overlay(alignment: .bottom) {
-            if let notice = model.notice {
-                NoticeBanner(text: notice)
-                    .padding(.bottom, 140)
-            }
+            Banners()
+                .padding(.bottom, 140)
         }
         .overlay(alignment: .bottomTrailing) {
             if model.selection == nil {
@@ -157,6 +155,50 @@ enum RootTab: Hashable {
     case today
     case upcoming
     case browse
+}
+
+/// The notice and the Undo banner, stacked, for the bottom of either layout.
+struct Banners: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if let notice = model.notice {
+                NoticeBanner(text: notice)
+            }
+            if let offer = model.undoOffer {
+                UndoBanner(offer: offer)
+            }
+        }
+        .animation(.spring(duration: 0.3), value: model.undoOffer)
+    }
+}
+
+/// "Task deleted" with an Undo button, gone after a few seconds.
+struct UndoBanner: View {
+    @Environment(AppModel.self) private var model
+    let offer: AppModel.UndoOffer
+
+    var body: some View {
+        HStack {
+            Text(offer.message)
+                .font(.footnote)
+            Spacer()
+            Button("Undo", action: model.undoDelete)
+                .font(.footnote.weight(.semibold))
+                .tint(Theme.accent)
+        }
+        .padding(12)
+        .background(.thinMaterial, in: .rect(cornerRadius: 12))
+        .padding(.horizontal)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .task(id: offer.id) {
+            try? await Task.sleep(for: .seconds(AppModel.undoWindow))
+            if model.undoOffer == offer {
+                model.undoOffer = nil
+            }
+        }
+    }
 }
 
 struct NoticeBanner: View {

@@ -37,6 +37,20 @@ public final class AppModel {
     private(set) var syncError: String?
     /// Something the user should know about, such as the server being unreachable.
     var notice: String?
+    /// The last delete, while it can still be undone.
+    var undoOffer: UndoOffer?
+
+    /// A delete shown in a banner with an Undo button.
+    struct UndoOffer: Identifiable, Equatable {
+        let id = UUID()
+        let message: String
+        let change: UndoableChange
+    }
+
+    /// How long the Undo button shows. The delete syncs a little later, so a tap at the last
+    /// moment still lands before the server has it.
+    static let undoWindow: TimeInterval = 5
+    private static let undoGrace: TimeInterval = 3
     /// The alarm whose notification asked for a custom snooze time.
     var customSnooze: CustomSnooze?
 
@@ -495,7 +509,7 @@ public final class AppModel {
     }
 
     func delete(_ task: TaskItem) {
-        perform { try store.deleteTask(id: task.id) }
+        undoably("Task deleted") { try store.deleteTask(id: task.id) }
     }
 
     /// Completing this task should ask whether its open sub-tasks are done too.
@@ -699,10 +713,36 @@ public final class AppModel {
         let ids = targetTaskIds
         selection = nil
         editing = nil
-        perform {
+        let message = ids.count == 1 ? "Task deleted" : "\(ids.count) tasks deleted"
+        undoably(message) {
             for id in ids {
                 try store.deleteTask(id: id)
             }
+        }
+    }
+
+    /// Takes back the delete the banner offers.
+    func undoDelete() {
+        guard let offer = undoOffer else { return }
+        undoOffer = nil
+        perform {
+            if try !store.undo(offer.change) {
+                notice = "It's already synced, so it can't be undone."
+            }
+        }
+    }
+
+    /// Deletes so it can be undone from a banner. The delete shows at once but is held back from
+    /// the server until the banner has gone, then synced.
+    private func undoably(_ message: String, _ delete: () throws -> Void) {
+        let holdUntil = Date().addingTimeInterval(Self.undoWindow + Self.undoGrace)
+        var change: UndoableChange?
+        perform { change = try store.undoable(holdUntil: holdUntil, delete) }
+        guard let change else { return }
+        undoOffer = UndoOffer(message: message, change: change)
+        Task {
+            try? await Task.sleep(until: .now + .seconds(holdUntil.timeIntervalSinceNow + 0.5))
+            await sync()
         }
     }
 
@@ -754,7 +794,8 @@ public final class AppModel {
     }
 
     func deleteCategory(_ id: String) {
-        perform { try store.deleteCategory(id: id) }
+        let name = categories[id]?.name ?? "Category"
+        undoably("\(name) deleted") { try store.deleteCategory(id: id) }
     }
 
     /// Asks to confirm deleting a category. The Inbox can't be deleted, so it's ignored.

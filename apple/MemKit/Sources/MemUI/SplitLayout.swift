@@ -78,11 +78,9 @@ struct SplitLayout: View {
         }
         .tint(Theme.accent)
         .overlay(alignment: .bottom) {
-            if let notice = model.notice {
-                NoticeBanner(text: notice)
-                    .frame(maxWidth: 480)
-                    .padding(.bottom, 20)
-            }
+            Banners()
+                .frame(maxWidth: 480)
+                .padding(.bottom, 20)
         }
     }
 
