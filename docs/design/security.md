@@ -110,6 +110,12 @@ anyone can register a client, and the rules below limit what one can do:
   links would need an associated domain compiled into the app, which a self-hosted server can't
   provide.
 - The account settings page lists active grants per client and can revoke them.
+  - A grant's "last used" is when it was last issued a token. Clients refresh at least every 15
+    minutes while in use, so that's as precise as it needs to be, without a write on every request.
+  - Revoking a grant deletes its tokens and its push devices, and records `grant.revoked`. Its
+    sockets close at their next ping.
+  - The audit log also shows failed sign-ins that never reached an account. There's one account, so
+    they were all attempts on it.
 
 ### Scopes
 

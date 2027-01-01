@@ -9,6 +9,7 @@ import { RequestLimiter } from '../auth/request-limiter.js';
 import type { Database } from '../db/schema.js';
 import type { WebSessions } from '../auth/web-session.js';
 import { HybridClock } from '../sync/hlc.js';
+import { AccountService } from './account.js';
 import { Authenticator } from './authenticate.js';
 import { AlarmService } from './alarms.js';
 import { CategoryService } from './categories.js';
@@ -64,6 +65,7 @@ export const registerApi = async (app: FastifyInstance, deps: ApiDependencies): 
   const sync = new SyncService(deps.db, authenticator, hlc, deps.clock);
   const stream = new ChangeStream(deps.db, authenticator, deps.changes, deps.stream);
   const devices = new DeviceService(deps.db, authenticator);
+  const account = new AccountService(deps.db, authenticator, deps.provider, deps.clock);
 
   // Operations not listed here answer 501 until their slice lands.
   const serviceHandlers = {
@@ -96,6 +98,9 @@ export const registerApi = async (app: FastifyInstance, deps: ApiDependencies): 
     streamChanges: stream.refuseHttp.bind(stream),
     registerDevice: devices.registerDevice.bind(devices),
     unregisterDevice: devices.unregisterDevice.bind(devices),
+    listGrants: account.listGrants.bind(account),
+    revokeGrant: account.revokeGrant.bind(account),
+    listAuditEvents: account.listAuditEvents.bind(account),
   };
 
   await app.register(async (api) => {

@@ -123,7 +123,7 @@ const tooManyAttempts = (seconds: number): string => {
   return `Too many failed sign-ins. Try again in ${wait}.`;
 };
 
-const originOf = (request: FastifyRequest): RequestOrigin => ({
+export const originOf = (request: FastifyRequest): RequestOrigin => ({
   ip: normaliseIp(request.ip),
   userAgent: request.headers['user-agent'] ?? null,
 });
