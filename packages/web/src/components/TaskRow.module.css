@@ -208,3 +208,30 @@
 .flag3 {
   color: var(--priority-3);
 }
+
+.row[draggable='true'] {
+  position: relative;
+}
+
+.dragging {
+  opacity: 0.4;
+}
+
+.dropAbove::before,
+.dropBelow::after {
+  position: absolute;
+  right: 10px;
+  left: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  content: '';
+}
+
+.dropAbove::before {
+  top: -1px;
+}
+
+.dropBelow::after {
+  bottom: -1px;
+}

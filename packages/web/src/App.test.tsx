@@ -1,6 +1,6 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, SignedOutError } from './api.js';
 import type {
   AuditEvent,
@@ -776,6 +776,74 @@ describe('App', () => {
       expect(screen.queryByText('Call Sam')).toBeNull();
       await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
       expect(await screen.findByText('Call Sam')).toBeDefined();
+    });
+  });
+
+  describe('dragging a task', () => {
+    let tasks: Array<Task>;
+
+    beforeEach(() => {
+      // In the server's order: by priority, then position.
+      tasks = [
+        buildTask({ title: 'Pay the rates', categoryId: inbox.id, position: 'a0', priority: 1 }),
+        buildTask({ title: 'Buy milk', categoryId: inbox.id, position: 'a0' }),
+        buildTask({ title: 'Call Sam', categoryId: inbox.id, position: 'a1' }),
+        buildTask({ title: 'Fix the gate', categoryId: inbox.id, position: 'a2' }),
+      ];
+      api.tasks = tasks;
+    });
+
+    /** jsdom lays nothing out, so each row gets a 40-pixel slot in list order. */
+    const layOut = () => {
+      const rows = [...document.querySelectorAll<HTMLElement>('main li[data-task-id]')];
+      rows.forEach((row, index) => {
+        vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({
+          top: index * 40,
+          height: 40,
+        } as DOMRect);
+      });
+      return rows;
+    };
+    const rowOf = (title: string) => screen.getByText(title).closest('li') ?? document.body;
+    const dragOver = (row: HTMLElement, clientY: number) =>
+      fireEvent(row, new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY }));
+
+    it('moves the task to where it’s dropped among its group', async () => {
+      subject('/inbox');
+      await screen.findByText('Fix the gate');
+      layOut();
+
+      fireEvent.dragStart(rowOf('Fix the gate'), {
+        dataTransfer: { setData: () => undefined, effectAllowed: 'all' },
+      });
+      // Between Buy milk and Call Sam, which are the second and third rows after Pay the rates.
+      dragOver(rowOf('Call Sam'), 75);
+      fireEvent(rowOf('Call Sam'), new MouseEvent('drop', { bubbles: true, cancelable: true }));
+
+      await waitFor(() => {
+        expect(api.patches).toHaveLength(1);
+      });
+      const position = api.patches[0]?.position ?? '';
+      expect(position > 'a0' && position < 'a1').toBe(true);
+    });
+
+    it('refuses a drop among another priority’s tasks', async () => {
+      subject('/inbox');
+      await screen.findByText('Fix the gate');
+      layOut();
+
+      fireEvent.dragStart(rowOf('Fix the gate'), {
+        dataTransfer: { setData: () => undefined, effectAllowed: 'all' },
+      });
+      const allowed = dragOver(rowOf('Pay the rates'), 5);
+      fireEvent(
+        rowOf('Pay the rates'),
+        new MouseEvent('drop', { bubbles: true, cancelable: true }),
+      );
+
+      // An event whose default wasn't prevented tells the browser it can't land there.
+      expect(allowed).toBe(true);
+      expect(api.patches).toEqual([]);
     });
   });
 

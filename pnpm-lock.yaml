@@ -179,6 +179,10 @@ importers:
         version: 2.9.1
 
   packages/web:
+    dependencies:
+      fractional-indexing:
+        specifier: 4.0.0
+        version: 4.0.0
     devDependencies:
       '@faker-js/faker':
         specifier: 10.6.0
