@@ -4,7 +4,7 @@ import Foundation
 /// location in the App Group container.
 // UserDefaults is documented as thread-safe, but isn't marked Sendable in the SDK.
 public struct Preferences: @unchecked Sendable {
-    public static let appGroup = "group.com.madpilot.mem"
+    public static let appGroup = "group.au.id.eftos.myles.mem"
 
     public let defaults: UserDefaults
 
@@ -23,6 +23,46 @@ public struct Preferences: @unchecked Sendable {
     public var deviceId: String? {
         get { defaults.string(forKey: "deviceId") }
         nonmutating set { defaults.set(newValue, forKey: "deviceId") }
+    }
+
+    /// The time zone mem works in: what "today" means, and when floating reminders fire. The
+    /// widget reads it too, so it lives here rather than in the app's own defaults.
+    public var timeZone: TimeZone {
+        defaults.string(forKey: "timeZone").flatMap(TimeZone.init(identifier:)) ?? .current
+    }
+
+    /// Chooses the time zone, and forgets a zone turned down earlier so moving back there asks
+    /// again.
+    public func setTimeZone(_ timeZone: TimeZone) {
+        defaults.set(timeZone.identifier, forKey: "timeZone")
+        defaults.removeObject(forKey: "declinedTimeZone")
+    }
+
+    /// Holds on to the phone's zone the first time, so that travelling later asks before
+    /// switching, rather than moving every floating reminder silently.
+    public func adoptTimeZoneIfUnset(_ device: TimeZone) {
+        if defaults.string(forKey: "timeZone") == nil {
+            defaults.set(device.identifier, forKey: "timeZone")
+        }
+    }
+
+    /// The phone's zone, when it differs from the chosen one and hasn't been turned down.
+    public func suggestedTimeZone(device: TimeZone) -> TimeZone? {
+        guard device.identifier != timeZone.identifier,
+            device.identifier != defaults.string(forKey: "declinedTimeZone")
+        else { return nil }
+        return device
+    }
+
+    /// Keeps the chosen zone, and stops asking about this one until the phone moves again.
+    public func declineTimeZone(_ timeZone: TimeZone) {
+        defaults.set(timeZone.identifier, forKey: "declinedTimeZone")
+    }
+
+    /// When a sync last reached the server.
+    public var lastSyncedAt: Date? {
+        get { defaults.object(forKey: "lastSyncedAt") as? Date }
+        nonmutating set { defaults.set(newValue, forKey: "lastSyncedAt") }
     }
 
     /// This install's HLC node ID. Fixed for the life of the install, so two devices never share

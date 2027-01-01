@@ -4,7 +4,7 @@
 
 [`packages/api-spec/openapi.yaml`](../../packages/api-spec/openapi.yaml) is the contract. Write it by hand, then generate from it:
 
-- The TypeScript client (`packages/client-ts`), used by the web app, Electron, the CLI and MCP.
+- The TypeScript client (`packages/client-ts`), used by the web app, the CLI and MCP.
 - The Swift client, using swift-openapi-generator, in the Apple Swift package.
 - Request and response validators on the server.
 
@@ -54,10 +54,10 @@ A server response that doesn't validate against the document fails the contract 
 | `GET /v1/tasks` | `tasks:read` | Filter by `category`, `status` (`open` or `completed`) and `q` (text search) |
 | `GET /v1/tasks/{id}` | `tasks:read` | One task with its alarms |
 | `POST /v1/tasks` | `tasks:write` | Create from structured fields, or from `rawInput`, `inputAt` and `inputTz` for deferred parsing |
-| `PATCH /v1/tasks/{id}` | `tasks:write` | Update fields, including `position` |
-| `POST /v1/tasks/{id}/complete` | `tasks:write` | Mark complete |
+| `PATCH /v1/tasks/{id}` | `tasks:write` | Update fields, including `position` and `parentTaskId` |
+| `POST /v1/tasks/{id}/complete` | `tasks:write` | Mark complete. `?subtasks=true` also completes its open sub-tasks. |
 | `POST /v1/tasks/{id}/reopen` | `tasks:write` | Undo completion |
-| `DELETE /v1/tasks/{id}` | `tasks:write` | Delete, leaving a tombstone |
+| `DELETE /v1/tasks/{id}` | `tasks:write` | Delete with its sub-tasks, leaving tombstones |
 
 ### Alarms and places
 

@@ -25,6 +25,7 @@ export const buildTask = (overrides: Partial<Task> = {}): Task => {
     id,
     shortId: id.slice(0, 6),
     categoryId: randomUUID(),
+    parentTaskId: null,
     title: faker.lorem.words(3),
     notes: null,
     priority: 3,

@@ -12,7 +12,7 @@ const credentials: ApnsCredentials = {
   key: privateKey,
   keyId: 'KEY1234567',
   teamId: 'TEAM123456',
-  topic: 'com.madpilot.mem',
+  topic: 'au.id.eftos.myles.mem',
 };
 
 type Received = {
@@ -92,7 +92,7 @@ describe('the HTTP/2 transport', () => {
     expect(request?.headers).toMatchObject({
       'apns-push-type': 'background',
       'apns-priority': '5',
-      'apns-topic': 'com.madpilot.mem',
+      'apns-topic': 'au.id.eftos.myles.mem',
     });
     expect(request?.headers.authorization).toMatch(/^bearer [\w-]+\.[\w-]+\.[\w-]+$/);
     expect(JSON.parse(request?.body ?? '')).toEqual({ aps: { 'content-available': 1 } });

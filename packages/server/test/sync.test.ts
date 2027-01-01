@@ -369,6 +369,103 @@ describe('POST /v1/changes', () => {
     });
   });
 
+  describe('sub-tasks', () => {
+    const taskRow = (id: string) =>
+      database.migrator
+        .selectFrom('tasks')
+        .selectAll()
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow();
+
+    it("puts a sub-task in its parent's category, after its siblings", async () => {
+      const categoryId = await newCategory();
+      const parent = await newTask({ categoryId });
+      const first = await newTask({ parentTaskId: parent });
+
+      const second = randomUUID();
+      const row = await rowOf('task', second, { title: 'Second', parentTaskId: parent });
+
+      expect(row).toMatchObject({ parentTaskId: parent, categoryId });
+      expect((await taskRow(second)).position > (await taskRow(first)).position).toBe(true);
+    });
+
+    it('moves sub-tasks with their parent', async () => {
+      const parent = await newTask();
+      const child = await newTask({ parentTaskId: parent });
+      const categoryId = await newCategory();
+
+      const changes = await pushed(operation('task', parent, { categoryId }));
+
+      expect(changes.map((change) => change.row.id)).toContain(child);
+      expect((await taskRow(child)).categoryId).toBe(categoryId);
+    });
+
+    it("keeps a sub-task moved on its own in its parent's category", async () => {
+      const parent = await newTask();
+      const child = await newTask({ parentTaskId: parent });
+      const sent = device.tick();
+
+      const row = await rowOf('task', child, { categoryId: await newCategory() }, sent);
+
+      expect(row).toMatchObject({ categoryId: await inboxId() });
+      expect((row?.fieldClocks.categoryId ?? '') > sent).toBe(true);
+    });
+
+    it('deletes sub-tasks and their alarms with their parent', async () => {
+      const parent = await newTask();
+      const child = await newTask({ parentTaskId: parent });
+      const alarm = randomUUID();
+      await pushed(
+        operation('alarm', alarm, {
+          taskId: child,
+          kind: 'absolute',
+          at: { kind: 'instant', instant: '2027-01-04T09:00:00.000Z' },
+        }),
+      );
+
+      await pushed(operation('task', parent, deletion()));
+
+      expect((await taskRow(child)).deletedAt).not.toBeNull();
+      const alarmRow = await database.migrator
+        .selectFrom('alarms')
+        .select('deletedAt')
+        .where('id', '=', alarm)
+        .executeTakeFirstOrThrow();
+      expect(alarmRow.deletedAt).not.toBeNull();
+    });
+
+    it('keeps a task at the top level when its parent was deleted', async () => {
+      const parent = await newTask();
+      await pushed(operation('task', parent, deletion()));
+
+      const row = await rowOf('task', randomUUID(), { title: 'Late', parentTaskId: parent });
+
+      expect(row).toMatchObject({ parentTaskId: null });
+    });
+
+    it('refuses to nest two levels, keeping the task where it was', async () => {
+      const parent = await newTask();
+      const child = await newTask({ parentTaskId: parent });
+      const other = await newTask();
+      const sent = device.tick();
+
+      const nested = await rowOf('task', other, { parentTaskId: child }, sent);
+      const parentMoved = await rowOf('task', parent, { parentTaskId: other });
+
+      expect(nested).toMatchObject({ parentTaskId: null });
+      expect((nested?.fieldClocks.parentTaskId ?? '') > sent).toBe(true);
+      expect(parentMoved).toMatchObject({ parentTaskId: null });
+    });
+
+    it('refuses an unknown parent', async () => {
+      const response = await push(
+        operation('task', randomUUID(), { title: 'Lost', parentTaskId: randomUUID() }),
+      );
+
+      expect(response.statusCode).toBe(400);
+    });
+  });
+
   describe('alarms', () => {
     const at = { kind: 'instant', instant: '2027-01-04T09:00:00.000Z' };
 

@@ -11,11 +11,10 @@
 │   ├── server/       # REST API, BFF, OAuth, MCP endpoint, migrations
 │   ├── cli/
 │   ├── web/          # React SPA
-│   ├── desktop/      # Electron shell
 │   └── mcp/          # MCP tool definitions, mounted by the server
 ├── apple/
 │   ├── Mem.xcodeproj
-│   └── MemKit/       # Swift package: model, store, sync, generated client, parser bridge
+│   └── MemKit/       # Swift package: MemKit (model, store, sync, parser bridge) and MemUI (shared SwiftUI)
 └── docs/design/
 ```
 
@@ -57,5 +56,6 @@ On `main`, it also builds and publishes the Docker image.
 | 1 | OpenAPI document, server, parser, CLI | You can sign in from the CLI over the internet, and add, list, complete and snooze tasks. |
 | 2 | iOS app, sync, local notifications, widget | The iPhone works fully offline and converges with the CLI. |
 | 3 | Watch app and complications, Siri, focus profiles and Focus filters, location alarms, AlarmKit, the small widget on CarPlay | A priority alarm sounds with the iPhone on silent and in a Focus, and the small Today widget shows on CarPlay with the active focus profile applied. |
-| 4 | Web app, Electron | Alarms fire on the desktop, and quick-add works from the global shortcut. |
+| 4 | Mac and iPad apps | The Mac and a wide iPad show the split layout, tasks can be added, edited and completed from the keyboard, and alarms fire on the Mac. |
+| 4b | Web app | The web app works in any browser, including on Linux. |
 | 5 | MCP | claude.ai connects through dynamic client registration, with read-only access by default. |

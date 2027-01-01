@@ -177,6 +177,20 @@ struct TaskActionTests {
             ])
     }
 
+    @Test("adds a description with the task, and leaves an empty one out")
+    func notes() throws {
+        let store = try MemStore.inMemory(clock: HybridClock(nodeId: "phone", now: clock.now))
+        let draft = try TaskParser().parse(
+            "Buy milk", now: clock.now(), timeZone: "Australia/Melbourne", categories: [])
+
+        let described = try store.addTask(draft, notes: "Full cream")
+        let bare = try store.addTask(draft, notes: "")
+
+        let tasks = try store.tasks()
+        #expect(tasks.first { $0.id == described }?.notes == "Full cream")
+        #expect(tasks.first { $0.id == bare }?.notes == nil)
+    }
+
     @Test("queues raw text with the needsParse flag where the parser can't run")
     func deferred() throws {
         let store = try MemStore.inMemory(clock: HybridClock(nodeId: "watch", now: clock.now))

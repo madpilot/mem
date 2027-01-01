@@ -141,7 +141,7 @@ and resyncs from scratch.
 | `MEM_JWKS_FILE` | (required) | A JSON Web Key Set of private keys that sign ID tokens. |
 | `MEM_TOTP_KEY_FILE` | (required) | 32 random bytes, base64, that encrypt the TOTP secret. |
 | `MEM_APNS_KEY_FILE`, `MEM_APNS_KEY_ID`, `MEM_APNS_TEAM_ID` | (none) | The APNs `.p8` key, its ID and your Apple team ID. Set all three or none. See [Silent pushes](#silent-pushes-optional). |
-| `MEM_APNS_TOPIC` | `com.madpilot.mem` | The iOS app's bundle ID. |
+| `MEM_APNS_TOPIC` | `au.id.eftos.myles.mem` | The iOS app's bundle ID. |
 | `DATABASE_HOST` | (required) | The Postgres host. |
 | `DATABASE_PORT`, `DATABASE_NAME` | `5432`, `mem` | |
 | `DATABASE_USER`, `DATABASE_PASSWORD_FILE` | (required) | `mem_app` for the server, `mem_migrator` for migrations. |

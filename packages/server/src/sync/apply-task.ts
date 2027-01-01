@@ -63,6 +63,109 @@ const chooseCategory = async (
   return { categoryId, overridden: false };
 };
 
+/** The parent to use, or `undefined` to keep the current one, and whether the server chose it. */
+type ParentChoice = {
+  parentTaskId: string | null | undefined;
+  overridden: boolean;
+  /** The parent's category, which a sub-task always shares. */
+  categoryId?: string;
+};
+
+// A parent deleted on another device leaves the task at the top level, so it stays visible. A
+// write that would nest two levels deep keeps the task where it was: the other write already won.
+// Neither refuses the batch, because a device can't undo a write it made offline.
+const chooseParent = async (
+  trx: Transaction<Database>,
+  userId: string,
+  taskId: string,
+  parentTaskId: string | null,
+): Promise<ParentChoice> => {
+  if (parentTaskId === null) {
+    return { parentTaskId: null, overridden: false };
+  }
+  const parent = await trx
+    .selectFrom('tasks')
+    .select(['userId', 'deletedAt', 'parentTaskId', 'categoryId'])
+    .where('id', '=', parentTaskId)
+    .forShare()
+    .executeTakeFirst();
+  if (parent?.userId !== userId) {
+    throw badRequest('parentTaskId is not a task.');
+  }
+  if (parent.deletedAt !== null) {
+    return { parentTaskId: null, overridden: true };
+  }
+  const child = await trx
+    .selectFrom('tasks')
+    .select('id')
+    .where('userId', '=', userId)
+    .where('parentTaskId', '=', taskId)
+    .where('deletedAt', 'is', null)
+    .executeTakeFirst();
+  if (parentTaskId === taskId || parent.parentTaskId !== null || child !== undefined) {
+    return { parentTaskId: undefined, overridden: true };
+  }
+  return { parentTaskId, overridden: false, categoryId: parent.categoryId };
+};
+
+const parentCategory = async (
+  trx: Transaction<Database>,
+  parentTaskId: string,
+): Promise<string | undefined> => {
+  const parent = await trx
+    .selectFrom('tasks')
+    .select('categoryId')
+    .where('id', '=', parentTaskId)
+    .executeTakeFirst();
+  return parent?.categoryId;
+};
+
+/**
+ * Writes the same change to a task's live sub-tasks, stamped by the server so devices take it.
+ * Deleting also tombstones their alarms.
+ */
+const updateSubTasks = async (
+  ctx: PushContext,
+  parentTaskId: string,
+  changes: Updateable<TasksTable>,
+  fields: Array<string>,
+): Promise<void> => {
+  const children = await ctx.trx
+    .selectFrom('tasks')
+    .select(['id', 'fieldClocks'])
+    .where('userId', '=', ctx.userId)
+    .where('parentTaskId', '=', parentTaskId)
+    .where('deletedAt', 'is', null)
+    .forUpdate()
+    .execute();
+  for (const child of children) {
+    ctx.touched.tasks.add(child.id);
+    await ctx.trx
+      .updateTable('tasks')
+      .set({ ...changes, fieldClocks: stampFields(ctx.hlc, fields, child.fieldClocks) })
+      .where('id', '=', child.id)
+      .execute();
+    if (changes.deletedAt instanceof Date) {
+      await tombstoneAlarms(ctx, child.id, changes.deletedAt);
+    }
+  }
+};
+
+const endOfSiblings = async (
+  trx: Transaction<Database>,
+  userId: string,
+  parentTaskId: string,
+): Promise<string> => {
+  const last = await trx
+    .selectFrom('tasks')
+    .select(sql<string | null>`max(position COLLATE "C")`.as('position'))
+    .where('userId', '=', userId)
+    .where('parentTaskId', '=', parentTaskId)
+    .where('deletedAt', 'is', null)
+    .executeTakeFirst();
+  return generateKeyBetween(last?.position ?? null, null);
+};
+
 const endOfGroup = async (
   trx: Transaction<Database>,
   userId: string,
@@ -230,6 +333,11 @@ const create = async (ctx: PushContext, op: Operation): Promise<void> => {
   if (choice.overridden) {
     restamped.push('categoryId');
   }
+  const parent = await chooseParent(trx, userId, op.id, fields.parentTaskId ?? null);
+  const parentTaskId = parent.parentTaskId ?? null;
+  if (parent.overridden || fields.parentTaskId === undefined) {
+    restamped.push('parentTaskId');
+  }
   const priority = fields.priority ?? DEFAULT_PRIORITY;
   if (fields.priority === undefined) {
     restamped.push('priority');
@@ -255,12 +363,16 @@ const create = async (ctx: PushContext, op: Operation): Promise<void> => {
       : await parseDeferred(ctx, pending);
   restamped.push(...parsed.fields);
 
+  const values = { ...changes, ...parsed.changes };
+  // A sub-task lives in its parent's category, whatever was sent or parsed.
+  const categoryId = parent.categoryId ?? values.categoryId ?? choice.categoryId;
+  if (parent.categoryId !== undefined && parent.categoryId !== fields.categoryId) {
+    restamped.push('categoryId');
+  }
   let clocks: FieldClocks = merge(fields, op.clocks, {}).clocks;
   if (restamped.length > 0) {
     clocks = stampFields(ctx.hlc, restamped, clocks);
   }
-  const values = { ...changes, ...parsed.changes };
-  const categoryId = values.categoryId ?? choice.categoryId;
   const finalPriority = values.priority ?? priority;
   await trx
     .insertInto('tasks')
@@ -270,8 +382,13 @@ const create = async (ctx: PushContext, op: Operation): Promise<void> => {
       userId,
       title: values.title ?? title,
       categoryId,
+      parentTaskId,
       priority: finalPriority,
-      position: fields.position ?? (await endOfGroup(trx, userId, categoryId, finalPriority)),
+      position:
+        fields.position ??
+        (parentTaskId === null
+          ? await endOfGroup(trx, userId, categoryId, finalPriority)
+          : await endOfSiblings(trx, userId, parentTaskId)),
       needsParse: values.needsParse ?? needsParse,
       deletedAt,
       fieldClocks: clocks,
@@ -295,9 +412,33 @@ const update = async (ctx: PushContext, op: Operation, current: TaskRow): Promis
       restamped.push('categoryId');
     }
   }
+  if (accepted.has('parentTaskId') && fields.parentTaskId !== undefined) {
+    const parent = await chooseParent(trx, userId, current.id, fields.parentTaskId);
+    if (parent.parentTaskId !== undefined) {
+      changes.parentTaskId = parent.parentTaskId;
+    }
+    if (parent.categoryId !== undefined) {
+      changes.categoryId = parent.categoryId;
+      restamped.push('categoryId');
+    }
+    if (parent.overridden) {
+      restamped.push('parentTaskId');
+    }
+  }
+  const parentTaskId =
+    changes.parentTaskId === undefined ? current.parentTaskId : changes.parentTaskId;
+  // A sub-task moved on its own goes back to its parent's category.
+  if (parentTaskId !== null && changes.categoryId !== undefined && !accepted.has('parentTaskId')) {
+    const categoryId = await parentCategory(trx, parentTaskId);
+    if (categoryId !== undefined && categoryId !== changes.categoryId) {
+      changes.categoryId = categoryId;
+      restamped.push('categoryId');
+    }
+  }
   if (accepted.has('deletedAt') && fields.deletedAt !== undefined && fields.deletedAt !== null) {
     changes.deletedAt = new Date(fields.deletedAt);
     await tombstoneAlarms(ctx, current.id, changes.deletedAt);
+    await updateSubTasks(ctx, current.id, { deletedAt: changes.deletedAt }, ['deletedAt']);
   }
 
   const pending =
@@ -323,6 +464,14 @@ const update = async (ctx: PushContext, op: Operation, current: TaskRow): Promis
     })
     .where('id', '=', current.id)
     .execute();
+  // A parent's sub-tasks move with it.
+  if (
+    changes.deletedAt === undefined &&
+    changes.categoryId !== undefined &&
+    changes.categoryId !== current.categoryId
+  ) {
+    await updateSubTasks(ctx, current.id, { categoryId: changes.categoryId }, ['categoryId']);
+  }
 };
 
 export const applyTask = async (ctx: PushContext, op: Operation): Promise<void> => {

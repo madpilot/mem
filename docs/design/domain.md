@@ -44,6 +44,20 @@ Inbox comes first.
   Logbook.
 - Deleting a task leaves a tombstone, which is purged after 30 days.
 
+## Sub-tasks
+
+- A task can hold sub-tasks through `parent_task_id`. They go one level deep: a sub-task can't have
+  sub-tasks, and a task with sub-tasks can't become one.
+- A sub-task shares its parent's category. Moving the parent moves its sub-tasks. A sub-task can't
+  move on its own without first becoming a top-level task again.
+- Sub-tasks keep their own priority, dates and alarms. Their `position` orders them among their
+  siblings, whatever their priority.
+- Completing a parent leaves its sub-tasks as they are unless the client asks to complete them
+  too. The iPhone asks; the CLI and MCP take a flag. Reopening a parent leaves its sub-tasks alone.
+- Deleting a parent deletes its sub-tasks and their alarms.
+- Today, Upcoming and search list a sub-task by its own dates, with its parent's title as context.
+  Category lists nest sub-tasks under their parent.
+
 ## Recurrence (reserved)
 
 Recurring tasks are out of scope for v1. Two nullable columns are reserved for them, so that adding
@@ -85,8 +99,9 @@ A task is in Today when it's open (not completed, not deleted) and either of the
 - Its deadline is today or earlier. This applies whatever the do date is, so a passed deadline is
   never hidden behind a future do date.
 
-"Today" is the calendar date in the client's current time zone. Every API call that depends on
-today requires a `tz` parameter. There is no server-side home time zone.
+"Today" is the calendar date in the client's time zone. On iPhone that's the zone chosen in
+Settings. Every API call that depends on today requires a `tz` parameter. There is no
+server-side home time zone.
 
 Today is sorted by:
 
@@ -97,7 +112,7 @@ Today is sorted by:
 Today has no manual ordering of its own. Overdue tasks are marked, but they don't sort ahead of
 others.
 
-The widgets (including CarPlay), complication, CLI, web app, Electron app and MCP all use this
+The widgets (including CarPlay), complication, CLI, web app, Mac app and MCP all use this
 exact definition. On the iPhone and Watch, the active focus profile removes its hidden categories
 from it.
 
@@ -134,8 +149,8 @@ Further rules:
 
 There is one implementation, in TypeScript, built on chrono-node:
 
-- The server, web app, Electron app, CLI and MCP import it directly.
-- iOS runs the same bundle in JavaScriptCore.
+- The server, web app, CLI and MCP import it directly.
+- iOS and macOS run the same bundle in JavaScriptCore.
 - watchOS has no JavaScriptCore. The Watch saves the raw text, the instant it was entered and the
   time zone, and the server parses it at the next sync. See [Sync](sync.md#deferred-parsing).
 

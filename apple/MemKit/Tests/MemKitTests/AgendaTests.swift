@@ -26,7 +26,8 @@ struct AgendaTests {
     func task(
         _ store: MemStore, _ id: String, title: String? = nil, notes: String? = nil,
         priority: Int = 3, position: String = "a0", doDate: TaskDate? = nil,
-        deadline: TaskDate? = nil
+        deadline: TaskDate? = nil, categoryId: String = "inbox", parentTaskId: String? = nil,
+        completed: Bool = false
     ) throws {
         try store.apply(serverRows: [
             SyncedRow(
@@ -34,11 +35,13 @@ struct AgendaTests {
                 id: id,
                 fields: [
                     "title": .string(title ?? id), "notes": notes.map(JSONValue.string) ?? .null,
-                    "priority": .number(Double(priority)), "categoryId": .string("inbox"),
+                    "priority": .number(Double(priority)), "categoryId": .string(categoryId),
+                    "parentTaskId": parentTaskId.map(JSONValue.string) ?? .null,
                     "position": .string(position),
                     "doDate": try doDate.map(JSONValue.init(encoding:)) ?? .null,
                     "deadline": try deadline.map(JSONValue.init(encoding:)) ?? .null,
-                    "completedAt": .null, "deletedAt": .null,
+                    "completedAt": completed ? .string("2026-12-30T00:00:00.000Z") : .null,
+                    "deletedAt": .null,
                 ],
                 fieldClocks: [:],
                 seq: "2"
@@ -68,6 +71,22 @@ struct AgendaTests {
 
             #expect(days.map(\.date) == ["2026-12-31", "2027-01-02", "2027-01-04"])
             #expect(days.map { $0.tasks.map(\.id) } == [["today"], ["due"], ["urgent", "later"]])
+        }
+
+        @Test("fills the days between tasks, through at least the days asked for")
+        func everyDay() {
+            let report = UpcomingDay(date: "2027-01-02", tasks: [])
+            let days = Upcoming.everyDay([report], from: "2026-12-31", count: 4)
+
+            #expect(days.map(\.date) == ["2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"])
+        }
+
+        @Test("runs past the days asked for to reach the last task")
+        func reachesLast() {
+            let later = UpcomingDay(date: "2027-03-01", tasks: [])
+            let days = Upcoming.everyDay([later], from: "2027-02-27", count: 1)
+
+            #expect(days.map(\.date) == ["2027-02-27", "2027-02-28", "2027-03-01"])
         }
 
         @Test("places a task by its do date ahead of its deadline")
@@ -104,6 +123,7 @@ struct AgendaTests {
                 (QuickDate.today, "2026-12-31"),
                 (QuickDate.tomorrow, "2027-01-01"),
                 (QuickDate.nextWeek, "2027-01-04"),
+                (QuickDate.nextMonth, "2027-01-31"),
             ])
         func days(quick: QuickDate, expected: String) {
             #expect(quick.day(now: base.now, timeZone: base.melbourne) == expected)
@@ -115,6 +135,16 @@ struct AgendaTests {
             let monday = base.now.addingTimeInterval(4 * 24 * 60 * 60)
 
             #expect(QuickDate.nextWeek.day(now: monday, timeZone: base.melbourne) == "2027-01-11")
+        }
+
+        @Test("lands on the last day of a shorter month")
+        func shortMonth() {
+            // 31 January 2027, 10:00 in Melbourne.
+            let endOfJanuary = base.now.addingTimeInterval(31 * 24 * 60 * 60)
+
+            #expect(
+                QuickDate.nextMonth.day(now: endOfJanuary, timeZone: base.melbourne)
+                    == "2027-02-28")
         }
     }
 
@@ -145,7 +175,7 @@ struct AgendaTests {
         }
     }
 
-    @Suite("Counts and scheduling")
+    @Suite("Counts")
     struct WriteTests {
         let base = AgendaTests()
 
@@ -176,18 +206,6 @@ struct AgendaTests {
             ])
 
             #expect(try store.alarmedTaskIds() == ["alarmed"])
-        }
-
-        @Test("sets a do date, then clears it")
-        func schedule() throws {
-            let store = try base.store()
-            try base.task(store, "task")
-
-            try store.schedule(taskId: "task", doDate: .floatingDate(date: "2027-01-01"))
-            #expect(try store.tasks().first?.doDate == .floatingDate(date: "2027-01-01"))
-
-            try store.schedule(taskId: "task", doDate: nil)
-            #expect(try store.tasks().first?.doDate == nil)
         }
     }
 }

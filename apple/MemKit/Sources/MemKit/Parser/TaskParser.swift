@@ -50,6 +50,18 @@ public struct TaskDraft: Codable, Equatable, Sendable {
     public var doDate: TaskDate?
     public var deadline: TaskDate?
     public var matches: [ParserMatch]
+
+    public init(
+        title: String, categoryId: String? = nil, priority: Int = 3, doDate: TaskDate? = nil,
+        deadline: TaskDate? = nil, matches: [ParserMatch] = []
+    ) {
+        self.title = title
+        self.categoryId = categoryId
+        self.priority = priority
+        self.doDate = doDate
+        self.deadline = deadline
+        self.matches = matches
+    }
 }
 
 public enum TaskParserError: Error, Equatable {
