@@ -4,7 +4,7 @@ A self-hosted, multi-platform todo list. One server, a REST API defined by an Op
 clients for iPhone, Apple Watch, CarPlay, the web, macOS and Linux desktops, the terminal and MCP.
 
 The design lives in [`docs/design/`](docs/design/README.md). To run your own, see
-[Deploying mem](docs/deployment.md).
+[Installing mem](docs/install/README.md).
 
 ## Development
 

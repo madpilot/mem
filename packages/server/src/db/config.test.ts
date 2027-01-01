@@ -5,6 +5,8 @@ import type { Environment } from './config.js';
 const SECRETS: Record<string, string> = {
   '/run/secrets/db_password': 'hunter2',
   '/run/secrets/db_ca': '-----BEGIN CERTIFICATE-----',
+  '/run/secrets/db_client_cert': 'client certificate',
+  '/run/secrets/db_client_key': 'client key',
 };
 
 const readSecret = (path: string): string => {
@@ -62,6 +64,72 @@ describe('loadDatabaseConfig', () => {
 
     it('refuses to connect without a CA to check against', () => {
       expect(subject).toThrow(new DatabaseConfigError('DATABASE_CA_FILE must be set'));
+    });
+  });
+
+  describe('with a client certificate', () => {
+    beforeEach(() => {
+      env.DATABASE_CLIENT_CERT_FILE = '/run/secrets/db_client_cert';
+      env.DATABASE_CLIENT_KEY_FILE = '/run/secrets/db_client_key';
+    });
+
+    it('presents the certificate and key', () => {
+      expect(subject().tls).toEqual({
+        mode: TlsMode.VerifyFull,
+        ca: '-----BEGIN CERTIFICATE-----',
+        clientCertificate: { cert: 'client certificate', key: 'client key' },
+      });
+    });
+
+    it('still sends the password when one is set', () => {
+      expect(subject().password).toBe('hunter2');
+    });
+
+    describe('and no password', () => {
+      beforeEach(() => {
+        delete env.DATABASE_PASSWORD_FILE;
+      });
+
+      it('connects with the certificate alone', () => {
+        expect(subject().password).toBeUndefined();
+      });
+    });
+
+    describe('and no key', () => {
+      beforeEach(() => {
+        delete env.DATABASE_CLIENT_KEY_FILE;
+      });
+
+      it('refuses half a certificate', () => {
+        expect(subject).toThrow(
+          new DatabaseConfigError(
+            'Set both DATABASE_CLIENT_CERT_FILE and DATABASE_CLIENT_KEY_FILE, or neither',
+          ),
+        );
+      });
+    });
+
+    describe('and TLS is disabled', () => {
+      beforeEach(() => {
+        env.DATABASE_HOST = '127.0.0.1';
+        env.DATABASE_TLS = 'disable';
+      });
+
+      it('refuses a certificate it would never send', () => {
+        expect(subject).toThrow(
+          new DatabaseConfigError('A client certificate needs DATABASE_TLS=verify-full'),
+        );
+      });
+    });
+  });
+
+  describe('without a client certificate or a password', () => {
+    beforeEach(() => {
+      delete env.DATABASE_PASSWORD_FILE;
+    });
+
+    it('requires the password', () => {
+      expect(subject).toThrow(new DatabaseConfigError('DATABASE_PASSWORD_FILE must be set'));
     });
   });
 
