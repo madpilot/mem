@@ -416,6 +416,17 @@ final class AppModel {
         perform { try store.edit(taskId: taskId, edit) }
     }
 
+    /// Reorders a list's tasks by drag and drop, or `nil` in selection mode, where a drag would
+    /// fight with tapping rows to pick them.
+    func mover(for tasks: [TaskItem]) -> ((IndexSet, Int) -> Void)? {
+        guard selection == nil else { return nil }
+        return { [weak self] from, offset in
+            guard let self, let index = from.first else { return }
+            let drop = Today.taskDrop(of: tasks[index].id, droppedAt: offset, in: tasks)
+            perform { try store.moveTask(id: tasks[index].id, to: drop) }
+        }
+    }
+
     func duplicate(_ task: TaskItem) {
         perform { try store.duplicateTask(id: task.id) }
     }

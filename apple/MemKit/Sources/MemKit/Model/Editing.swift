@@ -102,3 +102,65 @@ extension MemStore {
         return id
     }
 }
+
+/// Where a dragged task lands among the tasks it can be ordered against: those sharing its
+/// category and priority. Tasks in other groups are passed over, because a task's order only
+/// counts within its category and priority.
+public struct TaskDrop: Equatable, Sendable {
+    /// The nearest such task above the drop point.
+    public var afterId: String?
+    /// The nearest such task below it, used when none is above.
+    public var beforeId: String?
+
+    public init(afterId: String?, beforeId: String?) {
+        self.afterId = afterId
+        self.beforeId = beforeId
+    }
+}
+
+extension Today {
+    /// Where a task dropped at `offset` among `tasks`, as a list shows them, lands.
+    public static func taskDrop(of id: String, droppedAt offset: Int, in tasks: [TaskItem])
+        -> TaskDrop
+    {
+        guard let moved = tasks.first(where: { $0.id == id }) else {
+            return TaskDrop(afterId: nil, beforeId: nil)
+        }
+        let isPeer: (TaskItem) -> Bool = {
+            $0.id != id && $0.categoryId == moved.categoryId && $0.priority == moved.priority
+        }
+        let split = min(max(offset, 0), tasks.count)
+        return TaskDrop(
+            afterId: tasks[..<split].last(where: isPeer)?.id,
+            beforeId: tasks[split...].first(where: isPeer)?.id)
+    }
+}
+
+extension MemStore {
+    /// Moves a task within its category and priority, next to the task a drop named.
+    public func moveTask(id: String, to drop: TaskDrop) throws {
+        guard let task = try task(id: id) else { return }
+        // A task added on this device has no position until it syncs, so it can't anchor a key.
+        let peers = try tasks()
+            .filter {
+                $0.id != id && $0.categoryId == task.categoryId && $0.priority == task.priority
+                    && !$0.isCompleted && $0.position != nil
+            }
+            .sorted(by: Today.ordering(categoryRank: [:]))
+        let slot: Int
+        if let afterId = drop.afterId, let index = peers.firstIndex(where: { $0.id == afterId }) {
+            slot = index + 1
+        } else if let beforeId = drop.beforeId,
+            let index = peers.firstIndex(where: { $0.id == beforeId })
+        {
+            slot = index
+        } else {
+            return
+        }
+        let before = slot > 0 ? peers[slot - 1].position : nil
+        let after = slot < peers.count ? peers[slot].position : nil
+        try write(
+            .task, id: id, fields: ["position": .string(try FractionalIndex.between(before, after))]
+        )
+    }
+}

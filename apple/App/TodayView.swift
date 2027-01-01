@@ -16,6 +16,7 @@ struct TodayView: View {
                             task: entry.task,
                             category: entry.task.categoryId.flatMap { categories[$0] })
                     }
+                    .onMove(perform: model.mover(for: overdue.map(\.task)))
                 } header: {
                     DayHeader(text: "Overdue")
                 }
@@ -27,6 +28,7 @@ struct TodayView: View {
                         category: entry.task.categoryId.flatMap { categories[$0] },
                         hidesDoDate: true)
                 }
+                .onMove(perform: model.mover(for: due.map(\.task)))
             } header: {
                 DayHeader(text: DayText.header(Today.localDate(of: Date(), in: .current)))
             }

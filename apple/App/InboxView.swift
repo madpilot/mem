@@ -5,8 +5,11 @@ struct InboxView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        List(model.inbox) { task in
-            TaskRow(task: task, showsNotes: true)
+        List {
+            ForEach(model.inbox) { task in
+                TaskRow(task: task, showsNotes: true)
+            }
+            .onMove(perform: model.mover(for: model.inbox))
         }
         .listStyle(.plain)
         .overlay {

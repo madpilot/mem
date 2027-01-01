@@ -483,8 +483,11 @@ struct CategoryTasksView: View {
 
     var body: some View {
         let tasks = model.openTasks(in: category)
-        List(tasks) { task in
-            TaskRow(task: task, showsNotes: true)
+        List {
+            ForEach(tasks) { task in
+                TaskRow(task: task, showsNotes: true)
+            }
+            .onMove(perform: model.mover(for: tasks))
         }
         .listStyle(.plain)
         .overlay {

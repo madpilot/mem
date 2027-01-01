@@ -81,6 +81,59 @@ struct EditingTests {
         }
     }
 
+    @Suite("Reordering")
+    struct ReorderTests {
+        let base = AgendaTests()
+
+        // a, b and c are priority 3; urgent is priority 1 and sorts first.
+        func seeded() throws -> MemStore {
+            let store = try base.store()
+            try base.task(store, "a", position: "a0")
+            try base.task(store, "b", position: "a1")
+            try base.task(store, "c", position: "a2")
+            try base.task(store, "urgent", priority: 1, position: "a0")
+            return store
+        }
+
+        func order(_ store: MemStore) throws -> [String] {
+            try store.openTasks(inCategory: "inbox").map(\.id)
+        }
+
+        @Test("moves a task after the task above the drop point")
+        func after() throws {
+            let store = try seeded()
+
+            try store.moveTask(id: "a", to: TaskDrop(afterId: "b", beforeId: "c"))
+
+            #expect(try order(store) == ["urgent", "b", "a", "c"])
+        }
+
+        @Test("moves a task to the top of its priority")
+        func top() throws {
+            let store = try seeded()
+
+            try store.moveTask(id: "c", to: TaskDrop(afterId: nil, beforeId: "a"))
+
+            #expect(try order(store) == ["urgent", "c", "a", "b"])
+        }
+
+        @Test("passes over tasks of another priority when finding the drop's neighbours")
+        func neighbours() throws {
+            let tasks = try seeded().openTasks(inCategory: "inbox")
+
+            // Dropping c above urgent leaves nothing of its priority above it.
+            #expect(
+                Today.taskDrop(of: "c", droppedAt: 0, in: tasks)
+                    == TaskDrop(afterId: nil, beforeId: "a"))
+            #expect(
+                Today.taskDrop(of: "a", droppedAt: 3, in: tasks)
+                    == TaskDrop(afterId: "b", beforeId: "c"))
+            #expect(
+                Today.taskDrop(of: "urgent", droppedAt: 4, in: tasks)
+                    == TaskDrop(afterId: nil, beforeId: nil))
+        }
+    }
+
     @Suite("Alarms")
     struct AlarmEditTests {
         let base = AgendaTests()
