@@ -14,6 +14,12 @@ struct Preferences: @unchecked Sendable {
         nonmutating set { defaults.set(newValue, forKey: "server") }
     }
 
+    /// The server's ID for this install's push registration.
+    var deviceId: String? {
+        get { defaults.string(forKey: "deviceId") }
+        nonmutating set { defaults.set(newValue, forKey: "deviceId") }
+    }
+
     /// This install's HLC node ID. Fixed for the life of the install, so two devices never share
     /// one and their stamps never tie.
     var nodeId: String {

@@ -5,6 +5,7 @@ import SwiftUI
 struct MemApp: App {
     static let refreshTask = "com.madpilot.mem.refresh"
 
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model = AppModel.live()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -12,6 +13,7 @@ struct MemApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
+                .onAppear { delegate.model = model }
                 .onReceive(
                     NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
                 ) { _ in

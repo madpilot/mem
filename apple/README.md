@@ -28,6 +28,19 @@ xcrun simctl launch booted com.madpilot.mem -demo
 
 SwiftUI previews use the same sample data.
 
+## Run against a local server without signing in
+
+Debug builds also accept a server and a refresh token issued to the `mem-ios` client, which skips
+the sign-in sheet:
+
+```sh
+xcrun simctl launch booted com.madpilot.mem \
+  -debugServer http://localhost:3001 -debugRefreshToken <token>
+```
+
+The simulator gets a real APNs token, so the app registers with the server's `/v1/devices`.
+`simctl push` can't deliver a silent push, though, so the push handler needs a device to test.
+
 ## Signing
 
 The project has no development team set. Pick yours under Signing & Capabilities to run on a
