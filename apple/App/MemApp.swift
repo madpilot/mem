@@ -32,6 +32,7 @@ struct MemApp: App {
                     }
                 }
         }
+        .commands { MemCommands(model: model) }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:

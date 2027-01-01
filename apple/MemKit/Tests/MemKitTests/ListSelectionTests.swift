@@ -1,0 +1,148 @@
+import Testing
+
+@testable import MemKit
+
+@Suite("Picking tasks in a list")
+struct ListSelectionTests {
+    let order = ["a", "b", "c", "d", "e"]
+
+    @Suite("With nothing picked")
+    struct Empty {
+        let order = ListSelectionTests().order
+        var selection = ListSelection()
+
+        @Test("picks the clicked task")
+        mutating func plain() {
+            selection.click("c", .plain, in: order)
+
+            #expect(selection.ids == ["c"])
+            #expect(selection.single == "c")
+        }
+
+        @Test("picks only the clicked task on a Shift-click")
+        mutating func extend() {
+            selection.click("c", .extend, in: order)
+
+            #expect(selection.ids == ["c"])
+            #expect(selection.anchor == "c")
+        }
+
+        @Test("starts at the top when moving down")
+        mutating func down() {
+            selection.step(1, in: order)
+
+            #expect(selection.ids == ["a"])
+        }
+
+        @Test("starts at the bottom when moving up")
+        mutating func up() {
+            selection.step(-1, in: order)
+
+            #expect(selection.ids == ["e"])
+        }
+
+        @Test("stays empty in an empty list")
+        mutating func emptyList() {
+            selection.step(1, in: [])
+
+            #expect(selection.ids.isEmpty)
+        }
+    }
+
+    @Suite("With one task picked")
+    struct One {
+        let order = ListSelectionTests().order
+        var selection = ListSelection(ids: ["b"], anchor: "b")
+
+        @Test("swaps it for a plainly clicked task")
+        mutating func plain() {
+            selection.click("d", .plain, in: order)
+
+            #expect(selection.ids == ["d"])
+        }
+
+        @Test("adds a Command-clicked task")
+        mutating func toggle() {
+            selection.click("d", .toggle, in: order)
+
+            #expect(selection.ids == ["b", "d"])
+            #expect(selection.single == nil)
+        }
+
+        @Test("removes itself when Command-clicked again")
+        mutating func untoggle() {
+            selection.click("b", .toggle, in: order)
+
+            #expect(selection.ids.isEmpty)
+        }
+
+        @Test("picks the range to a Shift-clicked task, either way")
+        mutating func extend() {
+            selection.click("d", .extend, in: order)
+            #expect(selection.ids == ["b", "c", "d"])
+
+            var upwards = ListSelection(ids: ["d"], anchor: "d")
+            upwards.click("a", .extend, in: order)
+            #expect(upwards.ids == ["a", "b", "c", "d"])
+        }
+
+        @Test("keeps its anchor across Shift-clicks")
+        mutating func anchor() {
+            selection.click("d", .extend, in: order)
+
+            #expect(selection.anchor == "b")
+        }
+
+        @Test("moves to the next and previous task")
+        mutating func step() {
+            selection.step(1, in: order)
+            #expect(selection.ids == ["c"])
+
+            selection.step(-1, in: order)
+            #expect(selection.ids == ["b"])
+        }
+
+        @Test("stops at either end")
+        mutating func ends() {
+            selection.step(-5, in: order)
+            #expect(selection.ids == ["a"])
+
+            selection.step(9, in: order)
+            #expect(selection.ids == ["e"])
+        }
+
+        @Test("moves from the top when its task has left the list")
+        mutating func gone() {
+            selection.step(1, in: ["c", "d"])
+
+            #expect(selection.ids == ["c"])
+        }
+    }
+
+    @Suite("With several tasks picked")
+    struct Several {
+        let order = ListSelectionTests().order
+        var selection = ListSelection(ids: ["a", "c"], anchor: "c")
+
+        @Test("keeps the others when Shift-clicking a range")
+        mutating func extend() {
+            selection.click("e", .extend, in: order)
+
+            #expect(selection.ids == ["a", "c", "d", "e"])
+        }
+
+        @Test("shows the one left after Command-clicking the other off")
+        mutating func single() {
+            selection.click("a", .toggle, in: order)
+
+            #expect(selection.single == "c")
+        }
+
+        @Test("collapses to one task on an arrow key")
+        mutating func step() {
+            selection.step(1, in: order)
+
+            #expect(selection.ids == ["d"])
+        }
+    }
+}

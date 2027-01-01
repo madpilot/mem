@@ -64,6 +64,33 @@ public final class AppModel {
     var blockedCategory: CategoryItem?
     /// The tasks picked for a bulk change, or `nil` when the lists aren't in selection mode.
     var selection: Set<String>?
+    /// Selection mode came from "Select Task", so a tap adds a task to it, as on the iPhone.
+    /// Otherwise the split layout picks as the Mac does: click, Command-click, Shift-click.
+    var selectsByTapping = false
+    /// Where Shift-click ranges and the arrow keys start from, in the split layout.
+    var selectionAnchor: String?
+    /// The split layout's list, its tasks as shown, for Shift-click ranges and the arrow keys.
+    var visibleOrder: [String] = []
+    /// What the split layout's sidebar has chosen.
+    var sidebarItem = SidebarItem.today {
+        didSet {
+            selection = nil
+            selectionAnchor = nil
+        }
+    }
+    /// Bumped to put the cursor in the search field, for Command-F.
+    var searchRequests = 0
+    /// A menu command asked to delete the picked tasks, waiting for the confirmation.
+    var confirmingDelete = false
+    /// A menu command asked for a category or priority for the picked tasks.
+    var choosing: TaskChooser?
+
+    enum TaskChooser: String, Identifiable {
+        case category
+        case priority
+
+        var id: String { rawValue }
+    }
     /// The task being dragged to a new place, and where the drop line shows.
     var taskDrag: TaskDrag?
     /// The phone's zone, when it has moved away from the one mem is set to.
@@ -561,6 +588,92 @@ public final class AppModel {
 
     func startSelecting(_ taskId: String) {
         selection = [taskId]
+        selectsByTapping = true
+    }
+
+    /// A click on a task in the split layout, with the modifier keys held.
+    func click(_ taskId: String, _ click: ListSelection.Click) {
+        var picked = picked
+        picked.click(taskId, click, in: visibleOrder)
+        show(picked)
+    }
+
+    /// Moves to the next or previous task in the split layout's list, for the arrow keys.
+    func step(_ offset: Int) {
+        var picked = picked
+        picked.step(offset, in: visibleOrder)
+        show(picked)
+    }
+
+    /// Opens the task the arrow keys last left on, for Return once the inspector is closed.
+    func openAnchor() {
+        guard editing == nil, selection == nil, let selectionAnchor,
+            visibleOrder.contains(selectionAnchor)
+        else { return }
+        editing = EditingTask(id: selectionAnchor)
+    }
+
+    /// Steps back from picking: drops a bulk selection, or closes the open task.
+    func deselect() {
+        if selection != nil {
+            selection = nil
+        } else {
+            editing = nil
+        }
+    }
+
+    /// The tasks a menu command or the bulk bar acts on: those picked, or else the one open.
+    var targetTaskIds: [String] {
+        if let selection {
+            return visibleOrder.filter(selection.contains)
+                + selection.subtracting(visibleOrder).sorted()
+        }
+        return editing.map { [$0.id] } ?? []
+    }
+
+    private var picked: ListSelection {
+        ListSelection(
+            ids: selection ?? Set(editing.map { [$0.id] } ?? []),
+            anchor: selectionAnchor ?? editing?.id)
+    }
+
+    /// One task opens in the inspector; several are a bulk selection, which closes it.
+    private func show(_ picked: ListSelection) {
+        selectionAnchor = picked.anchor
+        selectsByTapping = false
+        if let single = picked.single {
+            selection = nil
+            editing = EditingTask(id: single)
+        } else if picked.ids.isEmpty {
+            selection = nil
+            editing = nil
+        } else {
+            editing = nil
+            selection = picked.ids
+        }
+    }
+
+    /// Completes, or reopens, each picked task, for Command-Return.
+    func toggleTargets() {
+        let tasks = targetTaskIds.compactMap { task(id: $0) }
+        perform {
+            for task in tasks {
+                if task.isCompleted {
+                    try store.reopen(taskId: task.id)
+                } else {
+                    try store.complete(taskId: task.id)
+                }
+            }
+        }
+    }
+
+    func duplicateTargets() {
+        let ids = targetTaskIds
+        perform {
+            for id in ids {
+                try store.duplicateTask(id: id)
+            }
+        }
     }
 
     func toggleSelected(_ taskId: String) {
@@ -573,9 +686,9 @@ public final class AppModel {
         selection = ids
     }
 
-    /// Applies one edit to every selected task, then leaves selection mode.
+    /// Applies one edit to every picked task, then leaves selection mode.
     func editSelected(_ edit: TaskEdit) {
-        let ids = selection ?? []
+        let ids = targetTaskIds
         selection = nil
         perform {
             for id in ids {
@@ -585,8 +698,9 @@ public final class AppModel {
     }
 
     func deleteSelected() {
-        let ids = selection ?? []
+        let ids = targetTaskIds
         selection = nil
+        editing = nil
         perform {
             for id in ids {
                 try store.deleteTask(id: id)

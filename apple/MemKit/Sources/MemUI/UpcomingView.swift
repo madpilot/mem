@@ -54,7 +54,7 @@ struct UpcomingView: View {
 }
 
 private struct UpcomingHeader: View {
-    @Environment(\.showsAddRow) private var showsAddRow
+    @Environment(\.isInSplitLayout) private var isInSplitLayout
     let title: String
     let isEmpty: Bool
     let onAdd: () -> Void
@@ -67,7 +67,7 @@ private struct UpcomingHeader: View {
                 .foregroundStyle(isEmpty ? Color.secondary : Color.primary)
             Spacer()
             // The day's own "Add task" row does this in the split layout.
-            if !showsAddRow {
+            if !isInSplitLayout {
                 Button("Add Task", systemImage: "plus", action: onAdd)
                     .labelStyle(.iconOnly)
                     .font(.title3)

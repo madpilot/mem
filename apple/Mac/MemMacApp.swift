@@ -21,6 +21,7 @@ struct MemMacApp: App {
                     NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)
                 ) { _ in model.checkTimeZone() }
         }
+        .commands { MemCommands(model: model) }
         // Room for the sidebar, the list and the inspector side by side.
         .defaultSize(width: 1180, height: 760)
         .onChange(of: scenePhase) { _, phase in

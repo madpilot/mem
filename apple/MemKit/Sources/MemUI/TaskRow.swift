@@ -3,6 +3,7 @@ import SwiftUI
 
 struct TaskRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.isInSplitLayout) private var isInSplitLayout
     let task: TaskItem
     /// Shown on the right, where the list isn't already one category's.
     var category: CategoryItem? = nil
@@ -25,8 +26,10 @@ struct TaskRow: View {
     var body: some View {
         let selecting = model.selection != nil
         let isSelected = model.selection?.contains(task.id) ?? false
+        // Picking as the Mac does shows in the row's highlight; touch selection has circles.
+        let tapsToSelect = selecting && (!isInSplitLayout || model.selectsByTapping)
         HStack(alignment: .top, spacing: 12) {
-            if selecting {
+            if tapsToSelect {
                 SelectCircle(isSelected: isSelected)
             } else {
                 CheckCircle(priority: task.priority, isCompleted: task.isCompleted) {
@@ -65,13 +68,17 @@ struct TaskRow: View {
         .padding(.vertical, 4)
         .padding(.leading, isNested ? 34 : 0)
         .contentShape(.rect)
-        .onTapGesture {
-            if selecting {
-                model.toggleSelected(task.id)
-            } else {
-                model.editing = AppModel.EditingTask(id: task.id)
+        .modifier(
+            RowTap(readsKeys: isInSplitLayout) { click in
+                if tapsToSelect {
+                    model.toggleSelected(task.id)
+                } else if isInSplitLayout {
+                    model.click(task.id, click)
+                } else {
+                    model.editing = AppModel.EditingTask(id: task.id)
+                }
             }
-        }
+        )
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height
         } action: {
@@ -193,6 +200,28 @@ struct TaskRow: View {
             .foregroundStyle(.secondary)
             .labelStyle(CompactLabelStyle())
         }
+    }
+}
+
+/// A tap on a row. Where it `readsKeys`, Command and Shift make it a Command- or Shift-click.
+private struct RowTap: ViewModifier {
+    let readsKeys: Bool
+    let action: (ListSelection.Click) -> Void
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+            content.onTapGesture {
+                action(readsKeys ? ListSelection.Click(NSEvent.modifierFlags) : .plain)
+            }
+        #else
+            // The UIKit recognizer is kept to the split layout: the iPhone keeps SwiftUI's tap,
+            // which its swipes and buttons are tuned around.
+            if readsKeys {
+                content.gesture(KeyedTap(action: action))
+            } else {
+                content.onTapGesture { action(.plain) }
+            }
+        #endif
     }
 }
 
