@@ -14,8 +14,7 @@ struct SignInView: View {
                 Section {
                     TextField("https://mem.example.com", text: $address)
                         .textContentType(.URL)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
+                        .urlEntry()
                         .autocorrectionDisabled()
                         .onSubmit(signIn)
                 } header: {

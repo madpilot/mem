@@ -21,7 +21,7 @@ struct BrowseView: View {
             }
         }
         .searchable(
-            text: $query, placement: .navigationBarDrawer(displayMode: .always),
+            text: $query, placement: .alwaysVisible,
             prompt: "Tasks and notes"
         )
         .navigationDestination(for: String.self) { id in
@@ -47,7 +47,7 @@ struct BrowseView: View {
             Text("Move or complete its tasks, and move its sub-categories, before deleting it.")
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .primaryAction) {
                 NavigationLink {
                     SettingsView()
                 } label: {
@@ -102,7 +102,7 @@ struct BrowseView: View {
                             DropLines(
                                 above: lineDepth(above: row, in: rows),
                                 below: lineDepth(below: row, in: rows),
-                                background: Color(.secondarySystemGroupedBackground))
+                                background: Color.cardBackground)
                         )
                         .onDrag {
                             drag = CategoryDrag(id: row.id, depth: row.depth)
@@ -378,7 +378,7 @@ private struct CategoryEditor: View {
                 }
             }
             .navigationTitle(draft.categoryId == nil ? "Add Category" : "Edit Category")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }

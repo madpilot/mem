@@ -2,13 +2,16 @@ import AuthenticationServices
 import Foundation
 import MemKit
 import Observation
-import UIKit
 import WidgetKit
+
+#if os(iOS)
+    import UIKit
+#endif
 
 /// The app's state: who's signed in, the local store, and what the screens show.
 @MainActor
 @Observable
-final class AppModel {
+public final class AppModel {
     /// Opens a browser sign-in at a URL and returns the URL it redirected to.
     typealias Authenticate = (URL) async throws -> URL
 
@@ -127,7 +130,7 @@ final class AppModel {
         }
     }
 
-    static func live() -> AppModel {
+    public static func live() -> AppModel {
         #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-demo") {
                 return demo()
@@ -208,7 +211,7 @@ final class AppModel {
 
     /// Registers this install for silent pushes. Run on every launch: iOS can change the token,
     /// and registering again keeps the device tied to the current grant.
-    func registerForPushes(token: Data) async {
+    public func registerForPushes(token: Data) async {
         pushToken = token
         guard let registrar = registrar() else { return }
         #if DEBUG
@@ -244,7 +247,7 @@ final class AppModel {
 
     /// Streams changes in the foreground, or polls in Low Power Mode, where a socket held open
     /// costs more battery than a request a minute.
-    func startLiveUpdates(lowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled) {
+    public func startLiveUpdates(lowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled) {
         stopLiveUpdates()
         guard let server, let session else { return }
         let updates = LiveUpdates(
@@ -260,7 +263,7 @@ final class AppModel {
         }
     }
 
-    func stopLiveUpdates() {
+    public func stopLiveUpdates() {
         live?.cancel()
         live = nil
     }
@@ -269,7 +272,7 @@ final class AppModel {
 
     /// Returns whether the sync reached the server.
     @discardableResult
-    func sync() async -> Bool {
+    public func sync() async -> Bool {
         guard let engine, !isSyncing else { return false }
         isSyncing = true
         defer { isSyncing = false }
@@ -332,16 +335,20 @@ final class AppModel {
 
     // MARK: Background work
 
-    /// Runs work that can arrive while the app is suspended, such as a silent push. The store is
-    /// suspended in the background, so this resumes it, then suspends it again unless the app has
-    /// come to the foreground meanwhile.
-    func whileAwake<RESULT>(_ work: @MainActor () async -> RESULT) async -> RESULT {
-        MemStore.resume()
-        let result = await work()
-        if UIApplication.shared.applicationState == .background {
-            MemStore.suspend()
-        }
-        return result
+    /// Runs work that can arrive while the app is suspended, such as a silent push. On iOS the
+    /// store is suspended in the background, so this resumes it, then suspends it again unless the
+    /// app has come to the foreground meanwhile. A Mac app isn't suspended, so it just runs.
+    public func whileAwake<RESULT>(_ work: @MainActor () async -> RESULT) async -> RESULT {
+        #if os(iOS)
+            MemStore.resume()
+            let result = await work()
+            if UIApplication.shared.applicationState == .background {
+                MemStore.suspend()
+            }
+            return result
+        #else
+            return await work()
+        #endif
     }
 
     // MARK: Alarms
@@ -509,7 +516,7 @@ final class AppModel {
     }
 
     /// Looks for the phone having moved to another zone, to offer switching to it.
-    func checkTimeZone() {
+    public func checkTimeZone() {
         suggestedTimeZone = preferences.suggestedTimeZone(device: Self.deviceTimeZone)
     }
 

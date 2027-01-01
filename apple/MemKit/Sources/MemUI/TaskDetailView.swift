@@ -57,7 +57,7 @@ private struct TaskDetailPage: View {
                 ContentUnavailableView("Task deleted", systemImage: "trash")
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Color.groupedBackground)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Close", systemImage: "xmark", action: close)
@@ -70,7 +70,7 @@ private struct TaskDetailPage: View {
                 }
             }
         }
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .onAppear {
             let task = model.task(id: taskId)
             title = task?.title ?? ""
@@ -173,7 +173,7 @@ private struct TaskDetailPage: View {
         }
         .padding(.horizontal, 18)
         .padding(.top, 6)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 26))
+        .background(Color.cardBackground, in: .rect(cornerRadius: 26))
         .clipShape(.rect(cornerRadius: 26))
     }
 
@@ -238,7 +238,7 @@ private struct TaskDetailPage: View {
                     }
                 }
                 .padding(.horizontal, 18)
-                .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 26))
+                .background(Color.cardBackground, in: .rect(cornerRadius: 26))
             }
         }
         .sheet(isPresented: $addingSubTask) {
@@ -437,7 +437,7 @@ private struct Chip: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            .overlay(Capsule().strokeBorder(Color(.separator)))
+            .overlay(Capsule().strokeBorder(Color.separatorLine))
             .contentShape(.capsule)
     }
 }

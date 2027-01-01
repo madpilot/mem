@@ -64,9 +64,9 @@ struct LocationReminderView: View {
                 preview(chosen)
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Color.groupedBackground)
         .navigationTitle("Location Reminders")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save", action: save)
@@ -390,8 +390,11 @@ private final class CurrentPlace {
     /// Asks for When In Use access if needed, then finds the device and its address. Returns a
     /// region around it for ranking search results.
     func locate() async -> MKCoordinateRegion? {
-        let session = CLServiceSession(authorization: .whenInUse)
-        defer { session.invalidate() }
+        // The Mac has no service sessions: live updates ask for access there on their own.
+        #if os(iOS)
+            let session = CLServiceSession(authorization: .whenInUse)
+            defer { session.invalidate() }
+        #endif
         do {
             for try await update in CLLocationUpdate.liveUpdates() {
                 if update.authorizationDenied || update.authorizationDeniedGlobally {

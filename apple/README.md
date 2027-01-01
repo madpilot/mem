@@ -1,8 +1,13 @@
 # Apple clients
 
-- `MemKit/`: the Swift package the apps share: store, sync engine, OAuth client and parser
-  bridge.
-- `mem.xcodeproj`, `App/`: the iOS app. Sources in `App/` are picked up automatically.
+- `MemKit/`: the Swift package the apps share. It has two targets:
+  - `MemKit`: store, sync engine, OAuth client and parser bridge, with no SwiftUI, for the Watch
+    too.
+  - `MemUI`: the SwiftUI the iPhone, iPad and Mac apps share, with `AppModel`. It builds for
+    iOS and macOS, so `swift test` on a Mac catches an iOS-only API in a shared view. Put a
+    platform difference in `Platform.swift` or a small `#if os` block in the view.
+- `mem.xcodeproj`, `App/`: the iOS app's shell: the app entry point and the delegate for
+  pushes. Sources in `App/` are picked up automatically.
 - `Widget/`: the Today widget extension, embedded in the app.
 
 ## Build and test
