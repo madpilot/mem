@@ -3,14 +3,16 @@ import MemKit
 import SwiftUI
 import UserNotifications
 
-struct SettingsView: View {
+public struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(Appearance.key) private var appearance = Appearance.system
     @State private var status = DeviceStatus()
 
-    var body: some View {
+    public init() {}
+
+    public var body: some View {
         Form {
             Section {
                 LabeledContent("Server", value: Preferences.shared.server?.host() ?? "None")
