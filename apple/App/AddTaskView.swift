@@ -88,13 +88,20 @@ struct AddTaskView: View {
                     .padding(.horizontal, 5)
             }
             HStack(spacing: 8) {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        moreMenu(draft)
-                        chips(draft)
+                ScrollViewReader { scroller in
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) {
+                            moreMenu(draft)
+                            chips(draft)
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                    // A chip added from a sheet can land past the edge, so bring it into view.
+                    .onChange(of: reminders.last?.id) { _, id in
+                        guard let id else { return }
+                        withAnimation { scroller.scrollTo(id, anchor: .trailing) }
                     }
                 }
-                .scrollIndicators(.hidden)
                 Button(action: save) {
                     Image(systemName: "plus")
                         .font(.title3.weight(.semibold))
@@ -218,22 +225,39 @@ struct AddTaskView: View {
                 color: TaskDateText.tone(due).color
             ) { picking = .deadline }
         }
-        if !reminders.isEmpty {
-            Menu {
-                ForEach(reminders) { reminder in
-                    Button(role: .destructive) {
-                        reminders.removeAll { $0.id == reminder.id }
-                    } label: {
-                        Label(model.describe(reminder.trigger), systemImage: "minus.circle")
-                    }
-                }
-                Button("Add Reminder", systemImage: "plus") { addingReminder = true }
-            } label: {
-                ChipLabel(
-                    title: reminders.count == 1 ? "1 reminder" : "\(reminders.count) reminders",
-                    systemImage: "alarm", color: nil)
-            }
+        ForEach(reminders) { reminder in
+            reminderChip(reminder)
+                .id(reminder.id)
         }
+    }
+
+    /// One chip per reminder, so each is seen and can be taken off on its own.
+    private func reminderChip(_ reminder: AppModel.NewReminder) -> some View {
+        let isLocation: Bool
+        if case .location = reminder.trigger {
+            isLocation = true
+        } else {
+            isLocation = false
+        }
+        return Menu {
+            Button("Remove Reminder", systemImage: "trash", role: .destructive) {
+                reminders.removeAll { $0.id == reminder.id }
+            }
+        } label: {
+            ChipLabel(
+                title: Self.chipTitle(reminder.trigger, model: model),
+                systemImage: isLocation ? "mappin.and.ellipse" : "alarm", color: nil)
+        }
+    }
+
+    /// Shorter than the detail sheet's wording, to fit a chip.
+    private static func chipTitle(_ trigger: AlarmItem.Trigger, model: AppModel) -> String {
+        if case .location(let placeId, let onArrival) = trigger,
+            let place = model.places.first(where: { $0.id == placeId })
+        {
+            return "\(onArrival ? "Arriving" : "Leaving"): \(place.name)"
+        }
+        return model.describe(trigger)
     }
 
     /// The `#` word being typed at the end of the text, without its `#`. Category names can have
@@ -416,6 +440,8 @@ private struct ChipLabel: View {
     var body: some View {
         Label(title, systemImage: systemImage)
             .labelStyle(CompactLabelStyle())
+            .lineLimit(1)
+            .frame(maxWidth: 240)
             .font(.subheadline)
             .foregroundStyle(color ?? .secondary)
             .padding(.horizontal, 10)
