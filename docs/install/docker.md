@@ -125,6 +125,14 @@ For `bootstrap-owner` and the server:
 
 If `pg_hba.conf` uses `cert`, you can also drop `DATABASE_PASSWORD_FILE` and the password mount.
 
+## Other database settings
+
+- To pass a password as an environment variable, replace the `DATABASE_PASSWORD_FILE` setting and
+  its mount with `-e DATABASE_PASSWORD`, which takes the value from your shell without writing it
+  into the command. See [Passwords in the environment](README.md#passwords-in-the-environment).
+- To change the TLS mode, set `DATABASE_TLS` in `mem.env`. With `require` or `disable`, drop
+  `DATABASE_CA_FILE` and the CA mount. See [TLS modes](README.md#tls-modes).
+
 ## Silent pushes
 
 After you [create the APNs key](README.md#silent-pushes-optional), add these to the server's

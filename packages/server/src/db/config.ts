@@ -2,7 +2,9 @@
 export enum TlsMode {
   /** TLS, with the server certificate checked against a pinned CA and the host name. */
   VerifyFull = 'verify-full',
-  /** No TLS. Only allowed for a database on the same machine. */
+  /** TLS, without checking the server certificate. Encrypts, but doesn't stop impersonation. */
+  Require = 'require',
+  /** No TLS. */
   Disable = 'disable',
 }
 
@@ -20,6 +22,11 @@ export type TlsConfig =
       mode: TlsMode.VerifyFull;
       /** The PEM-encoded CA certificate the server's certificate must chain to. */
       ca: string;
+      /** Present only when Postgres asks for a client certificate. */
+      clientCertificate?: ClientCertificate;
+    }
+  | {
+      mode: TlsMode.Require;
       /** Present only when Postgres asks for a client certificate. */
       clientCertificate?: ClientCertificate;
     }
@@ -51,31 +58,32 @@ export class DatabaseConfigError extends Error {
 
 const TLS_MODES: Record<string, TlsMode> = {
   [TlsMode.VerifyFull]: TlsMode.VerifyFull,
+  [TlsMode.Require]: TlsMode.Require,
   [TlsMode.Disable]: TlsMode.Disable,
 };
 
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 const DEFAULT_PORT = 5432;
 const DEFAULT_DATABASE = 'mem';
 
 /**
- * Reads the database settings from the environment. Passwords, certificates and keys are read
- * from files, so they can come from Docker secrets rather than environment variables.
+ * Reads the database settings from the environment. Certificates and keys are read from files,
+ * so they can come from Docker secrets. The password can come from a file or from the environment.
  *
  * - `DATABASE_HOST` (required)
  * - `DATABASE_PORT` (default 5432)
  * - `DATABASE_NAME` (default `mem`)
  * - `DATABASE_USER` (required)
- * - `DATABASE_PASSWORD_FILE` (required, unless a client certificate is set)
- * - `DATABASE_TLS` (`verify-full`, the default, or `disable` for a loopback host only)
+ * - `DATABASE_PASSWORD`, or `DATABASE_PASSWORD_FILE` (one is required, unless a client
+ *   certificate is set). `DATABASE_PASSWORD` wins when both are set.
+ * - `DATABASE_TLS` (`verify-full`, the default, `require` or `disable`)
  * - `DATABASE_CA_FILE` (required with `verify-full`)
  * - `DATABASE_CLIENT_CERT_FILE` and `DATABASE_CLIENT_KEY_FILE` (optional, both or neither, and
- *   only with `verify-full`): the client certificate and key for mutual TLS
+ *   not with `disable`): the client certificate and key for mutual TLS
  */
 export const loadDatabaseConfig = (env: Environment, readSecret: ReadSecret): DatabaseConfig => {
   const host = required(env, 'DATABASE_HOST');
   const user = required(env, 'DATABASE_USER');
-  const tlsConfig = tls(env, host, readSecret);
+  const tlsConfig = tls(env, readSecret);
 
   return {
     host,
@@ -113,12 +121,17 @@ const password = (
   tlsConfig: TlsConfig,
   readSecret: ReadSecret,
 ): string | undefined => {
-  const hasClientCertificate =
-    tlsConfig.mode === TlsMode.VerifyFull && tlsConfig.clientCertificate !== undefined;
-  if (hasClientCertificate && !isSet(env, 'DATABASE_PASSWORD_FILE')) {
+  const value = env.DATABASE_PASSWORD;
+  if (value !== undefined && value !== '') {
+    return value;
+  }
+  if (isSet(env, 'DATABASE_PASSWORD_FILE')) {
+    return readSecret(required(env, 'DATABASE_PASSWORD_FILE'));
+  }
+  if (tlsConfig.mode !== TlsMode.Disable && tlsConfig.clientCertificate !== undefined) {
     return undefined;
   }
-  return readSecret(required(env, 'DATABASE_PASSWORD_FILE'));
+  throw new DatabaseConfigError('DATABASE_PASSWORD or DATABASE_PASSWORD_FILE must be set');
 };
 
 const CLIENT_CERTIFICATE_SETTINGS = ['DATABASE_CLIENT_CERT_FILE', 'DATABASE_CLIENT_KEY_FILE'];
@@ -142,7 +155,7 @@ const clientCertificate = (
   };
 };
 
-const tls = (env: Environment, host: string, readSecret: ReadSecret): TlsConfig => {
+const tls = (env: Environment, readSecret: ReadSecret): TlsConfig => {
   const value = env.DATABASE_TLS ?? TlsMode.VerifyFull;
   const mode = TLS_MODES[value];
 
@@ -155,17 +168,24 @@ const tls = (env: Environment, host: string, readSecret: ReadSecret): TlsConfig 
     return { mode: TlsMode.VerifyFull, ca, clientCertificate: certificate };
   }
 
+  if (mode === TlsMode.Require) {
+    const certificate = clientCertificate(env, readSecret);
+    if (certificate === undefined) {
+      return { mode: TlsMode.Require };
+    }
+    return { mode: TlsMode.Require, clientCertificate: certificate };
+  }
+
   if (mode === TlsMode.Disable) {
     if (CLIENT_CERTIFICATE_SETTINGS.some((name) => isSet(env, name))) {
-      throw new DatabaseConfigError('A client certificate needs DATABASE_TLS=verify-full');
-    }
-    if (!LOOPBACK_HOSTS.has(host)) {
       throw new DatabaseConfigError(
-        `DATABASE_TLS=disable is only allowed for a loopback host, not "${host}"`,
+        'A client certificate needs TLS: DATABASE_TLS must not be disable',
       );
     }
     return { mode: TlsMode.Disable };
   }
 
-  throw new DatabaseConfigError(`DATABASE_TLS must be verify-full or disable, not "${value}"`);
+  throw new DatabaseConfigError(
+    `DATABASE_TLS must be verify-full, require or disable, not "${value}"`,
+  );
 };

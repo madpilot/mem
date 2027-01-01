@@ -16,7 +16,7 @@ x-database: &database
   DATABASE_HOST: ${DATABASE_HOST:?set DATABASE_HOST in .env}
   DATABASE_PORT: ${DATABASE_PORT:-5432}
   DATABASE_NAME: ${DATABASE_NAME:-mem}
-  DATABASE_TLS: verify-full
+  DATABASE_TLS: ${DATABASE_TLS:-verify-full}
   DATABASE_CA_FILE: /run/secrets/database_ca
 
 services:
@@ -26,6 +26,8 @@ services:
     environment:
       <<: *database
       DATABASE_USER: mem_app
+      # When set in .env, this wins over the secret file.
+      DATABASE_PASSWORD: ${MEM_APP_DATABASE_PASSWORD:-}
       DATABASE_PASSWORD_FILE: /run/secrets/app_password
       MEM_PUBLIC_URL: https://${MEM_HOST:?set MEM_HOST in .env}
       # nginx-proxy is the one proxy in front of the server.
@@ -53,6 +55,7 @@ services:
     environment:
       <<: *database
       DATABASE_USER: mem_migrator
+      DATABASE_PASSWORD: ${MEM_MIGRATOR_DATABASE_PASSWORD:-}
       DATABASE_PASSWORD_FILE: /run/secrets/migrator_password
     secrets:
       - database_ca
