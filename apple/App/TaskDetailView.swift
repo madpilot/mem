@@ -10,7 +10,8 @@ struct TaskDetailView: View {
         NavigationStack {
             TaskDetailPage(taskId: taskId, close: { dismiss() })
                 .navigationDestination(for: TaskLink.self) { link in
-                    TaskDetailPage(taskId: link.id, close: { dismiss() })
+                    TaskDetailPage(
+                        taskId: link.id, isOverParent: link.isFromParent, close: { dismiss() })
                 }
         }
         .tint(Theme.accent)
@@ -19,6 +20,8 @@ struct TaskDetailView: View {
 
 struct TaskLink: Hashable {
     var id: String
+    /// Opened from its parent's Sub-tasks card, so the parent's page is the one below.
+    var isFromParent = false
 }
 
 /// Every field of one task, editable, with its reminders and sub-tasks.
@@ -27,6 +30,7 @@ private struct TaskDetailPage: View {
     /// Pops a pushed page, or closes the sheet from the first.
     @Environment(\.dismiss) private var dismiss
     let taskId: String
+    var isOverParent = false
     let close: () -> Void
     @State private var title = ""
     @State private var notes = ""
@@ -123,6 +127,12 @@ private struct TaskDetailPage: View {
     private func card(_ task: TaskItem) -> some View {
         let alarms = model.alarms(forTask: taskId)
         return VStack(alignment: .leading, spacing: 0) {
+            if let parent = task.parentTaskId.flatMap({ model.task(id: $0) }) {
+                parentCrumb(parent)
+                    .padding(.top, 12)
+                    // Lines up with the title, past the checkbox and its spacing.
+                    .padding(.leading, 36)
+            }
             HStack(alignment: .firstTextBaseline, spacing: 14) {
                 CheckCircle(priority: task.priority, isCompleted: task.isCompleted) {
                     if model.asksAboutSubTasks(task) {
@@ -136,20 +146,11 @@ private struct TaskDetailPage: View {
                     .font(.title2.weight(.semibold))
                     .onSubmit(saveText)
             }
-            .padding(.vertical, 12)
+            .padding(.top, task.isSubTask ? 4 : 12)
+            .padding(.bottom, 12)
             DetailRow(icon: "text.alignleft") {
                 TextField("Description", text: $notes, axis: .vertical)
                     .lineLimit(1...8)
-            }
-            if let parent = task.parentTaskId.flatMap({ model.task(id: $0) }) {
-                RowDivider()
-                NavigationLink(value: TaskLink(id: parent.id)) {
-                    DetailRow(icon: "arrow.turn.left.up") {
-                        Text(parent.title).lineLimit(1)
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Sub-task of \(parent.title)")
             }
             RowDivider()
             categoryMenu(task) {
@@ -174,6 +175,29 @@ private struct TaskDetailPage: View {
         .padding(.top, 6)
         .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 26))
         .clipShape(.rect(cornerRadius: 26))
+    }
+
+    /// The parent's title above a sub-task's, leading back to it. From the parent's own page it
+    /// goes back rather than pushing the parent a second time.
+    @ViewBuilder
+    private func parentCrumb(_ parent: TaskItem) -> some View {
+        let label = HStack(spacing: 3) {
+            Text(parent.title).lineLimit(1)
+            Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .contentShape(.rect)
+        Group {
+            if isOverParent {
+                Button(action: { dismiss() }) { label }
+            } else {
+                NavigationLink(value: TaskLink(id: parent.id)) { label }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Sub-task of \(parent.title)")
+        .accessibilityHint("Opens \(parent.title)")
     }
 
     private func subTasks(_ task: TaskItem) -> some View {
@@ -228,7 +252,7 @@ private struct TaskDetailPage: View {
                 model.toggle(child)
             }
             .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
-            NavigationLink(value: TaskLink(id: child.id)) {
+            NavigationLink(value: TaskLink(id: child.id, isFromParent: true)) {
                 HStack {
                     Text(child.title)
                         .strikethrough(child.isCompleted)
