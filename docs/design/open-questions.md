@@ -5,6 +5,10 @@
 - **Deleting a category that has tasks or children** ([#1](https://github.com/madpilot/mem/issues/1)). Its tasks, open and completed, move to its
   parent category, or to the Inbox for a top-level category, and its child categories move up one
   level. The Inbox can't be deleted. See [the domain rules](domain.md#categories).
+- **What happens to alarms when their task is completed** ([#3](https://github.com/madpilot/mem/issues/3)). Completing a task turns its alarms off on
+  every device, and reopening turns them back on. See [notifications](notifications.md#alarm-kinds).
+- **A relative alarm whose anchor is cleared** ([#4](https://github.com/madpilot/mem/issues/4)). The alarm stays stored but is off, and the task page
+  shows it as off until the anchor is set again.
 
 ## Still to decide
 
@@ -12,11 +16,6 @@ These weren't settled during the design interview. Each has a recommendation.
 
 2. **Undoing a delete** ([#2](https://github.com/madpilot/mem/issues/2)). Tombstones last 30 days, so restoring is possible. Recommendation: offer
    "Undo" for a few seconds after a delete in every UI, and don't build a Trash view in v1.
-3. **What happens to alarms when their task is completed** ([#3](https://github.com/madpilot/mem/issues/3)). Recommendation: completing a task
-   cancels its pending alarms on every device, and reopening restores them.
-4. **A relative alarm whose anchor is cleared** ([#4](https://github.com/madpilot/mem/issues/4)). For example, "15 minutes before the deadline", and
-   then the deadline is removed. Recommendation: the alarm stays stored but is inactive, and the UI
-   shows it as inactive until the anchor returns.
 
 ## Assumptions made while writing these documents
 

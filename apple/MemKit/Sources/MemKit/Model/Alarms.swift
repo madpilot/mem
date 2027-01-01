@@ -98,6 +98,29 @@ public enum AlarmSchedule {
             .prefix(limit))
     }
 
+    /// Whether an alarm can go off. An alarm that can't is kept, not deleted, so it comes back
+    /// when its task is reopened or its anchor is set again.
+    public enum State: Equatable, Sendable {
+        case active
+        /// The task is done. Reopening it turns the alarm back on.
+        case taskCompleted
+        /// A relative alarm whose anchor date has been cleared. Setting it turns the alarm on.
+        case anchorMissing(AlarmItem.Anchor)
+    }
+
+    public static func state(of alarm: AlarmItem, for task: TaskItem) -> State {
+        if task.isCompleted {
+            return .taskCompleted
+        }
+        if case .relative(let anchor, _) = alarm.trigger {
+            let date = anchor == .doDate ? task.doDate : task.deadline
+            if date == nil {
+                return .anchorMissing(anchor)
+            }
+        }
+        return .active
+    }
+
     /// When an alarm is due before any snooze, or `nil` for location alarms and for relative
     /// alarms whose anchor isn't set.
     static func dueDate(of alarm: AlarmItem, for task: TaskItem, in timeZone: TimeZone) -> Date? {
