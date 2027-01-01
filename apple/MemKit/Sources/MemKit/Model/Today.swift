@@ -1,0 +1,90 @@
+import Foundation
+
+/// Builds the Today list the same way the server's `GET /v1/today` does: open tasks whose do date
+/// or deadline is today or earlier, in priority order, then category tree order, then position.
+public enum Today {
+    public static func entries(
+        tasks: [TaskItem],
+        categories: [CategoryItem],
+        now: Date,
+        timeZone: TimeZone
+    ) -> [TodayEntry] {
+        let today = localDate(of: now, in: timeZone)
+        let rank = Dictionary(
+            uniqueKeysWithValues: inTreeOrder(categories).enumerated().map { ($1.id, $0) }
+        )
+        let entries = tasks.compactMap { task -> TodayEntry? in
+            guard !task.isCompleted else { return nil }
+            let dates = [task.doDate, task.deadline].compactMap { $0 }.map {
+                localDate(of: $0, in: timeZone)
+            }
+            guard dates.contains(where: { $0 <= today }) else { return nil }
+            return TodayEntry(task: task, overdue: dates.contains { $0 < today })
+        }
+        return entries.sorted { left, right in
+            let a = left.task
+            let b = right.task
+            if a.priority != b.priority {
+                return a.priority < b.priority
+            }
+            let rankA = a.categoryId.flatMap { rank[$0] } ?? Int.max
+            let rankB = b.categoryId.flatMap { rank[$0] } ?? Int.max
+            if rankA != rankB {
+                return rankA < rankB
+            }
+            if a.position != b.position {
+                return precedes(a.position ?? "~", b.position ?? "~")
+            }
+            return precedes(a.id, b.id)
+        }
+    }
+
+    /// Depth-first, siblings by position, with the Inbox first, as the server orders them.
+    public static func inTreeOrder(_ categories: [CategoryItem]) -> [CategoryItem] {
+        let children = Dictionary(grouping: categories) { $0.parentId ?? "" }
+        let bySibling: (CategoryItem, CategoryItem) -> Bool = { a, b in
+            a.position == b.position ? precedes(a.id, b.id) : precedes(a.position, b.position)
+        }
+        var ordered: [CategoryItem] = []
+        func visit(_ parentId: String) {
+            for category in (children[parentId] ?? []).sorted(by: bySibling) {
+                ordered.append(category)
+                visit(category.id)
+            }
+        }
+        if let inbox = categories.first(where: \.isInbox) {
+            ordered.append(inbox)
+        }
+        for root in (children[""] ?? []).filter({ !$0.isInbox }).sorted(by: bySibling) {
+            ordered.append(root)
+            visit(root.id)
+        }
+        return ordered
+    }
+
+    // Positions are compared byte by byte, as Postgres compares them with COLLATE "C". Swift's
+    // String ordering follows Unicode rules instead.
+    static func precedes(_ a: String, _ b: String) -> Bool {
+        a.utf8.lexicographicallyPrecedes(b.utf8)
+    }
+
+    /// `YYYY-MM-DD` on the wall calendar in `timeZone`.
+    static func localDate(of date: Date, in timeZone: TimeZone) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    static func localDate(of date: TaskDate, in timeZone: TimeZone) -> String {
+        switch date {
+        case .floatingDate(let day), .floatingDateTime(let day, _):
+            return day
+        case .instant(let instant):
+            let parsed = try? Date(
+                instant, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+            let fallback = try? Date(instant, strategy: Date.ISO8601FormatStyle())
+            return (parsed ?? fallback).map { localDate(of: $0, in: timeZone) } ?? ""
+        }
+    }
+}
