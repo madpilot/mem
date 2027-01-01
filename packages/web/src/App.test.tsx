@@ -86,8 +86,8 @@ class FakeMemApi implements MemApi {
     return this.task(id);
   }
 
-  completeTask(id: string): Promise<Task> {
-    this.completed.push(id);
+  completeTask(id: string, includingSubTasks = false): Promise<Task> {
+    this.completed.push(includingSubTasks ? `${id} and its sub-tasks` : id);
     return this.takeOut(id);
   }
 
@@ -566,6 +566,151 @@ describe('App', () => {
         expect(await screen.findByText('Renew the passport')).toBeDefined();
         await new Promise((resolve) => setTimeout(resolve, UNDO_WINDOW_MS * 2));
         expect(api.deleted).toEqual([]);
+      });
+    });
+  });
+
+  describe('from a task’s menu', () => {
+    let task: Task;
+
+    beforeEach(() => {
+      task = buildTask({ title: 'Renew the passport', categoryId: inbox.id });
+      api.tasks = [task];
+    });
+
+    const openMenu = async () => {
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Actions for “Renew the passport”' }),
+      );
+      return screen.getByRole('menu', { name: 'Actions for “Renew the passport”' });
+    };
+
+    it('ticks the current priority and changes it', async () => {
+      subject('/inbox');
+
+      const menu = await openMenu();
+      expect(
+        within(menu)
+          .getByRole('menuitemradio', { name: 'Priority 3' })
+          .getAttribute('aria-checked'),
+      ).toBe('true');
+      await userEvent.click(within(menu).getByRole('menuitemradio', { name: 'Priority 1' }));
+
+      await waitFor(() => {
+        expect(api.patches).toEqual([{ priority: 1 }]);
+      });
+    });
+
+    it('moves the task to the category picked', async () => {
+      subject('/inbox');
+
+      await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Move To…' }));
+      await userEvent.click(
+        within(screen.getByRole('dialog', { name: 'Move To' })).getByRole('button', {
+          name: 'Work',
+        }),
+      );
+
+      await waitFor(() => {
+        expect(api.patches).toEqual([{ categoryId: work.id }]);
+      });
+    });
+
+    it('schedules the task', async () => {
+      subject('/inbox');
+
+      await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Schedule' }));
+      await userEvent.click(
+        within(screen.getByRole('dialog', { name: 'Do Date' })).getByRole('button', {
+          name: /^Today/,
+        }),
+      );
+
+      await waitFor(() => {
+        expect(api.patches).toEqual([{ doDate: on(TODAY) }]);
+      });
+    });
+
+    it('opens on a right-click, and deletes from there', async () => {
+      subject('/inbox');
+
+      await userEvent.pointer({
+        keys: '[MouseRight]',
+        target: await screen.findByText('Renew the passport'),
+      });
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Delete Task' }));
+
+      expect(screen.queryByText('Renew the passport')).toBeNull();
+      expect(screen.getByText('Task deleted')).toBeDefined();
+    });
+
+    it('duplicates the task with its open sub-tasks under the copy', async () => {
+      const subTask = buildTask({
+        title: 'Book the photo',
+        categoryId: inbox.id,
+        parentTaskId: task.id,
+      });
+      api.tasks = [task, subTask];
+      subject('/inbox');
+
+      await userEvent.click(
+        within(await openMenu()).getByRole('menuitem', { name: 'Duplicate Task' }),
+      );
+
+      await waitFor(() => {
+        expect(api.created.map(({ title }) => title)).toEqual([
+          'Renew the passport',
+          'Book the photo',
+        ]);
+      });
+      const copy = api.tasks.find(
+        (candidate) => candidate.title === 'Renew the passport' && candidate.id !== task.id,
+      );
+      expect(api.created[1]?.parentTaskId).toBe(copy?.id);
+    });
+  });
+
+  describe('completing a task with open sub-tasks', () => {
+    let parent: Task;
+    let subTask: Task;
+
+    beforeEach(() => {
+      parent = buildTask({ title: 'Plan the offsite', categoryId: inbox.id });
+      subTask = buildTask({
+        title: 'Book a venue',
+        categoryId: inbox.id,
+        parentTaskId: parent.id,
+      });
+      api.tasks = [parent, subTask];
+    });
+
+    const answer = async (choice: string) => {
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Complete “Plan the offsite”' }),
+      );
+      const dialog = screen.getByRole('dialog', { name: 'Complete its sub-task too?' });
+      await userEvent.click(within(dialog).getByRole('button', { name: choice }));
+    };
+
+    it('completes them all, and Undo reopens them all', async () => {
+      subject('/inbox');
+
+      await answer('Complete All');
+
+      await waitFor(() => {
+        expect(api.completed).toEqual([`${parent.id} and its sub-tasks`]);
+      });
+      await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+      expect(api.reopened).toEqual([parent.id, subTask.id]);
+    });
+
+    it('completes only the parent when asked', async () => {
+      subject('/inbox');
+
+      await answer('Only This Task');
+
+      await waitFor(() => {
+        expect(api.completed).toEqual([parent.id]);
       });
     });
   });

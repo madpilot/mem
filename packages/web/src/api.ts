@@ -34,7 +34,8 @@ export interface MemApi {
   task(id: string): Promise<Task>;
   createTask(task: NewTask): Promise<Task>;
   updateTask(id: string, patch: TaskPatch): Promise<Task>;
-  completeTask(id: string): Promise<Task>;
+  /** With `includingSubTasks`, its open sub-tasks are completed too. */
+  completeTask(id: string, includingSubTasks?: boolean): Promise<Task>;
   reopenTask(id: string): Promise<Task>;
   /** `keepalive` lets the request outlive the page, for a delete sent as the tab closes. */
   deleteTask(id: string, keepalive?: boolean): Promise<void>;
@@ -107,9 +108,11 @@ export class HttpMemApi implements MemApi {
     );
   }
 
-  async completeTask(id: string): Promise<Task> {
+  async completeTask(id: string, includingSubTasks = false): Promise<Task> {
     return this.unwrap(
-      await this.client.POST('/v1/tasks/{id}/complete', { params: { path: { id } } }),
+      await this.client.POST('/v1/tasks/{id}/complete', {
+        params: { path: { id }, query: { subtasks: includingSubTasks } },
+      }),
     );
   }
 
