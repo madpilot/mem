@@ -35,7 +35,7 @@ export default defineConfig(
   },
   {
     // Tests may cast when building mock objects.
-    files: ['**/*.test.ts', '**/test/**/*.ts'],
+    files: ['**/*.test.ts', '**/*.test.tsx', '**/test/**/*.ts'],
     rules: {
       '@typescript-eslint/consistent-type-assertions': [
         'error',

@@ -23,6 +23,7 @@ import { isTokenResponse, WebSessions } from './auth/web-session.js';
 import type { ChangeFeed } from './sync/change-listener.js';
 import { DEFAULT_STREAM_OPTIONS } from './sync/stream.js';
 import type { StreamOptions } from './sync/stream.js';
+import { registerWebApp } from './web-app.js';
 
 export type RateLimits = LockoutLimits & {
   /** Requests each address may make to the OAuth and sign-in endpoints in a minute. */
@@ -54,6 +55,8 @@ export type AppDependencies = {
   clock?: Clock;
   logger?: boolean;
   limits?: RateLimits;
+  /** The built web app's folder. Without one, or if it's empty, the server serves only its API. */
+  webRoot?: string | undefined;
 };
 
 export type App = {
@@ -97,6 +100,7 @@ export const buildApp = async ({
   clock = () => new Date(),
   logger = false,
   limits = DEFAULT_RATE_LIMITS,
+  webRoot,
 }: AppDependencies): Promise<App> => {
   // What Fastify does with a hop count, which its types don't accept: trust the nearest n hops.
   const trustProxy = (_address: string, hop: number) => hop < config.trustProxy;
@@ -250,6 +254,10 @@ export const buildApp = async ({
     clock,
     origin: config.publicUrl.origin,
   });
+
+  if (webRoot !== undefined && !(await registerWebApp(app, webRoot))) {
+    app.log.info({ webRoot }, 'the web app has not been built, so only the API is served');
+  }
 
   return { app, provider };
 };

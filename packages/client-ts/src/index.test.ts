@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createMemClient } from './index.js';
+import { createMemClient, createSessionClient } from './index.js';
 import type { MemClientOptions } from './index.js';
 
 class FakeFetch {
@@ -71,6 +71,31 @@ describe('createMemClient', () => {
         'Bearer first-token',
         'Bearer second-token',
       ]);
+    });
+  });
+});
+
+describe('createSessionClient', () => {
+  let fakeFetch: FakeFetch;
+
+  const subject = () =>
+    createSessionClient({ baseUrl: 'https://mem.example.com', fetch: fakeFetch.fetch });
+
+  beforeEach(() => {
+    fakeFetch = new FakeFetch();
+  });
+
+  describe('when a request is made', () => {
+    it('sends no Authorization header, leaving the session cookie to the browser', async () => {
+      await subject().GET('/v1/categories');
+
+      expect(fakeFetch.lastRequest().headers.has('Authorization')).toBe(false);
+    });
+
+    it('sends cookies only to the same origin', async () => {
+      await subject().GET('/v1/categories');
+
+      expect(fakeFetch.lastRequest().credentials).toBe('same-origin');
     });
   });
 });

@@ -48,6 +48,7 @@ export const startServer = async (
   database: TestDatabase,
   limits: RateLimits = DEFAULT_RATE_LIMITS,
   stream: StreamOptions = DEFAULT_STREAM_OPTIONS,
+  webRoot?: string,
 ): Promise<TestServer> => {
   const config: ServerConfig = {
     publicUrl: new URL(ORIGIN),
@@ -87,6 +88,7 @@ export const startServer = async (
     stream,
     clock: clock.now,
     limits,
+    webRoot,
   });
   app.app.addHook('onClose', async () => {
     await changes.stop();

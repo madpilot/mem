@@ -1,0 +1,98 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { NavLink, Outlet } from 'react-router';
+import { useDependencies } from '../dependencies.js';
+import { LiveUpdates } from '../live.js';
+import { outline } from '../lists.js';
+import { useCategories, useOpenTasks, useToday } from '../queries.js';
+import { HashIcon, InboxIcon, TodayIcon, UpcomingIcon } from './Icons.js';
+import styles from './Layout.module.css';
+
+type LinkState = { isActive: boolean };
+
+const linkClass = ({ isActive }: LinkState) =>
+  isActive ? [styles.link, styles.active].join(' ') : styles.link;
+
+/** The sidebar of lists and categories beside whichever list is open. */
+export const Layout = () => {
+  const { api, openSocket, streamUrl, signIn } = useDependencies();
+  const queryClient = useQueryClient();
+  const categories = useCategories().data ?? [];
+  const openTasks = useOpenTasks().data ?? [];
+  const todayCount = useToday().data?.tasks.length;
+  const inbox = categories.find((category) => category.isInbox);
+  const counts = new Map<string, number>();
+  for (const task of openTasks) {
+    counts.set(task.categoryId, (counts.get(task.categoryId) ?? 0) + 1);
+  }
+
+  useEffect(() => {
+    const live = new LiveUpdates(openSocket, streamUrl, {
+      onChange: () => {
+        void queryClient.invalidateQueries();
+      },
+      onSignedOut: signIn,
+    });
+    live.start();
+    return () => {
+      live.stop();
+    };
+  }, [openSocket, streamUrl, signIn, queryClient]);
+
+  const signOut = async () => {
+    await api.signOut();
+    signIn();
+  };
+
+  return (
+    <div className={styles.shell}>
+      <nav className={styles.sidebar} aria-label="Lists">
+        <ul className={styles.links}>
+          <li>
+            <NavLink to="/inbox" className={linkClass}>
+              <InboxIcon className={styles.icon} />
+              <span className={styles.name}>Inbox</span>
+              <Count value={inbox === undefined ? undefined : counts.get(inbox.id)} />
+            </NavLink>
+          </li>
+          <li>
+            <NavLink to="/today" className={linkClass}>
+              <TodayIcon className={styles.icon} />
+              <span className={styles.name}>Today</span>
+              <Count value={todayCount} />
+            </NavLink>
+          </li>
+          <li>
+            <NavLink to="/upcoming" className={linkClass}>
+              <UpcomingIcon className={styles.icon} />
+              <span className={styles.name}>Upcoming</span>
+            </NavLink>
+          </li>
+        </ul>
+        <h2 className={styles.heading}>Categories</h2>
+        <ul className={styles.links}>
+          {outline(categories).map(({ category, depth }) => (
+            <li key={category.id} className={styles[`depth${String(Math.min(depth, 4))}`]}>
+              <NavLink to={`/categories/${category.id}`} className={linkClass}>
+                <HashIcon className={styles.icon} />
+                <span className={styles.name}>{category.name}</span>
+                <Count value={counts.get(category.id)} />
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+        <button type="button" className={styles.signOut} onClick={() => void signOut()}>
+          Sign out
+        </button>
+      </nav>
+      <main className={styles.main}>
+        <Outlet />
+      </main>
+    </div>
+  );
+};
+
+type CountProps = { value: number | undefined };
+
+const Count = ({ value }: CountProps) =>
+  value === undefined || value === 0 ? null : <span className={styles.count}>{value}</span>;

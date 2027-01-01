@@ -37,6 +37,17 @@ pnpm --filter @mem/server bootstrap-owner
 pnpm --filter @mem/server start
 ```
 
+To work on the web app with hot reloading, start the server with `MEM_PUBLIC_URL` set to Vite's
+origin, then start Vite, which passes API and sign-in requests through to the server:
+
+```sh
+MEM_PUBLIC_URL=http://localhost:5173 pnpm --filter @mem/server start
+pnpm --filter @mem/web dev
+```
+
+The server checks each request's origin against `MEM_PUBLIC_URL`, so the browser must see one
+origin for both. Then open http://localhost:5173.
+
 The server tests start their own throwaway Postgres with Testcontainers, so they only need Docker
 running.
 

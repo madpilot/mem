@@ -11,14 +11,19 @@ WORKDIR /src
 # Manifests first, so the dependency layer is reused until they change.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/api-spec/package.json packages/api-spec/
+COPY packages/client-ts/package.json packages/client-ts/
 COPY packages/parser/package.json packages/parser/
 COPY packages/server/package.json packages/server/
+COPY packages/web/package.json packages/web/
 RUN pnpm install --frozen-lockfile --filter @mem/server...
 
 COPY tsconfig.base.json ./
 COPY packages/api-spec packages/api-spec
+COPY packages/client-ts packages/client-ts
 COPY packages/parser packages/parser
 COPY packages/server packages/server
+COPY packages/web packages/web
+# The web app is a dependency of the server, so this builds it too, and deploy copies its dist.
 RUN pnpm --filter @mem/server... run build \
   && pnpm --filter @mem/server deploy --prod --legacy /out
 

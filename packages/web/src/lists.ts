@@ -1,0 +1,111 @@
+import type { Category, Task, TodayList } from './api.js';
+import { dayOf } from './dates.js';
+
+/** A task with its sub-tasks beneath it, when they're in the same list. */
+export type TaskTree = {
+  task: Task;
+  subTasks: Array<Task>;
+};
+
+/** Today split as the apps split it: deadlines due, then late do dates, then today. */
+export type TodaySections = {
+  deadlines: Array<Task>;
+  overdue: Array<Task>;
+  due: Array<Task>;
+};
+
+export type OutlineRow = {
+  category: Category;
+  depth: number;
+};
+
+export type UpcomingDay = {
+  day: string;
+  tasks: Array<Task>;
+};
+
+/** Sub-tasks go under their parent if it's listed too; otherwise they stand on their own. */
+export const nest = (tasks: Array<Task>): Array<TaskTree> => {
+  const listed = new Set(tasks.map((task) => task.id));
+  const children = new Map<string, Array<Task>>();
+  for (const task of tasks) {
+    if (task.parentTaskId !== null && listed.has(task.parentTaskId)) {
+      children.set(task.parentTaskId, [...(children.get(task.parentTaskId) ?? []), task]);
+    }
+  }
+  return tasks
+    .filter((task) => task.parentTaskId === null || !listed.has(task.parentTaskId))
+    .map((task) => ({ task, subTasks: children.get(task.id) ?? [] }));
+};
+
+/**
+ * A deadline can't move, so a task whose deadline is today or past leads the list, ahead of tasks
+ * that are only late against their do date.
+ */
+export const todaySections = (list: TodayList, timeZone: string): TodaySections => {
+  const deadlineDue = (task: Task) =>
+    task.deadline !== null && dayOf(task.deadline, timeZone) <= list.date;
+  return {
+    deadlines: list.tasks.filter(deadlineDue),
+    overdue: list.tasks.filter((task) => task.overdue && !deadlineDue(task)),
+    due: list.tasks.filter((task) => !task.overdue && !deadlineDue(task)),
+  };
+};
+
+export const inboxOf = (categories: Array<Category>): Category | undefined =>
+  categories.find((category) => category.isInbox);
+
+export const tasksIn = (tasks: Array<Task>, categoryId: string): Array<Task> =>
+  tasks.filter((task) => task.categoryId === categoryId);
+
+/**
+ * Open tasks dated after today, by the day of their do date, or of their deadline when they have
+ * no do date.
+ */
+export const upcomingDays = (
+  tasks: Array<Task>,
+  today: string,
+  timeZone: string,
+): Array<UpcomingDay> => {
+  const byDay = new Map<string, Array<Task>>();
+  for (const task of tasks) {
+    const date = task.doDate ?? task.deadline;
+    if (date === null) {
+      continue;
+    }
+    const day = dayOf(date, timeZone);
+    if (day > today) {
+      byDay.set(day, [...(byDay.get(day) ?? []), task]);
+    }
+  }
+  return [...byDay.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, dayTasks]) => ({ day, tasks: dayTasks }));
+};
+
+// Fractional indexes sort by character code, not by locale, so no localeCompare.
+const byPosition = (a: Category, b: Category): number => {
+  if (a.position < b.position) {
+    return -1;
+  }
+  if (a.position > b.position) {
+    return 1;
+  }
+  return 0;
+};
+
+/** The category tree in order, each with its depth. Leaves out the Inbox and archived ones. */
+export const outline = (categories: Array<Category>): Array<OutlineRow> => {
+  const live = categories.filter((category) => !category.isInbox && category.archivedAt === null);
+  const rows: Array<OutlineRow> = [];
+  const visit = (parentId: string | null, depth: number) => {
+    for (const category of live
+      .filter((candidate) => candidate.parentId === parentId)
+      .sort(byPosition)) {
+      rows.push({ category, depth });
+      visit(category.id, depth + 1);
+    }
+  };
+  visit(null, 0);
+  return rows;
+};
