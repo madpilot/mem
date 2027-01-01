@@ -3,13 +3,21 @@
 ## iOS
 
 - SwiftUI, targeting iOS 26.
-- A local Swift package (`apple/MemKit`) holds the model, the store, the sync engine, the
-  generated API client and the JavaScriptCore parser bridge. The app, the widget, the intents and
+- A local Swift package (`apple/MemKit`) holds the model, the store, the sync engine, a small
+  HTTP client for the change feed, the OAuth client and the JavaScriptCore parser bridge. The apps
+  only talk to the REST API through the change feed, so a generated client would add a build
+  plugin for two calls. The app, the widget, the intents and
   the Watch app all depend on it.
 - The store lives in an App Group container that the app, the widget extension and the intents
   extension share.
-- Signs in with `ASWebAuthenticationSession`. Tokens are stored in an App Group keychain access
-  group, so the extensions can make API calls.
+- Signs in with `ASWebAuthenticationSession` as the `mem-ios` client, redirecting to
+  `com.madpilot.mem:/oauth/callback`. The browser session is ephemeral, so signing in leaves no
+  cookie in Safari.
+- Tokens are stored in the keychain, readable after first unlock so background sync works while
+  the phone is locked. Only the app refreshes them: refresh tokens rotate, and two processes
+  presenting the same one would revoke the grant. An extension that needs the network has to
+  share a cross-process lock with the app first.
+- Signing in to a different server clears the local store.
 - The parser runs the bundled TypeScript parser in JavaScriptCore. `pnpm generate` bundles it with
   esbuild into `apple/MemKit/Sources/MemKit/Resources/generated/parser.js`, and CI fails if the
   committed bundle is stale. The Swift tests run the shared parser fixtures through the bridge.

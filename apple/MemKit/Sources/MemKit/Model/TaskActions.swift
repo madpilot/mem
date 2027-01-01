@@ -15,6 +15,13 @@ extension MemStore {
             tasks: try tasks(), categories: try categories(), now: now, timeZone: timeZone)
     }
 
+    /// The open tasks filed directly in a category, in priority then position order.
+    public func openTasks(inCategory categoryId: String) throws -> [TaskItem] {
+        try tasks()
+            .filter { $0.categoryId == categoryId && !$0.isCompleted }
+            .sorted(by: Today.ordering(categoryRank: [:]))
+    }
+
     /// Adds a task the parser has already read. Returns its ID.
     @discardableResult
     public func addTask(_ draft: TaskDraft, id: String = UUID().uuidString.lowercased()) throws

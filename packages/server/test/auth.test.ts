@@ -10,6 +10,14 @@ import type { TestServer } from './support/server.js';
 
 const DESKTOP_REDIRECT = 'http://127.0.0.1:5555/oauth/callback';
 
+type NativeClient = {
+  id: string;
+  redirectUri: string;
+};
+
+const DESKTOP: NativeClient = { id: 'mem-desktop', redirectUri: DESKTOP_REDIRECT };
+const IOS: NativeClient = { id: 'mem-ios', redirectUri: 'com.madpilot.mem:/oauth/callback' };
+
 let database: TestDatabase;
 let server: TestServer;
 
@@ -47,11 +55,15 @@ const tokens = async (form: Record<string, string>) => {
   return { status: response.statusCode, body: response.json<TokenResponse & { error?: string }>() };
 };
 
-const authorizationUrl = (challenge: Pkce | undefined, scope = 'tasks:read tasks:write') => {
+const authorizationUrl = (
+  challenge: Pkce | undefined,
+  scope = 'tasks:read tasks:write',
+  client = DESKTOP,
+) => {
   const params = new URLSearchParams({
-    client_id: 'mem-desktop',
+    client_id: client.id,
     response_type: 'code',
-    redirect_uri: DESKTOP_REDIRECT,
+    redirect_uri: client.redirectUri,
     scope,
     state: 'state-123',
   });
@@ -72,22 +84,22 @@ const signIn = async (session: Browser, interaction: string, code = server.nextT
 };
 
 /** Runs the whole authorization code flow and returns the code sent to the redirect URI. */
-const authorize = async (challenge: Pkce, scope?: string): Promise<URL> => {
+const authorize = async (challenge: Pkce, scope?: string, client = DESKTOP): Promise<URL> => {
   const session = browser();
-  const interaction = location(await session.get(authorizationUrl(challenge, scope)));
+  const interaction = location(await session.get(authorizationUrl(challenge, scope, client)));
   const resumeAfterLogin = await signIn(session, interaction);
   const consent = location(await session.get(resumeAfterLogin));
   const resumeAfterConsent = location(await session.postForm(`${consent}/confirm`, {}));
   return new URL(location(await session.get(resumeAfterConsent)));
 };
 
-const exchange = async (challenge: Pkce, scope?: string) => {
-  const callback = await authorize(challenge, scope);
+const exchange = async (challenge: Pkce, scope?: string, client = DESKTOP) => {
+  const callback = await authorize(challenge, scope, client);
   return tokens({
     grant_type: 'authorization_code',
     code: callback.searchParams.get('code') ?? '',
-    redirect_uri: DESKTOP_REDIRECT,
-    client_id: 'mem-desktop',
+    redirect_uri: client.redirectUri,
+    client_id: client.id,
     code_verifier: challenge.verifier,
   });
 };
@@ -155,6 +167,18 @@ describe('the authorization code flow', () => {
       expect(result.body.scope.split(' ')).toEqual(
         expect.arrayContaining(['tasks:read', 'tasks:write']),
       );
+    });
+  });
+
+  describe('for the iOS app', () => {
+    it("redirects to the app's private-use scheme and issues tokens", async () => {
+      const challenge = pkce();
+      const callback = await authorize(challenge, 'tasks:read tasks:write categories:write', IOS);
+
+      expect(`${callback.protocol}${callback.pathname}`).toBe(IOS.redirectUri);
+      const result = await exchange(challenge, 'tasks:read tasks:write categories:write', IOS);
+      expect(result.status).toBe(200);
+      expect(result.body.refresh_token).toEqual(expect.any(String));
     });
   });
 

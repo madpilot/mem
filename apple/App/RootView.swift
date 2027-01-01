@@ -1,0 +1,74 @@
+import MemKit
+import SwiftUI
+
+struct RootView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        switch model.phase {
+        case .signedOut:
+            SignInView()
+        case .signedIn:
+            SignedInView()
+        }
+    }
+}
+
+private struct SignedInView: View {
+    @Environment(AppModel.self) private var model
+    @State private var adding = false
+
+    var body: some View {
+        TabView {
+            Tab("Today", systemImage: "sun.max") {
+                NavigationStack { TodayView() }
+            }
+            Tab("Categories", systemImage: "folder") {
+                NavigationStack { CategoriesView() }
+            }
+            Tab("Settings", systemImage: "gear") {
+                NavigationStack { SettingsView() }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let notice = model.notice {
+                NoticeBanner(text: notice)
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            Button {
+                adding = true
+            } label: {
+                Image(systemName: "plus")
+                    .font(.title2.weight(.semibold))
+                    .frame(width: 56, height: 56)
+            }
+            .buttonStyle(.glassProminent)
+            .clipShape(Circle())
+            .padding(.trailing, 20)
+            .padding(.bottom, 72)
+            .accessibilityLabel("Add task")
+        }
+        .sheet(isPresented: $adding) {
+            AddTaskView()
+        }
+    }
+}
+
+struct NoticeBanner: View {
+    @Environment(AppModel.self) private var model
+    let text: String
+
+    var body: some View {
+        HStack {
+            Text(text)
+                .font(.footnote)
+            Spacer()
+            Button("Dismiss", systemImage: "xmark") { model.notice = nil }
+                .labelStyle(.iconOnly)
+        }
+        .padding(12)
+        .background(.thinMaterial, in: .rect(cornerRadius: 12))
+        .padding(.horizontal)
+    }
+}

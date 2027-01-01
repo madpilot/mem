@@ -71,3 +71,11 @@ public struct TodayEntry: Identifiable, Equatable, Sendable {
 
     public var id: String { task.id }
 }
+
+/// A category in the outline, with how far it's indented.
+public struct OutlineRow: Identifiable, Equatable, Sendable {
+    public var category: CategoryItem
+    public var depth: Int
+
+    public var id: String { category.id }
+}

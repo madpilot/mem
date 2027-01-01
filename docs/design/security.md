@@ -105,7 +105,9 @@ anyone can register a client, and the rules below limit what one can do:
 - Every login needs both factors. A TOTP code is accepted once: a code replayed within its window
   is refused.
 - First-party clients are registered statically in `packages/server/src/auth/provider.ts`. The iOS
-  client is added in phase 2, once the app's bundle ID and redirect URI exist.
+  app (`mem-ios`) redirects to the private-use scheme `com.madpilot.mem:/oauth/callback`. Universal
+  links would need an associated domain compiled into the app, which a self-hosted server can't
+  provide.
 - The account settings page lists active grants per client and can revoke them.
 
 ### Scopes
