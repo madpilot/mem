@@ -28,7 +28,7 @@ final class WatchAppDelegate: NSObject, WKApplicationDelegate {
 struct MemWatchApp: App {
     @WKApplicationDelegateAdaptor private var delegate: WatchAppDelegate
     @Environment(\.scenePhase) private var scenePhase
-    @State private var path: [WatchList] = []
+    @State private var path = NavigationPath()
 
     private var model: WatchModel { delegate.model }
 
@@ -44,7 +44,7 @@ struct MemWatchApp: App {
             .environment(model)
             .onOpenURL { url in
                 if url == WatchList.todayURL {
-                    path = [.today]
+                    path = NavigationPath([WatchList.today])
                 }
             }
         }

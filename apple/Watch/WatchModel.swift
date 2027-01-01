@@ -18,6 +18,8 @@ final class WatchModel: NSObject, WCSessionDelegate {
     /// Open tasks in each category, by category ID.
     private(set) var counts: [String: Int] = [:]
     private(set) var categoryNames: [String: String] = [:]
+    /// Bumped on every reload, for views that read the store directly.
+    private(set) var revision = 0
     private(set) var focus = Focus.none
     private(set) var isSyncing = false
     /// Why the last sync failed, or `nil` if it worked.
@@ -97,6 +99,7 @@ final class WatchModel: NSObject, WCSessionDelegate {
         counts = (try? store.openTaskCounts()) ?? [:]
         inbox = categories.first(where: \.isInbox).map { tasks(inCategory: $0.id) } ?? []
         upcoming = (try? store.upcoming(focus: focus)) ?? []
+        revision += 1
     }
 
     /// The open tasks filed in a category, without their sub-tasks.
@@ -122,6 +125,44 @@ final class WatchModel: NSObject, WCSessionDelegate {
             syncError = "Couldn't reach the server."
         }
         reload()
+    }
+
+    func task(id: String) -> TaskItem? {
+        try? store.task(id: id)
+    }
+
+    func subTasks(of taskId: String) -> [TaskItem] {
+        (try? store.subTasks(of: taskId)) ?? []
+    }
+
+    func alarms(forTask taskId: String) -> [AlarmItem] {
+        (try? store.alarms(forTask: taskId)) ?? []
+    }
+
+    func reopen(_ task: TaskItem) {
+        try? store.reopen(taskId: task.id)
+        reload()
+        Task { await sync() }
+    }
+
+    /// Snoozes the task's alarm that just went off, or else its next one. Returns `false` when it
+    /// has no time-based alarm to snooze.
+    func snooze(_ task: TaskItem, _ option: SnoozeOption) -> Bool {
+        let now = Date()
+        let snoozed =
+            (try? store.snooze(
+                taskId: task.id, until: option.until(now: now, timeZone: .current), now: now))
+            ?? false
+        reload()
+        Task { await sync() }
+        return snoozed
+    }
+
+    /// Moves the task's do date, or clears it with `nil`.
+    func reschedule(_ task: TaskItem, to doDate: TaskDate?) {
+        try? store.edit(taskId: task.id, .doDate(doDate))
+        reload()
+        Task { await sync() }
     }
 
     func complete(_ task: TaskItem) {

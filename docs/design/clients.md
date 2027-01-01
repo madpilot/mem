@@ -132,6 +132,8 @@ on top of the web app, and online-only. Linux uses the web app instead.
 - The app opens on a list of Today, Inbox, Upcoming and the category tree, each with its open
   task count. You can complete tasks from any list, and add one to it by dictation or typing. A
   task added from Today gets today's do date, and one added from a category is filed there.
+- Tapping a task opens it: its category, dates, notes, sub-tasks (which you can tick) and
+  reminders, with Complete or Reopen, Snooze and Reschedule. Swiping a task marks it done.
 - Tapping a complication opens Today.
 
 ### Complications
