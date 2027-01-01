@@ -37,12 +37,42 @@ public enum Upcoming {
     }
 }
 
+extension Upcoming {
+    /// `days` with the empty days between them filled in, from `start` through at least `count`
+    /// days, or further if a task falls later. Days before `start` are left out.
+    public static func everyDay(_ days: [UpcomingDay], from start: String, count: Int)
+        -> [UpcomingDay]
+    {
+        var calendar = Calendar(identifier: .gregorian)
+        // Whole days on the wall calendar, so no zone's DST change can skip or repeat one.
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        let format = Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day()
+        guard let first = try? format.parse(start) else { return days }
+        let byDay = Dictionary(days.map { ($0.date, $0.tasks) }, uniquingKeysWith: +)
+        let last = max(
+            days.last.map(\.date) ?? start,
+            calendar.date(byAdding: .day, value: count - 1, to: first).map(format.format) ?? start)
+        var filled: [UpcomingDay] = []
+        var day = first
+        while true {
+            let date = format.format(day)
+            guard date <= last else { break }
+            filled.append(UpcomingDay(date: date, tasks: byDay[date] ?? []))
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+        return filled
+    }
+}
+
 /// The shortcuts offered when picking a date.
 public enum QuickDate: CaseIterable, Sendable {
     case today
     case tomorrow
     /// The coming Monday, or the one after if today is Monday.
     case nextWeek
+    /// The same day next month, or its last day when next month is shorter.
+    case nextMonth
 
     /// `YYYY-MM-DD` on the wall calendar in `timeZone`.
     public func day(now: Date, timeZone: TimeZone) -> String {
@@ -59,6 +89,9 @@ public enum QuickDate: CaseIterable, Sendable {
             // Sunday is 1 and Monday is 2 in the Gregorian calendar.
             let untilMonday = (9 - calendar.component(.weekday, from: start)) % 7
             days = untilMonday == 0 ? 7 : untilMonday
+        case .nextMonth:
+            let date = calendar.date(byAdding: .month, value: 1, to: start) ?? start
+            return Today.localDate(of: date, in: timeZone)
         }
         let date = calendar.date(byAdding: .day, value: days, to: start) ?? start
         return Today.localDate(of: date, in: timeZone)

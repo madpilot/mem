@@ -25,6 +25,8 @@ final class AppModel {
     /// Open tasks in each category, by category ID.
     private(set) var counts: [String: Int] = [:]
     private(set) var alarmedTaskIds: Set<String> = []
+    /// Saved places for location reminders, by name.
+    private(set) var places: [PlaceItem] = []
     private(set) var isSyncing = false
     /// Something the user should know about, such as the server being unreachable.
     var notice: String?
@@ -37,11 +39,46 @@ final class AppModel {
 
     /// Quick add is open.
     var adding = false
+    /// The day quick add starts with as the do date, when opened from a day in Upcoming.
+    var addingDay: String?
+
+    /// Opens quick add with `day`, a `YYYY-MM-DD` string, already chosen as the do date.
+    func startAdding(on day: String) {
+        addingDay = day
+        adding = true
+    }
     /// The task open in the detail sheet.
     var editing: EditingTask?
+    /// The tasks picked for a bulk change, or `nil` when the lists aren't in selection mode.
+    var selection: Set<String>?
+    /// The task being dragged to a new place, and where the drop line shows.
+    var taskDrag: TaskDrag?
+
+    struct TaskDrag: Equatable {
+        let id: String
+        var drop: TaskDrop?
+        /// The task whose top edge the drop line is on.
+        var lineAbove: String?
+        /// The task whose bottom edge it's on, when the gap is below the last task.
+        var lineBelow: String?
+    }
 
     struct EditingTask: Identifiable {
         var id: String
+    }
+
+    /// The task quick add last added, confirmed in a toast.
+    var added: AddedTask?
+    /// A task to open in the detail sheet once quick add has closed: a sheet can't present while
+    /// another is still dismissing.
+    var openAfterAdding: String?
+
+    struct AddedTask: Identifiable, Equatable {
+        var taskId: String
+        /// `nil` when the server will read the text, so where it lands isn't known yet.
+        var categoryName: String?
+
+        var id: String { taskId }
     }
 
     /// Bumped on every reload. Reads that go straight to the store depend on it, so views
@@ -271,6 +308,7 @@ final class AppModel {
             upcoming = try store.upcoming()
             counts = try store.openTaskCounts()
             alarmedTaskIds = try store.alarmedTaskIds()
+            places = try store.places()
             let alarms = phase == .signedIn ? try store.upcomingAlarms() : []
             notifications?.schedule(alarms)
         } catch {
@@ -318,18 +356,57 @@ final class AppModel {
             categories: outline.map { ParserCategory(id: $0.id, name: $0.category.name) })
     }
 
-    /// Adds a task from a line of text. `adjust` applies what was picked in quick add's chips,
+    /// A reminder chosen in quick add, before its task exists.
+    struct NewReminder: Identifiable, Equatable {
+        var id = UUID()
+        var trigger: AlarmItem.Trigger
+        var isPriority: Bool
+
+        /// A reminder relative to a date the task ended up without has nothing to go off from.
+        func fits(_ draft: TaskDraft) -> Bool {
+            guard case .relative(let anchor, _) = trigger else { return true }
+            switch anchor {
+            case .doDate: return draft.doDate != nil
+            case .deadline: return draft.deadline != nil
+            }
+        }
+    }
+
+    /// Adds a task from a line of text, with what quick add set beside it. `adjust` applies what
+    /// was picked in quick add's chips, over what the parser read. `adjust` applies what was picked in quick add's chips,
     /// over what the parser read.
-    func add(_ text: String, adjust: (TaskDraft) -> TaskDraft = { $0 }) {
+    func add(
+        _ text: String, notes: String = "", reminders: [NewReminder] = [],
+        adjust: (TaskDraft) -> TaskDraft = { $0 }
+    ) {
+        var result: AddedTask?
         perform {
             if let draft = preview(text) {
-                try store.addTask(adjust(draft))
+                let adjusted = adjust(draft)
+                let id = try store.addTask(adjusted, notes: notes)
+                for reminder in reminders where reminder.fits(adjusted) {
+                    try store.addAlarm(
+                        taskId: id, trigger: reminder.trigger, isPriority: reminder.isPriority)
+                }
+                let category = adjusted.categoryId.flatMap { categories[$0] }
+                result = AddedTask(taskId: id, categoryName: category?.name ?? "Inbox")
             } else {
                 // Without the parser, the server reads the text when it syncs. Chip choices are
                 // lost then, but the iPhone always bundles the parser.
-                try store.addUnparsedTask(text, enteredAt: Date(), timeZone: .current)
+                let id = try store.addUnparsedTask(text, enteredAt: Date(), timeZone: .current)
+                result = AddedTask(taskId: id, categoryName: nil)
             }
         }
+        if let result {
+            added = result
+        }
+    }
+
+    /// Closes quick add and opens the task it just added.
+    func openAdded(_ task: AddedTask) {
+        added = nil
+        openAfterAdding = task.taskId
+        adding = false
     }
 
     func toggle(_ task: TaskItem) {
@@ -350,6 +427,49 @@ final class AppModel {
         perform { try store.edit(taskId: taskId, edit) }
     }
 
+    func moveTask(_ taskId: String, to drop: TaskDrop) {
+        perform { try store.moveTask(id: taskId, to: drop) }
+    }
+
+    func duplicate(_ task: TaskItem) {
+        perform { try store.duplicateTask(id: task.id) }
+    }
+
+    func startSelecting(_ taskId: String) {
+        selection = [taskId]
+    }
+
+    func toggleSelected(_ taskId: String) {
+        guard var ids = selection else { return }
+        if ids.contains(taskId) {
+            ids.remove(taskId)
+        } else {
+            ids.insert(taskId)
+        }
+        selection = ids
+    }
+
+    /// Applies one edit to every selected task, then leaves selection mode.
+    func editSelected(_ edit: TaskEdit) {
+        let ids = selection ?? []
+        selection = nil
+        perform {
+            for id in ids {
+                try store.edit(taskId: id, edit)
+            }
+        }
+    }
+
+    func deleteSelected() {
+        let ids = selection ?? []
+        selection = nil
+        perform {
+            for id in ids {
+                try store.delete(.task, id: id)
+            }
+        }
+    }
+
     func task(id: String) -> TaskItem? {
         _ = revision
         return try? store.task(id: id)
@@ -362,6 +482,57 @@ final class AppModel {
 
     func addAlarm(to taskId: String, trigger: AlarmItem.Trigger, isPriority: Bool) {
         perform { try store.addAlarm(taskId: taskId, trigger: trigger, isPriority: isPriority) }
+    }
+
+    /// Saves a place for a location reminder and returns its ID, or `nil` if the write failed.
+    func addPlace(
+        name: String, address: String?, latitude: Double, longitude: Double, radiusM: Int
+    ) -> String? {
+        var id: String?
+        perform {
+            id = try store.addPlace(
+                name: name, address: address, latitude: latitude, longitude: longitude,
+                radiusM: radiusM)
+        }
+        return id
+    }
+
+    func setPlaceRadius(_ placeId: String, radiusM: Int) {
+        perform { try store.setPlaceRadius(id: placeId, radiusM: radiusM) }
+    }
+
+    func addCategory(name: String, parentId: String?) {
+        perform { try store.addCategory(name: name, parentId: parentId) }
+    }
+
+    func editCategory(_ id: String, name: String, parentId: String?) {
+        perform { try store.editCategory(id: id, name: name, parentId: parentId) }
+    }
+
+    func moveCategory(_ id: String, to drop: CategoryDrop) {
+        perform { try store.moveCategory(id: id, into: drop.parentId, after: drop.afterId) }
+    }
+
+    func canDeleteCategory(_ id: String) -> Bool {
+        (try? store.canDeleteCategory(id: id)) ?? false
+    }
+
+    func categoryNameTaken(_ name: String, except id: String?) -> Bool {
+        (try? store.categoryNameTaken(name, except: id)) ?? false
+    }
+
+    func deleteCategory(_ id: String) {
+        perform { try store.delete(.category, id: id) }
+    }
+
+    /// How a reminder reads, naming its place for a location reminder.
+    func describe(_ trigger: AlarmItem.Trigger) -> String {
+        if case .location(let placeId, let onArrival) = trigger,
+            let place = places.first(where: { $0.id == placeId })
+        {
+            return onArrival ? "Arriving at \(place.name)" : "Leaving \(place.name)"
+        }
+        return AlarmText.describe(trigger)
     }
 
     func deleteAlarm(_ alarm: AlarmItem) {

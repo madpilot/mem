@@ -10,6 +10,7 @@ struct TaskDetailView: View {
     @State private var notes = ""
     @State private var picking: DateField?
     @State private var addingReminder = false
+    @State private var addingLocation = false
     @State private var confirmingDelete = false
 
     enum DateField: String, Identifiable {
@@ -23,11 +24,12 @@ struct TaskDetailView: View {
         NavigationStack {
             Group {
                 if let task = model.task(id: taskId) {
-                    form(task)
+                    content(task)
                 } else {
                     ContentUnavailableView("Task deleted", systemImage: "trash")
                 }
             }
+            .background(Color(.systemGroupedBackground))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
@@ -43,7 +45,6 @@ struct TaskDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .tint(Theme.accent)
-        .presentationDetents([.medium, .large])
         .onAppear {
             let task = model.task(id: taskId)
             title = task?.title ?? ""
@@ -62,29 +63,11 @@ struct TaskDetailView: View {
         }
     }
 
-    private func form(_ task: TaskItem) -> some View {
-        List {
-            Section {
-                HStack(alignment: .top, spacing: 12) {
-                    CheckCircle(priority: task.priority, isCompleted: task.isCompleted) {
-                        model.toggle(task)
-                    }
-                    .padding(.top, 2)
-                    TextField("Task name", text: $title, axis: .vertical)
-                        .font(.title3.weight(.semibold))
-                        .onSubmit(saveText)
-                }
-                TextField("Description", text: $notes, axis: .vertical)
-                    .font(.subheadline)
-                    .lineLimit(1...8)
-            }
-            Section {
-                categoryRow(task)
-                dateRow(.doDate, task.doDate, icon: "calendar")
-                dateRow(.deadline, task.deadline, icon: "flag.checkered")
-                priorityRow(task)
-            }
-            remindersSection(task)
+    private func content(_ task: TaskItem) -> some View {
+        ScrollView {
+            card(task)
+                .padding(.horizontal)
+                .padding(.top, 4)
         }
         .sheet(item: $picking) { field in
             ScheduleSheet(
@@ -97,42 +80,123 @@ struct TaskDetailView: View {
             }
         }
         .sheet(isPresented: $addingReminder) {
-            ReminderSheet(task: task) { trigger, isPriority in
+            ReminderSheet(hasDoDate: task.doDate != nil, hasDeadline: task.deadline != nil) {
+                trigger, isPriority in
                 model.addAlarm(to: taskId, trigger: trigger, isPriority: isPriority)
             }
         }
+        .sheet(isPresented: $addingLocation) {
+            LocationSheet { model.addAlarm(to: taskId, trigger: $0, isPriority: false) }
+        }
     }
 
-    private func categoryRow(_ task: TaskItem) -> some View {
-        let category = task.categoryId.flatMap { model.categories[$0] }
-        return Menu {
-            Picker(
-                "Category",
-                selection: Binding(
-                    get: { task.categoryId },
-                    set: { id in if let id { model.edit(taskId, .category(id)) } })
-            ) {
-                ForEach(model.outline) { row in
-                    Text(String(repeating: "   ", count: row.depth) + row.category.name)
-                        .tag(Optional(row.category.id))
+    private func card(_ task: TaskItem) -> some View {
+        let alarms = model.alarms(forTask: taskId)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                CheckCircle(priority: task.priority, isCompleted: task.isCompleted) {
+                    model.toggle(task)
+                }
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 8 }
+                TextField("Task name", text: $title, axis: .vertical)
+                    .font(.title2.weight(.semibold))
+                    .onSubmit(saveText)
+            }
+            .padding(.vertical, 12)
+            DetailRow(icon: "text.alignleft") {
+                TextField("Description", text: $notes, axis: .vertical)
+                    .lineLimit(1...8)
+            }
+            RowDivider()
+            categoryMenu(task) {
+                DetailRow(icon: categoryIcon(task)) { Text(categoryName(task)) }
+            }
+            RowDivider()
+            dateRow(.doDate, task.doDate, icon: "calendar")
+            if let deadline = task.deadline {
+                RowDivider()
+                dateRow(.deadline, deadline, icon: "flag.checkered")
+            }
+            RowDivider()
+            priorityRow(task)
+            ForEach(alarms) { alarm in
+                RowDivider()
+                reminderRow(alarm)
+            }
+            chips(task, hasReminders: !alarms.isEmpty)
+                .padding(.vertical, 14)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 6)
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 26))
+        .clipShape(.rect(cornerRadius: 26))
+    }
+
+    /// Actions for what the rows above don't show yet.
+    private func chips(_ task: TaskItem, hasReminders: Bool) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 10) {
+                categoryMenu(task) {
+                    Chip(title: "Move To…", icon: "arrow.right.circle")
+                }
+                Button {
+                    addingReminder = true
+                } label: {
+                    Chip(title: hasReminders ? "Add Reminder" : "Reminders", icon: "alarm")
+                }
+                Button {
+                    addingLocation = true
+                } label: {
+                    Chip(title: "Location", icon: "mappin.and.ellipse")
+                }
+                if task.deadline == nil {
+                    Button {
+                        picking = .deadline
+                    } label: {
+                        Chip(title: "Deadline", icon: "flag.checkered")
+                    }
                 }
             }
-        } label: {
-            DetailRow(
-                title: "Category", icon: category?.isInbox == false ? "number" : "tray",
-                value: category?.name ?? "Inbox", color: nil)
+            .buttonStyle(.plain)
         }
+        .scrollIndicators(.hidden)
+        // Scrolls under the card's padding, so chips clip at its rounded edge, not inside it.
+        .contentMargins(.horizontal, 18, for: .scrollContent)
+        .padding(.horizontal, -18)
+    }
+
+    private func categoryMenu(
+        _ task: TaskItem, @ViewBuilder label: () -> some View
+    ) -> some View {
+        Menu {
+            CategoryPicker(selection: task.categoryId) { model.edit(taskId, .category($0)) }
+        } label: {
+            label()
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func categoryName(_ task: TaskItem) -> String {
+        task.categoryId.flatMap { model.categories[$0] }?.name ?? "Inbox"
+    }
+
+    private func categoryIcon(_ task: TaskItem) -> String {
+        task.categoryId.flatMap { model.categories[$0] }?.isInbox == false ? "number" : "tray"
     }
 
     private func dateRow(_ field: DateField, _ date: TaskDate?, icon: String) -> some View {
         Button {
             picking = field
         } label: {
-            DetailRow(
-                title: field.rawValue, icon: icon,
-                value: date.map { TaskDateText.describe($0) } ?? "None",
-                color: date.map { TaskDateText.tone($0).color })
+            DetailRow(icon: icon, iconColor: date.map { TaskDateText.tone($0).color }) {
+                if let date {
+                    Text(TaskDateText.describe(date))
+                } else {
+                    Text("Date").foregroundStyle(.secondary)
+                }
+            }
         }
+        .buttonStyle(.plain)
     }
 
     private func priorityRow(_ task: TaskItem) -> some View {
@@ -147,38 +211,38 @@ struct TaskDetailView: View {
                 }
             }
         } label: {
-            DetailRow(
-                title: "Priority", icon: "flag", value: Priority.name(task.priority),
-                color: Priority.color(task.priority))
+            DetailRow(icon: "flag.fill", iconColor: Priority.color(task.priority)) {
+                Text("Priority \(task.priority)")
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func reminderRow(_ alarm: AlarmItem) -> some View {
+        DetailRow(icon: Self.icon(alarm)) {
+            HStack {
+                Text(model.describe(alarm.trigger))
+                if alarm.isPriority {
+                    Text("Priority")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Delete Reminder", systemImage: "xmark") {
+                    model.deleteAlarm(alarm)
+                }
+                .labelStyle(.iconOnly)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+            }
         }
     }
 
-    private func remindersSection(_ task: TaskItem) -> some View {
-        Section("Reminders") {
-            ForEach(model.alarms(forTask: taskId)) { alarm in
-                HStack {
-                    Label(
-                        AlarmText.describe(alarm.trigger),
-                        systemImage: alarm.isPriority ? "alarm.waves.left.and.right" : "alarm")
-                    Spacer()
-                    if alarm.isPriority {
-                        Text("Priority")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .swipeActions {
-                    Button("Delete", systemImage: "trash", role: .destructive) {
-                        model.deleteAlarm(alarm)
-                    }
-                }
-            }
-            Button {
-                addingReminder = true
-            } label: {
-                Label("Add Reminder", systemImage: "plus")
-            }
+    private static func icon(_ alarm: AlarmItem) -> String {
+        if case .location = alarm.trigger {
+            return "mappin.and.ellipse"
         }
+        return alarm.isPriority ? "alarm.waves.left.and.right" : "alarm"
     }
 
     private func saveText() {
@@ -194,20 +258,45 @@ struct TaskDetailView: View {
     }
 }
 
-private struct DetailRow: View {
-    let title: String
+/// One field of the card: an icon in the checkbox's column, then its value.
+private struct DetailRow<Content: View>: View {
     let icon: String
-    let value: String
-    let color: Color?
+    var iconColor: Color?
+    @ViewBuilder let content: Content
 
     var body: some View {
-        HStack {
-            Label(title, systemImage: icon)
-                .foregroundStyle(.primary)
-            Spacer()
-            Text(value)
-                .foregroundStyle(color ?? .secondary)
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.title3)
+                .foregroundStyle(iconColor ?? .secondary)
+                .frame(width: 24)
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .font(.body)
+        .padding(.vertical, 13)
+        .contentShape(.rect)
+    }
+}
+
+private struct RowDivider: View {
+    var body: some View {
+        Divider().padding(.leading, 38)
+    }
+}
+
+private struct Chip: View {
+    let title: String
+    let icon: String
+
+    var body: some View {
+        Label(title, systemImage: icon)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .overlay(Capsule().strokeBorder(Color(.separator)))
+            .contentShape(.capsule)
     }
 }
 

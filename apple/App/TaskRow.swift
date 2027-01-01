@@ -9,12 +9,24 @@ struct TaskRow: View {
     var showsNotes = false
     /// Leaves out the do date where a section header already names the day.
     var hidesDoDate = false
+    /// The tasks in this row's section, in the order shown. Rows in a list can be dragged to
+    /// reorder them; a row without one, such as a search result, can't.
+    var list: [TaskItem] = []
     @State private var scheduling = false
+    @State private var height: CGFloat = 52
+    @State private var choosingDeadline = false
 
     var body: some View {
+        let selecting = model.selection != nil
+        let isSelected = model.selection?.contains(task.id) ?? false
         HStack(alignment: .top, spacing: 12) {
-            CheckCircle(priority: task.priority, isCompleted: task.isCompleted) {
-                model.toggle(task)
+            if selecting {
+                SelectCircle(isSelected: isSelected)
+            } else {
+                CheckCircle(priority: task.priority, isCompleted: task.isCompleted) {
+                    model.toggle(task)
+                }
+                .labelStyle(.iconOnly)
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(task.title)
@@ -31,23 +43,81 @@ struct TaskRow: View {
         }
         .padding(.vertical, 4)
         .contentShape(.rect)
-        .onTapGesture { model.editing = AppModel.EditingTask(id: task.id) }
-        .swipeActions(edge: .leading) {
-            Button(task.isCompleted ? "Not Done" : "Done", systemImage: "checkmark") {
-                model.toggle(task)
+        .onTapGesture {
+            if selecting {
+                model.toggleSelected(task.id)
+            } else {
+                model.editing = AppModel.EditingTask(id: task.id)
             }
-            .tint(Theme.today)
+        }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            height = $0
+        }
+        .listRowBackground(
+            DropLines(
+                above: model.taskDrag?.lineAbove == task.id ? 0 : nil,
+                below: model.taskDrag?.lineBelow == task.id ? 0 : nil,
+                background: isSelected ? Color(.systemGray5) : Color(.systemBackground))
+        )
+        .modifier(
+            TaskDragSource(taskId: task.id, isEnabled: !selecting && !list.isEmpty, model: model)
+        )
+        .onDrop(
+            of: [.text], delegate: TaskRowDrop(task: task, list: list, height: height, model: model)
+        )
+        .swipeActions(edge: .leading) {
+            if !selecting {
+                Button(task.isCompleted ? "Not Done" : "Done", systemImage: "checkmark") {
+                    model.toggle(task)
+                }
+                .labelStyle(.iconOnly)
+                .tint(Theme.today)
+            }
         }
         .swipeActions(edge: .trailing) {
-            Button("Delete", systemImage: "trash", role: .destructive) { model.delete(task) }
-            Button("Schedule", systemImage: "calendar") { scheduling = true }
-                .tint(Theme.accent)
+            if !selecting {
+                Button("Delete", systemImage: "trash", role: .destructive) { model.delete(task) }
+                    .labelStyle(.iconOnly)
+                    .tint(.red)
+                Button("Schedule", systemImage: "calendar") { scheduling = true }
+                    .labelStyle(.iconOnly)
+                    .tint(.purple)
+            }
+        }
+        .contextMenu {
+            if !selecting {
+                menu
+            }
         }
         .sheet(isPresented: $scheduling) {
             ScheduleSheet(title: "Do Date", date: task.doDate) { date in
                 model.edit(task.id, .doDate(date))
             }
         }
+        .sheet(isPresented: $choosingDeadline) {
+            ScheduleSheet(title: "Deadline", date: task.deadline) { date in
+                model.edit(task.id, .deadline(date))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var menu: some View {
+        Button("Select Task", systemImage: "checkmark.circle") { model.startSelecting(task.id) }
+        Divider()
+        Button("Schedule", systemImage: "calendar") { scheduling = true }
+        Menu("Move To…", systemImage: "arrow.right.circle") {
+            CategoryPicker(selection: task.categoryId) { model.edit(task.id, .category($0)) }
+        }
+        Button("Deadline", systemImage: "flag.checkered") { choosingDeadline = true }
+        Menu("Priority", systemImage: "flag") {
+            PriorityPicker(selection: task.priority) { model.edit(task.id, .priority($0)) }
+        }
+        Divider()
+        Button("Duplicate Task", systemImage: "plus.square.on.square") { model.duplicate(task) }
+        Button("Delete Task", systemImage: "trash", role: .destructive) { model.delete(task) }
     }
 
     @ViewBuilder
@@ -106,6 +176,101 @@ struct CheckCircle: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isCompleted ? "Mark as not done" : "Mark as done")
+    }
+}
+
+private struct TaskDragSource: ViewModifier {
+    let taskId: String
+    let isEnabled: Bool
+    let model: AppModel
+
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content.onDrag {
+                model.taskDrag = AppModel.TaskDrag(id: taskId)
+                return NSItemProvider(object: taskId as NSString)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+private struct TaskRowDrop: DropDelegate {
+    let task: TaskItem
+    let list: [TaskItem]
+    let height: CGFloat
+    let model: AppModel
+
+    func validateDrop(info: DropInfo) -> Bool {
+        dragged != nil
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        guard var drag = model.taskDrag, let moved = dragged else {
+            return DropProposal(operation: .forbidden)
+        }
+        let remaining = list.filter { $0.id != moved.id }
+        var gap: Int?
+        if let index = remaining.firstIndex(where: { $0.id == task.id }) {
+            gap = info.location.y < height / 2 ? index : index + 1
+        }
+        // Over the dragged task itself, or in a gap outside its category and priority: no line,
+        // and the drop is refused, so the task stays where it was.
+        let drop = gap.flatMap { Today.taskDrop(of: moved, atGap: $0, in: remaining) }
+        drag.drop = drop
+        drag.lineAbove = nil
+        drag.lineBelow = nil
+        if let gap, drop != nil {
+            if gap < remaining.count {
+                drag.lineAbove = remaining[gap].id
+            } else {
+                drag.lineBelow = remaining.last?.id
+            }
+        }
+        if drag != model.taskDrag {
+            model.taskDrag = drag
+        }
+        return DropProposal(operation: drop == nil ? .forbidden : .move)
+    }
+
+    func dropExited(info: DropInfo) {
+        model.taskDrag?.drop = nil
+        model.taskDrag?.lineAbove = nil
+        model.taskDrag?.lineBelow = nil
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        defer { model.taskDrag = nil }
+        guard let drag = model.taskDrag, let drop = drag.drop else { return false }
+        model.moveTask(drag.id, to: drop)
+        return true
+    }
+
+    // Only a task from this section can drop here: a task's order doesn't carry across days.
+    private var dragged: TaskItem? {
+        model.taskDrag.flatMap { drag in list.first { $0.id == drag.id } }
+    }
+}
+
+/// The circle a row shows in selection mode, filled and ticked when the task is picked.
+private struct SelectCircle: View {
+    let isSelected: Bool
+
+    var body: some View {
+        ZStack {
+            if isSelected {
+                Circle().fill(Theme.accent)
+                Image(systemName: "checkmark")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.white)
+            } else {
+                Circle().strokeBorder(.tertiary, lineWidth: 1.5)
+            }
+        }
+        .frame(width: 22, height: 22)
+        .padding(.top, 1)
+        .accessibilityLabel(isSelected ? "Selected" : "Not selected")
     }
 }
 

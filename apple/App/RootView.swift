@@ -60,23 +60,34 @@ private struct SignedInView: View {
             }
         }
         .overlay(alignment: .bottomTrailing) {
-            Button {
-                model.adding = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(.title2.weight(.semibold))
-                    .frame(width: 56, height: 56)
+            if model.selection == nil {
+                Button {
+                    model.adding = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.title2.weight(.semibold))
+                        .frame(width: 56, height: 56)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(Theme.accent)
+                .clipShape(Circle())
+                .padding(.trailing, 20)
+                .padding(.bottom, 72)
+                .accessibilityLabel("Add task")
             }
-            .buttonStyle(.glassProminent)
-            .tint(Theme.accent)
-            .clipShape(Circle())
-            .padding(.trailing, 20)
-            .padding(.bottom, 72)
-            .accessibilityLabel("Add task")
         }
-        .sheet(isPresented: Bindable(model).adding) {
+        .sheet(
+            isPresented: Bindable(model).adding,
+            onDismiss: {
+                if let id = model.openAfterAdding {
+                    model.openAfterAdding = nil
+                    model.editing = .init(id: id)
+                }
+            }
+        ) {
             AddTaskView()
         }
+        .onAppear { ToastWindow.install(model: model) }
         .sheet(item: Bindable(model).editing) { editing in
             TaskDetailView(taskId: editing.id)
         }

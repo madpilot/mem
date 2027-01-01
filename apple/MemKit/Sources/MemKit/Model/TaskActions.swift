@@ -39,11 +39,11 @@ extension MemStore {
             .sorted(by: Today.ordering(categoryRank: [:]))
     }
 
-    /// Adds a task the parser has already read. Returns its ID.
+    /// Adds a task the parser has already read, with an optional description. Returns its ID.
     @discardableResult
-    public func addTask(_ draft: TaskDraft, id: String = UUID().uuidString.lowercased()) throws
-        -> String
-    {
+    public func addTask(
+        _ draft: TaskDraft, notes: String? = nil, id: String = UUID().uuidString.lowercased()
+    ) throws -> String {
         var fields: [String: JSONValue] = [
             "title": .string(draft.title),
             "priority": .number(Double(draft.priority)),
@@ -55,6 +55,9 @@ extension MemStore {
         let inboxId = try categories().first(where: \.isInbox)?.id
         if let categoryId = draft.categoryId ?? inboxId {
             fields["categoryId"] = .string(categoryId)
+        }
+        if let notes, !notes.isEmpty {
+            fields["notes"] = .string(notes)
         }
         try write(.task, id: id, fields: fields)
         return id

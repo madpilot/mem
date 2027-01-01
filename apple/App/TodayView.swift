@@ -14,7 +14,8 @@ struct TodayView: View {
                     ForEach(overdue) { entry in
                         TaskRow(
                             task: entry.task,
-                            category: entry.task.categoryId.flatMap { categories[$0] })
+                            category: entry.task.categoryId.flatMap { categories[$0] },
+                            list: overdue.map(\.task))
                     }
                 } header: {
                     DayHeader(text: "Overdue")
@@ -25,7 +26,8 @@ struct TodayView: View {
                     TaskRow(
                         task: entry.task,
                         category: entry.task.categoryId.flatMap { categories[$0] },
-                        hidesDoDate: true)
+                        hidesDoDate: true,
+                        list: due.map(\.task))
                 }
             } header: {
                 DayHeader(text: DayText.header(Today.localDate(of: Date(), in: .current)))
@@ -40,6 +42,7 @@ struct TodayView: View {
             }
         }
         .refreshable { await model.sync() }
+        .selectionMode(taskIds: model.today.map(\.id))
         .navigationTitle("Today")
         .navigationSubtitle(TaskCount.describe(model.today.count))
     }

@@ -5,8 +5,10 @@ struct InboxView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        List(model.inbox) { task in
-            TaskRow(task: task, showsNotes: true)
+        List {
+            ForEach(model.inbox) { task in
+                TaskRow(task: task, showsNotes: true, list: model.inbox)
+            }
         }
         .listStyle(.plain)
         .overlay {
@@ -17,6 +19,7 @@ struct InboxView: View {
             }
         }
         .refreshable { await model.sync() }
+        .selectionMode(taskIds: model.inbox.map(\.id))
         .navigationTitle("Inbox")
         .navigationSubtitle(TaskCount.describe(model.inbox.count))
     }
