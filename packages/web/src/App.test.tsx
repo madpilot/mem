@@ -2,7 +2,20 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ApiError, SignedOutError } from './api.js';
-import type { Category, MemApi, NewTask, Task, TaskPatch, TodayList } from './api.js';
+import type {
+  AuditEvent,
+  AuditEventPage,
+  Category,
+  FocusProfile,
+  FocusProfilePatch,
+  Grant,
+  MemApi,
+  NewFocusProfile,
+  NewTask,
+  Task,
+  TaskPatch,
+  TodayList,
+} from './api.js';
 import { App } from './App.js';
 import type { LiveSocket } from './live.js';
 import { buildCategory, buildTask } from './test/fixtures.js';
@@ -26,6 +39,13 @@ class FakeMemApi implements MemApi {
   completed: Array<string> = [];
   reopened: Array<string> = [];
   deleted: Array<string> = [];
+  profiles: Array<FocusProfile> = [];
+  createdProfiles: Array<NewFocusProfile> = [];
+  profilePatches: Array<FocusProfilePatch> = [];
+  deletedProfiles: Array<string> = [];
+  grantList: Array<Grant> = [];
+  revoked: Array<string> = [];
+  auditPages = new Map<string, AuditEventPage>();
 
   categories(): Promise<Array<Category>> {
     return this.answer(this.categoryList);
@@ -79,6 +99,43 @@ class FakeMemApi implements MemApi {
     await this.takeOut(id);
   }
 
+  focusProfiles(): Promise<Array<FocusProfile>> {
+    return this.answer(this.profiles);
+  }
+
+  createFocusProfile(profile: NewFocusProfile): Promise<FocusProfile> {
+    this.createdProfiles.push(profile);
+    const created = buildProfile({ ...profile });
+    this.profiles = [...this.profiles, created];
+    return this.answer(created);
+  }
+
+  updateFocusProfile(id: string, patch: FocusProfilePatch): Promise<FocusProfile> {
+    this.profilePatches.push(patch);
+    const updated = buildProfile({ id, ...patch });
+    return this.answer(updated);
+  }
+
+  deleteFocusProfile(id: string): Promise<void> {
+    this.deletedProfiles.push(id);
+    this.profiles = this.profiles.filter((profile) => profile.id !== id);
+    return Promise.resolve();
+  }
+
+  grants(): Promise<Array<Grant>> {
+    return this.answer(this.grantList);
+  }
+
+  revokeGrant(id: string): Promise<void> {
+    this.revoked.push(id);
+    this.grantList = this.grantList.filter((grant) => grant.id !== id);
+    return Promise.resolve();
+  }
+
+  auditEvents(cursor?: string): Promise<AuditEventPage> {
+    return this.answer(this.auditPages.get(cursor ?? '') ?? { items: [], nextCursor: null });
+  }
+
   signOut(): Promise<void> {
     this.signOutCalls += 1;
     return Promise.resolve();
@@ -96,6 +153,27 @@ class FakeMemApi implements MemApi {
       : Promise.resolve(value);
   }
 }
+
+const buildProfile = (overrides: Partial<FocusProfile> = {}): FocusProfile => ({
+  id: crypto.randomUUID(),
+  name: 'Driving',
+  hiddenCategoryIds: [],
+  notifyOnActivate: false,
+  createdAt: '2027-01-01T00:00:00Z',
+  updatedAt: '2027-01-01T00:00:00Z',
+  ...overrides,
+});
+
+const buildEvent = (overrides: Partial<AuditEvent> = {}): AuditEvent => ({
+  id: crypto.randomUUID(),
+  type: 'login.succeeded',
+  clientId: 'mem-web',
+  ip: '203.0.113.7',
+  userAgent: null,
+  details: {},
+  createdAt: '2027-01-01T00:00:00Z',
+  ...overrides,
+});
 
 class FakeSocket implements LiveSocket {
   onopen: ((event: Event) => void) | null = null;
@@ -361,6 +439,136 @@ describe('App', () => {
         expect(await screen.findByText('Renew the passport')).toBeDefined();
         await new Promise((resolve) => setTimeout(resolve, UNDO_WINDOW_MS * 2));
         expect(api.deleted).toEqual([]);
+      });
+    });
+  });
+
+  describe('in Settings', () => {
+    describe('with connected apps', () => {
+      beforeEach(() => {
+        api.grantList = [
+          {
+            id: 'g1',
+            clientId: 'mem-cli',
+            clientName: 'mem CLI',
+            scopes: ['tasks:read'],
+            createdAt: '2026-12-01T00:00:00Z',
+            lastUsedAt: null,
+          },
+        ];
+      });
+
+      it('disconnects one only once confirmed', async () => {
+        subject('/settings');
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
+        expect(api.revoked).toEqual([]);
+        await userEvent.click(screen.getByRole('button', { name: 'Disconnect mem CLI' }));
+
+        await waitFor(() => {
+          expect(screen.queryByText('mem CLI')).toBeNull();
+        });
+        expect(api.revoked).toEqual(['g1']);
+      });
+    });
+
+    describe('with a long audit log', () => {
+      beforeEach(() => {
+        api.auditPages.set('', {
+          items: [buildEvent({ details: { method: 'passkey' } })],
+          nextCursor: 'page-2',
+        });
+        api.auditPages.set('page-2', {
+          items: [buildEvent({ type: 'grant.revoked' })],
+          nextCursor: null,
+        });
+      });
+
+      it('shows the newest page, then older ones on request', async () => {
+        subject('/settings');
+
+        expect(await screen.findByText('Signed in with passkey')).toBeDefined();
+        await userEvent.click(screen.getByRole('button', { name: 'Show older' }));
+
+        expect(await screen.findByText('App disconnected')).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
+      });
+    });
+
+    describe('with focus profiles', () => {
+      let driving: FocusProfile;
+      let client: Category;
+
+      beforeEach(() => {
+        client = buildCategory({ name: 'Acme', parentId: work.id });
+        api.categoryList = [inbox, work, client];
+        driving = buildProfile({ name: 'Driving', hiddenCategoryIds: [work.id] });
+        api.profiles = [driving];
+      });
+
+      it('says what each profile hides', async () => {
+        subject('/settings');
+
+        expect(await screen.findByText('Hides Work')).toBeDefined();
+      });
+
+      it('creates a profile hiding the ticked categories', async () => {
+        subject('/settings');
+
+        await userEvent.click(await screen.findByRole('button', { name: 'New profile' }));
+        const dialog = screen.getByRole('dialog', { name: 'New profile' });
+        await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Evenings');
+        await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Work' }));
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+        await waitFor(() => {
+          expect(api.createdProfiles).toEqual([
+            { name: 'Evenings', hiddenCategoryIds: [work.id], notifyOnActivate: false },
+          ]);
+        });
+      });
+
+      it('shows a category inside a hidden one as hidden, and fixed', async () => {
+        subject('/settings');
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+        const acme = within(screen.getByRole('dialog')).getByRole('checkbox', { name: 'Acme' });
+
+        expect(acme).toHaveProperty('checked', true);
+        expect(acme).toHaveProperty('disabled', true);
+      });
+
+      it('refuses a name another profile has', async () => {
+        subject('/settings');
+
+        await userEvent.click(await screen.findByRole('button', { name: 'New profile' }));
+        await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'driving');
+
+        expect(screen.getByText('Another profile already has this name.')).toBeDefined();
+        expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+      });
+
+      it('saves only what was changed', async () => {
+        subject('/settings');
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+        await userEvent.click(screen.getByRole('checkbox', { name: 'Summarise Today' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+        await waitFor(() => {
+          expect(api.profilePatches).toEqual([{ notifyOnActivate: true }]);
+        });
+      });
+
+      it('deletes a profile only once confirmed', async () => {
+        subject('/settings');
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Delete Driving' }));
+
+        await waitFor(() => {
+          expect(api.deletedProfiles).toEqual([driving.id]);
+        });
       });
     });
   });
