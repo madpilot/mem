@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { NewAlarm, Place, Task } from '../api.js';
+import type { NewAlarm, Place } from '../api.js';
 import {
   REMINDER_OFFSETS,
   describeTrigger,
@@ -110,8 +110,8 @@ const HERE_SUBTITLE: Record<Finding, string> = {
 };
 
 type LocationPickerProps = {
-  task: Task;
   isPriority: boolean;
+  onAdd: (alarm: NewAlarm) => void;
   close: () => void;
 };
 
@@ -120,9 +120,9 @@ type LocationPickerProps = {
  * a saved place. The apps also search addresses on a map; the web leaves that out, since it would
  * send what's typed to a map provider.
  */
-const LocationPicker = ({ task, isPriority, close }: LocationPickerProps) => {
+const LocationPicker = ({ isPriority, onAdd, close }: LocationPickerProps) => {
   const { api, locate, locale } = useDependencies();
-  const { addAlarm, failed } = useEdits();
+  const { failed } = useEdits();
   const queryClient = useQueryClient();
   const places = usePlaces().data ?? [];
   const [here, setHere] = useState<Here>({ finding: Finding.Locating });
@@ -174,7 +174,7 @@ const LocationPicker = ({ task, isPriority, close }: LocationPickerProps) => {
     placeFor(choice)
       .then((place) => {
         if (place !== undefined) {
-          addAlarm(task, { kind: 'location', placeId: place.id, trigger, isPriority });
+          onAdd({ kind: 'location', placeId: place.id, trigger, isPriority });
         }
         return queryClient.invalidateQueries({ queryKey: ['places'] });
       })
@@ -319,7 +319,10 @@ enum Expanded {
 }
 
 export type ReminderSheetProps = {
-  task: Task;
+  /** Offsets before the do date are only offered once there is one. */
+  hasDoDate: boolean;
+  hasDeadline: boolean;
+  onAdd: (alarm: NewAlarm) => void;
   /** Opens straight on the location picker, as the Location chip does. */
   startsWithLocation?: boolean;
   close: () => void;
@@ -329,9 +332,14 @@ export type ReminderSheetProps = {
  * Picks when a new reminder goes off: at a suggested or chosen time, relative to the task's
  * dates, or on arriving at or leaving a place. The apps deliver them; the web only sets them.
  */
-export const ReminderSheet = ({ task, startsWithLocation = false, close }: ReminderSheetProps) => {
+export const ReminderSheet = ({
+  hasDoDate,
+  hasDeadline,
+  onAdd,
+  startsWithLocation = false,
+  close,
+}: ReminderSheetProps) => {
   const { now, timeZone, locale } = useDependencies();
-  const { addAlarm } = useEdits();
   const today = useTodayDate();
   const places = usePlaces().data ?? [];
   const [step, setStep] = useState(startsWithLocation ? Step.Location : Step.Times);
@@ -342,11 +350,11 @@ export const ReminderSheet = ({ task, startsWithLocation = false, close }: Remin
   const startOfToday = `${localDateOf(now(), timeZone)}T00:00`;
 
   if (step === Step.Location) {
-    return <LocationPicker task={task} isPriority={isPriority} close={close} />;
+    return <LocationPicker isPriority={isPriority} onAdd={onAdd} close={close} />;
   }
 
   const add = (alarm: NewAlarm) => {
-    addAlarm(task, alarm);
+    onAdd(alarm);
     close();
   };
 
@@ -394,6 +402,9 @@ export const ReminderSheet = ({ task, startsWithLocation = false, close }: Remin
             className={styles.dateTime}
             onSubmit={(event) => {
               event.preventDefault();
+              // React carries a portal's submit up to the form the sheet was opened from, which
+              // in quick add would add the task.
+              event.stopPropagation();
               const chosen = floatingTimeOf(at);
               if (chosen !== undefined) {
                 add({ kind: 'absolute', at: chosen, isPriority });
@@ -431,20 +442,20 @@ export const ReminderSheet = ({ task, startsWithLocation = false, close }: Remin
       </Group>
       <Group
         title="Before Task"
-        footer={task.doDate === null ? 'Add a do date to the task first.' : undefined}
+        footer={hasDoDate ? undefined : 'Add a do date to the task first.'}
       >
         <Line
           icon={<PlusIcon className={styles.icon} />}
           title="Add"
           label="Add before the task"
-          isDisabled={task.doDate === null}
+          isDisabled={!hasDoDate}
           onClick={() => {
             toggle(Expanded.BeforeTask);
           }}
         />
         {expanded === Expanded.BeforeTask && offsets('do')}
       </Group>
-      {task.deadline !== null && (
+      {hasDeadline && (
         <Group title="Before Deadline">
           <Line
             icon={<FlagIcon className={styles.icon} />}

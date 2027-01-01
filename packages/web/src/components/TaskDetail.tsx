@@ -224,7 +224,7 @@ type CardProps = {
 
 const Card = ({ task, close }: CardProps) => {
   const { api, timeZone, locale } = useDependencies();
-  const { complete, reopen, edit, remove } = useEdits();
+  const { complete, reopen, edit, remove, addAlarm } = useEdits();
   const today = useTodayDate();
   const categories = useCategories().data ?? [];
   const category = categories.find((candidate) => candidate.id === task.categoryId);
@@ -487,7 +487,11 @@ const Card = ({ task, close }: CardProps) => {
       )}
       {(sheet === Sheet.Reminder || sheet === Sheet.Location) && (
         <ReminderSheet
-          task={task}
+          hasDoDate={task.doDate !== null}
+          hasDeadline={task.deadline !== null}
+          onAdd={(alarm) => {
+            addAlarm(task, alarm);
+          }}
           startsWithLocation={sheet === Sheet.Location}
           close={closeSheet}
         />

@@ -551,6 +551,74 @@ describe('App', () => {
       });
     });
 
+    describe('with reminders from More options', () => {
+      const addReminder = async () => {
+        await userEvent.click(screen.getByRole('button', { name: 'More options' }));
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Reminders' }));
+        return screen.getByRole('dialog', { name: 'Reminders' });
+      };
+
+      it('adds them once the task is saved', async () => {
+        subject('/inbox');
+        const input = await openQuickAdd();
+        await userEvent.type(input, 'Buy milk');
+
+        await userEvent.click(
+          within(await addReminder()).getByRole('button', { name: /^Tomorrow/ }),
+        );
+        expect(screen.getByText('Tomorrow 9:00 am')).toBeDefined();
+        expect(api.createdAlarms).toEqual([]);
+        await userEvent.click(
+          within(screen.getByRole('main')).getByRole('button', { name: 'Add task' }),
+        );
+
+        await waitFor(() => {
+          expect(api.createdAlarms).toEqual([
+            {
+              kind: 'absolute',
+              at: { kind: 'floatingDateTime', date: '2027-01-02', time: '09:00' },
+              isPriority: false,
+            },
+          ]);
+        });
+        expect(api.created.map(({ title }) => title)).toEqual(['Buy milk']);
+      });
+
+      it('takes Return in the date field as the reminder, not the task', async () => {
+        subject('/inbox');
+        const input = await openQuickAdd();
+        await userEvent.type(input, 'Buy milk');
+        const sheet = await addReminder();
+
+        await userEvent.click(within(sheet).getByRole('button', { name: 'Add a date and time' }));
+        const field = within(sheet).getByLabelText('Date and time');
+        fireEvent.change(field, { target: { value: '2027-01-05T07:45' } });
+        fireEvent.submit(field.closest('form') ?? field);
+
+        expect(await screen.findByRole('button', { name: /^Remove “.*7:45 am”$/ })).toBeDefined();
+        expect(api.created).toEqual([]);
+      });
+
+      it('drops one whose chip is removed', async () => {
+        subject('/inbox');
+        const input = await openQuickAdd();
+        await userEvent.type(input, 'Buy milk');
+        await userEvent.click(
+          within(await addReminder()).getByRole('button', { name: /^Tomorrow/ }),
+        );
+
+        await userEvent.click(screen.getByRole('button', { name: 'Remove “Tomorrow 9:00 am”' }));
+        await userEvent.click(
+          within(screen.getByRole('main')).getByRole('button', { name: 'Add task' }),
+        );
+
+        await waitFor(() => {
+          expect(api.created).toHaveLength(1);
+        });
+        expect(api.createdAlarms).toEqual([]);
+      });
+    });
+
     it('gives a task added on Today today’s date', async () => {
       subject('/today');
 
