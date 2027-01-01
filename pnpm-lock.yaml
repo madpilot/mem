@@ -67,6 +67,9 @@ importers:
       '@fastify/middie':
         specifier: 9.4.1
         version: 9.4.1
+      '@mem/api-spec':
+        specifier: workspace:*
+        version: link:../api-spec
       '@node-rs/argon2':
         specifier: 2.2.2
         version: 2.2.2
@@ -76,6 +79,12 @@ importers:
       fastify:
         specifier: 5.12.10
         version: 5.12.10
+      fastify-openapi-glue:
+        specifier: 4.13.0
+        version: 4.13.0
+      fractional-indexing:
+        specifier: 4.0.0
+        version: 4.0.0
       kysely:
         specifier: 0.29.10
         version: 0.29.10
@@ -104,12 +113,24 @@ importers:
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1
+      ajv:
+        specifier: 8.21.0
+        version: 8.21.0
+      ajv-formats:
+        specifier: 3.0.1
+        version: 3.0.1(ajv@8.21.0)
+      openapi-typescript:
+        specifier: 7.13.0
+        version: 7.13.0(typescript@6.0.3)
       testcontainers:
         specifier: 12.2.4
         version: 12.2.4(bare-buffer@3.7.4)(supports-color@10.2.2)
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@22.20.8)(vite@8.4.6(@types/node@22.20.8)(yaml@2.9.1))
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
 
 packages:
 
@@ -572,6 +593,10 @@ packages:
   '@rolldown/pluginutils@1.1.2':
     resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
 
+  '@seriousme/openapi-schema-validator@2.12.0':
+    resolution: {integrity: sha512-arefJr6XDthcWqYP4ZBXBIGv62mdgRaCCp6ND1ApWn6Lqbb3Yva6zFovccE+n7mDMjussDZB2jpZNoJlu9Eu7A==}
+    hasBin: true
+
   '@simplewebauthn/server@14.2.1':
     resolution: {integrity: sha512-SXV9oOVsVoS22waxI5QvOVjUSZ+n7BTIbbMkl2MoAJ2D+EoCLaTUOVm454wVScLDmu//H3SpNfvDWrwZfsM2eA==}
     engines: {node: '>=22.0.0'}
@@ -765,6 +790,14 @@ packages:
   agent-base@7.1.4:
     resolution: {integrity: sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==}
     engines: {node: '>= 14'}
+
+  ajv-draft-04@1.0.0:
+    resolution: {integrity: sha512-mv00Te6nmYbRp5DCwclxtt7yV/joXJPGS7nM+97GdxvuttCOfgI3K4U25zboyeX0O+myI8ERluxQe5wljMmVIw==}
+    peerDependencies:
+      ajv: ^8.5.0
+    peerDependenciesMeta:
+      ajv:
+        optional: true
 
   ajv-formats@3.0.1:
     resolution: {integrity: sha512-8iUql50EUR+uUcdRQ3HDqa6EVyo3docL8g5WJ3FNcWmu62IbkGUue/pEyLBW8VGKKucTPgqeks4fIU1DA4yowQ==}
@@ -1116,6 +1149,11 @@ packages:
   fast-uri@4.2.4:
     resolution: {integrity: sha512-ARrctoImibWG27hlPe0Gc93d6HwZBYipqd9QhnXyYzS101vKmqx2J/1R8kzhnnYTph0umtJqu9rqIuYtVDaAOg==}
 
+  fastify-openapi-glue@4.13.0:
+    resolution: {integrity: sha512-psqWrOPACzdxGlaJRAUjydbd310+ct7zAyg/bWG2N+edR0AIGnYhJmaY42IzLZCXTPQlnjz0nTlD3JHm5URxzQ==}
+    engines: {node: '>=20.0.0'}
+    hasBin: true
+
   fastify-plugin@6.0.1:
     resolution: {integrity: sha512-4wW4RxSmvPXLrh5mgQEiu43qU3bw44N2ss4FTkTkQIbprUhE+/s43QX0j/ttcztdWK7PEkHqVthdc5GdEGDvjA==}
 
@@ -1150,6 +1188,10 @@ packages:
 
   flatted@3.6.1:
     resolution: {integrity: sha512-y+dSAAo8rcx1/R6Z3XbZkNN2bou7nx+EhemVqSpklBZdLCxJbtCG4WnuGXrDanpFht8umbN0+4BLlf8wtDoLhg==}
+
+  fractional-indexing@4.0.0:
+    resolution: {integrity: sha512-Nr2P1Yyaj2sy1Qdt/wI3GcByxrUdbSKg5+cGvw8f18hT2SkQt6V72iOjBpk7IO3UkzBsdlGRs2a4z6dLrJprgw==}
+    engines: {node: ^14.13.1 || >=16.0.0}
 
   fresh@0.5.2:
     resolution: {integrity: sha512-zJ2mQYM18rEFOudeV4GShTGIQ7RbzA7ozbU9I/XBpm7kqgMywgmylMwXHxZJmkVoYkna9d2pVXVXPdYTP9ej8Q==}
@@ -2073,7 +2115,7 @@ snapshots:
   '@fastify/ajv-compiler@4.0.9':
     dependencies:
       ajv: 8.21.0
-      ajv-formats: 3.0.1
+      ajv-formats: 3.0.1(ajv@8.21.0)
       fast-uri: 4.2.4
 
   '@fastify/deepmerge@3.2.4': {}
@@ -2450,6 +2492,13 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.2': {}
 
+  '@seriousme/openapi-schema-validator@2.12.0':
+    dependencies:
+      ajv: 8.21.0
+      ajv-draft-04: 1.0.0(ajv@8.21.0)
+      ajv-formats: 3.0.1(ajv@8.21.0)
+      yaml: 2.9.1
+
   '@simplewebauthn/server@14.2.1':
     dependencies:
       '@hexagon/base64': 1.1.28
@@ -2707,8 +2756,12 @@ snapshots:
 
   agent-base@7.1.4: {}
 
-  ajv-formats@3.0.1:
-    dependencies:
+  ajv-draft-04@1.0.0(ajv@8.21.0):
+    optionalDependencies:
+      ajv: 8.21.0
+
+  ajv-formats@3.0.1(ajv@8.21.0):
+    optionalDependencies:
       ajv: 8.21.0
 
   ajv@6.15.1:
@@ -3031,7 +3084,7 @@ snapshots:
     dependencies:
       '@fastify/merge-json-schemas': 0.2.2
       ajv: 8.21.0
-      ajv-formats: 3.0.1
+      ajv-formats: 3.0.1(ajv@8.21.0)
       fast-uri: 4.2.4
       json-schema-ref-resolver: 3.0.1
       rfdc: 1.4.1
@@ -3045,6 +3098,12 @@ snapshots:
   fast-uri@3.1.9: {}
 
   fast-uri@4.2.4: {}
+
+  fastify-openapi-glue@4.13.0:
+    dependencies:
+      '@seriousme/openapi-schema-validator': 2.12.0
+      fastify-plugin: 6.0.1
+      yaml: 2.9.1
 
   fastify-plugin@6.0.1: {}
 
@@ -3096,6 +3155,8 @@ snapshots:
       hookified: 3.3.1
 
   flatted@3.6.1: {}
+
+  fractional-indexing@4.0.0: {}
 
   fresh@0.5.2: {}
 

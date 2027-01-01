@@ -23,6 +23,9 @@ queries, and migrations run as a one-shot container under a separate role. See
   - `field_clocks`: a `jsonb` map from field name to the hybrid logical clock (HLC) stamp of the
     last write to that field. Per-field last-writer-wins compares these stamps.
   - `deleted_at`: set when the row becomes a tombstone. Tombstones are purged after 30 days.
+- `position` columns hold fractional-index keys, which sort byte by byte. Queries that compare
+  them use `COLLATE "C"`, because the database's default collation may sort by locale, which puts
+  `a0` before `Zz`.
 - Do dates, deadlines and absolute alarm times use the three-column date shape: `*_date date`,
   `*_time time` and `*_instant timestamptz`. A check constraint allows only these combinations:
   all null, date only, date and time, or instant only.

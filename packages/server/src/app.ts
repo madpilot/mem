@@ -6,6 +6,7 @@ import type { Kysely } from 'kysely';
 import type Provider from 'oidc-provider';
 import type { ServerConfig } from './config.js';
 import type { Database } from './db/schema.js';
+import { registerApi } from './api/register.js';
 import { registerInteractions } from './auth/interactions.js';
 import { PASSKEYS_JS } from './auth/passkeys-script.js';
 import { Passkeys, relyingParty } from './auth/passkeys.js';
@@ -21,11 +22,19 @@ import { AUTH_CSS } from './auth/views.js';
 export type RateLimits = LockoutLimits & {
   /** Requests each address may make to the OAuth and sign-in endpoints in a minute. */
   authRequestsPerMinute: number;
+  /** API requests each grant may make in a minute. */
+  apiRequestsPerMinutePerGrant: number;
+  /** API requests with a missing or invalid token each client network may make in a minute. */
+  apiAuthFailuresPerMinute: number;
 };
 
 export const DEFAULT_RATE_LIMITS: RateLimits = {
   // A sign-in takes about eight requests, and the CLI polls the token endpoint every 5 seconds.
   authRequestsPerMinute: 60,
+  // Generous for a person; it stops a runaway script or a leaked token from flooding the server.
+  apiRequestsPerMinutePerGrant: 300,
+  // A client refreshes when its token expires, so it sees a 401 every 15 minutes at most.
+  apiAuthFailuresPerMinute: 30,
   failuresBeforeLockout: 5,
   firstLockoutSeconds: 60,
   maxLockoutSeconds: 60 * 60,
@@ -81,7 +90,21 @@ export const buildApp = async ({
 }: AppDependencies): Promise<App> => {
   // What Fastify does with a hop count, which its types don't accept: trust the nearest n hops.
   const trustProxy = (_address: string, hop: number) => hop < config.trustProxy;
-  const app = Fastify({ trustProxy, logger });
+  const app = Fastify({
+    trustProxy,
+    logger,
+    ajv: {
+      customOptions: {
+        // The API rejects unknown fields rather than quietly dropping them.
+        removeAdditional: false,
+        // Defaults are applied in code. Ajv applies them inside every oneOf branch it tries, which
+        // can make a valid body match no branch at all.
+        useDefaults: false,
+        // OpenAPI keywords such as discriminator, and defaults inside allOf, are annotations here.
+        strict: false,
+      },
+    },
+  });
 
   // Added before middie, whose hook hands /oauth/ requests to oidc-provider and never returns them.
   const limiter = new RequestLimiter(limits.authRequestsPerMinute, clock);
@@ -158,6 +181,16 @@ export const buildApp = async ({
       .send(PASSKEYS_JS),
   );
   app.get('/healthz', () => ({ status: 'ok' }));
+
+  await registerApi(app, {
+    db,
+    provider,
+    clock,
+    resource,
+    resourceMetadataUrl: `${config.publicUrl.origin}/.well-known/oauth-protected-resource/v1`,
+    requestsPerMinutePerGrant: limits.apiRequestsPerMinutePerGrant,
+    authFailuresPerMinute: limits.apiAuthFailuresPerMinute,
+  });
 
   registerInteractions(app, {
     db,

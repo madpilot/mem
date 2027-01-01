@@ -24,6 +24,19 @@ export class RequestLimiter {
     private readonly clock: Clock,
   ) {}
 
+  /** How many seconds a key must wait before its next request is allowed, without counting one. */
+  waitFor(key: string): number {
+    const now = this.clock().getTime();
+    const current = this.windows.get(key);
+    if (current === undefined || now - current.startedAt >= WINDOW_MS) {
+      return 0;
+    }
+    if (current.count < this.perMinute) {
+      return 0;
+    }
+    return Math.ceil((current.startedAt + WINDOW_MS - now) / 1000);
+  }
+
   /** Counts a request. Returns how many seconds to wait, or 0 if it's allowed. */
   hit(key: string): number {
     const now = this.clock().getTime();

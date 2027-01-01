@@ -2,7 +2,9 @@ import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/serv
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RateLimits } from '../src/app.js';
 import { AuditEventType } from '../src/auth/audit.js';
+import { ApiClient } from './support/api.js';
 import { Browser, location, pkce, randomIp } from './support/http.js';
+import { issueTokens } from './support/oauth.js';
 import { startDatabase } from './support/postgres.js';
 import type { TestDatabase } from './support/postgres.js';
 import { ORIGIN, OWNER_PASSWORD, startServer } from './support/server.js';
@@ -11,6 +13,8 @@ import { enrolmentOptions, FakeAuthenticator } from './support/webauthn.js';
 
 const LIMITS: RateLimits = {
   authRequestsPerMinute: 20,
+  apiRequestsPerMinutePerGrant: 5,
+  apiAuthFailuresPerMinute: 4,
   failuresBeforeLockout: 3,
   firstLockoutSeconds: 300,
   maxLockoutSeconds: 3600,
@@ -323,5 +327,74 @@ describe('requests to the OAuth and sign-in endpoints', () => {
     const statuses = await flood(browser(), '/healthz', LIMITS.authRequestsPerMinute + 1);
 
     expect(statuses.every((status) => status === 200)).toBe(true);
+  });
+});
+
+describe('API requests', () => {
+  const listCategories = (client: ApiClient) =>
+    client.call('listCategories', { method: 'GET', url: '/v1/categories' });
+
+  const flood = async (client: ApiClient) => {
+    for (let request = 0; request < LIMITS.apiRequestsPerMinutePerGrant; request += 1) {
+      await listCategories(client);
+    }
+  };
+
+  it('refuses a grant once it passes the limit', async () => {
+    const client = new ApiClient(server.app, (await issueTokens(server, 'tasks:read')).accessToken);
+    await flood(client);
+
+    const response = await listCategories(client);
+
+    expect(response.statusCode).toBe(429);
+    expect(Number(response.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
+  it('counts each grant on its own', async () => {
+    const busy = new ApiClient(server.app, (await issueTokens(server, 'tasks:read')).accessToken);
+    const quiet = new ApiClient(server.app, (await issueTokens(server, 'tasks:read')).accessToken);
+    await flood(busy);
+
+    const response = await listCategories(quiet);
+
+    expect(response.statusCode).toBe(200);
+  });
+});
+
+describe('API requests that fail authentication', () => {
+  const listCategories = (client: ApiClient) =>
+    client.call('listCategories', { method: 'GET', url: '/v1/categories' });
+
+  let ip: string;
+
+  beforeEach(async () => {
+    ip = randomIp();
+    for (let request = 0; request < LIMITS.apiAuthFailuresPerMinute; request += 1) {
+      await listCategories(new ApiClient(server.app, 'not-a-token', ip));
+    }
+  });
+
+  it('refuses the address once it passes the limit, even with a valid token', async () => {
+    const token = (await issueTokens(server, 'tasks:read')).accessToken;
+
+    const response = await listCategories(new ApiClient(server.app, token, ip));
+
+    expect(response.statusCode).toBe(429);
+    expect(Number(response.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
+  it('leaves other addresses alone', async () => {
+    const response = await listCategories(new ApiClient(server.app, 'not-a-token'));
+
+    expect(response.statusCode).toBe(401);
+  });
+
+  it('allows the address again in the next minute', async () => {
+    server.clock.advance(60);
+    const token = (await issueTokens(server, 'tasks:read')).accessToken;
+
+    const response = await listCategories(new ApiClient(server.app, token, ip));
+
+    expect(response.statusCode).toBe(200);
   });
 });
