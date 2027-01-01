@@ -10,6 +10,7 @@ struct TaskDetailView: View {
     @State private var notes = ""
     @State private var picking: DateField?
     @State private var addingReminder = false
+    @State private var addingLocation = false
     @State private var confirmingDelete = false
 
     enum DateField: String, Identifiable {
@@ -84,6 +85,9 @@ struct TaskDetailView: View {
                 model.addAlarm(to: taskId, trigger: trigger, isPriority: isPriority)
             }
         }
+        .sheet(isPresented: $addingLocation) {
+            LocationSheet { model.addAlarm(to: taskId, trigger: $0, isPriority: false) }
+        }
     }
 
     private func card(_ task: TaskItem) -> some View {
@@ -139,6 +143,11 @@ struct TaskDetailView: View {
                     addingReminder = true
                 } label: {
                     Chip(title: hasReminders ? "Add Reminder" : "Reminders", icon: "alarm")
+                }
+                Button {
+                    addingLocation = true
+                } label: {
+                    Chip(title: "Location", icon: "mappin.and.ellipse")
                 }
                 if task.deadline == nil {
                     Button {

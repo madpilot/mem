@@ -16,6 +16,7 @@ struct AddTaskView: View {
     @State private var showsNotes = false
     @State private var reminders: [AppModel.NewReminder] = []
     @State private var addingReminder = false
+    @State private var addingLocation = false
     @State private var detent = Self.compact
     @FocusState private var focused: Bool
 
@@ -125,6 +126,9 @@ struct AddTaskView: View {
                 reminders.append(.init(trigger: trigger, isPriority: isPriority))
             }
         }
+        .sheet(isPresented: $addingLocation) {
+            LocationSheet { reminders.append(.init(trigger: $0, isPriority: false)) }
+        }
         .presentationDragIndicator(.hidden)
         .onAppear { focused = true }
         .sheet(item: $picking) { field in
@@ -148,6 +152,7 @@ struct AddTaskView: View {
             }
             priorityPicker(draft?.priority ?? 3)
             Button("Reminders", systemImage: "alarm") { addingReminder = true }
+            Button("Location", systemImage: "mappin.and.ellipse") { addingLocation = true }
             if draft?.deadline == nil {
                 Button("Deadline", systemImage: "flag.checkered") { picking = .deadline }
             }

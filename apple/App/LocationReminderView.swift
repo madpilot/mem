@@ -136,6 +136,27 @@ struct LocationReminderView: View {
     }
 }
 
+/// The location screen on its own, for a Location shortcut that skips the reminders sheet.
+struct LocationSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let onSave: (AlarmItem.Trigger) -> Void
+
+    var body: some View {
+        NavigationStack {
+            LocationReminderView { trigger in
+                onSave(trigger)
+                dismiss()
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", systemImage: "xmark") { dismiss() }
+                }
+            }
+        }
+        .tint(Theme.accent)
+    }
+}
+
 /// Address and point-of-interest suggestions for what's typed, nearest first once located.
 @MainActor
 @Observable
