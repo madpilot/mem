@@ -175,6 +175,12 @@ hashed bundles under `/app/`, cached for a year, and its page for every other pa
 doesn't own, revalidated on each load. `/assets` was already the sign-in pages', hence `/app`. A
 server whose web app hasn't been built serves only the API.
 
+- **The Apple apps' split layout and look.** It has a sidebar, the list, and the open task in an
+  inspector beside it, linked by `?task=`, with the apps' colours, row layout, wording and empty
+  states. Collapsed categories and sub-tasks, and the Appearance setting, are kept in the browser
+  as the apps keep them per device. The narrow tab layout and swipe actions are touch patterns,
+  so the web app reaches their actions from menus instead. [#108](https://github.com/madpilot/mem/issues/108)
+  tracks the rest of the parity work.
 - **CSS Modules for styling.** The CSP allows styles only from mem's own origin, which rules out
   CSS-in-JS that injects `<style>` tags at runtime. Tailwind would also have worked; CSS Modules
   keep the markup plain and need nothing beyond what Vite already does.

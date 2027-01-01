@@ -1,11 +1,9 @@
 .section {
-  margin-bottom: 28px;
+  margin-bottom: 22px;
 }
 
 .title {
-  margin: 0 0 4px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--separator);
-  font-size: 0.875rem;
+  margin: 0 0 2px;
+  font-size: 0.9375rem;
   font-weight: 600;
 }

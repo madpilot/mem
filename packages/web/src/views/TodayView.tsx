@@ -15,7 +15,11 @@ export const TodayView = () => {
   return (
     <ListView
       title="Today"
-      empty="Nothing for today."
+      count={data?.tasks.length}
+      empty={{
+        title: 'Nothing for today',
+        detail: 'Tasks due or scheduled for today show up here.',
+      }}
       isLoading={isLoading}
       isEmpty={data?.tasks.length === 0}
       add={{ doDate: { kind: 'floatingDate', date: today } }}

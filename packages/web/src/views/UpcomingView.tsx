@@ -15,7 +15,7 @@ export const UpcomingView = () => {
   return (
     <ListView
       title="Upcoming"
-      empty="Nothing coming up."
+      empty={{ title: 'Nothing coming up' }}
       isLoading={isLoading}
       isEmpty={days.length === 0}
     >

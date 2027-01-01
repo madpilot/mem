@@ -116,7 +116,7 @@ export const EditsProvider = ({ children }: EditsProviderProps) => {
       async () => {
         await refreshThenShow(task.id);
         setNotice({
-          message: 'Completed.',
+          message: 'Task completed',
           undo: () => {
             api.reopenTask(task.id).then(
               () => queryClient.invalidateQueries(),
@@ -138,7 +138,7 @@ export const EditsProvider = ({ children }: EditsProviderProps) => {
     hide(task.id);
     deletesRef.current?.hold(task.id);
     setNotice({
-      message: 'Deleted.',
+      message: 'Task deleted',
       undo: () => {
         if (deletesRef.current?.undo(task.id) === true) {
           show(task.id);

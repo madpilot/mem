@@ -4,7 +4,10 @@ import { createRoot } from 'react-dom/client';
 import { UNDO_WINDOW_MS } from './deferred-deletes.js';
 import { HttpMemApi } from './api.js';
 import { App } from './App.js';
+import { applyAppearance, storedAppearance } from './appearance.js';
 import './styles/global.css';
+
+applyAppearance(storedAppearance());
 
 const root = document.getElementById('root');
 if (root === null) {

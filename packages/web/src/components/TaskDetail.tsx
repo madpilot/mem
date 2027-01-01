@@ -8,6 +8,7 @@ import { outline } from '../lists.js';
 import { useCategories } from '../queries.js';
 import { formOf, patchFrom } from '../task-form.js';
 import type { DateFields, TaskForm } from '../task-form.js';
+import { CloseIcon } from './Icons.js';
 import styles from './TaskDetail.module.css';
 
 export type TaskDetailProps = {
@@ -190,7 +191,7 @@ const Editor = ({ task, close }: EditorProps) => {
   );
 };
 
-/** A task's fields, opened over the list from a row. */
+/** A task's fields, in the inspector beside the list, as the apps' split layout shows them. */
 export const TaskDetail = ({ taskId, close }: TaskDetailProps) => {
   const { api } = useDependencies();
   const { data: task, isError } = useQuery({
@@ -211,15 +212,18 @@ export const TaskDetail = ({ taskId, close }: TaskDetailProps) => {
   }, [close]);
 
   return (
-    <div className={styles.backdrop}>
-      <div className={styles.panel} role="dialog" aria-modal="true" aria-label="Task">
-        {task === undefined && !isError && <p className={styles.note}>Loading…</p>}
-        {isError && <p className={styles.note}>This task couldn’t be opened.</p>}
-        {/* Keyed by the task's version, so an edit from elsewhere starts the form afresh. */}
-        {task !== undefined && (
-          <Editor key={`${task.id}:${task.updatedAt}`} task={task} close={close} />
-        )}
+    <aside className={styles.inspector} aria-label="Task">
+      <div className={styles.toolbar}>
+        <button type="button" className={styles.close} aria-label="Close" onClick={close}>
+          <CloseIcon />
+        </button>
       </div>
-    </div>
+      {task === undefined && !isError && <p className={styles.note}>Loading…</p>}
+      {isError && <p className={styles.note}>This task couldn’t be opened.</p>}
+      {/* Keyed by the task's version, so an edit from elsewhere starts the form afresh. */}
+      {task !== undefined && (
+        <Editor key={`${task.id}:${task.updatedAt}`} task={task} close={close} />
+      )}
+    </aside>
   );
 };

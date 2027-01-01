@@ -1,16 +1,46 @@
+/* Column widths follow the apps' split layout: sidebar 260, inspector 380. */
 .shell {
   display: grid;
-  grid-template-columns: 260px 1fr;
-  min-height: 100vh;
+  grid-template-columns: 260px minmax(0, 1fr);
+  height: 100vh;
+}
+
+.inspecting {
+  grid-template-columns: 260px minmax(0, 1fr) 380px;
 }
 
 .sidebar {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 20px 12px;
+  gap: 2px;
+  padding: 20px 12px 16px;
   background: var(--sidebar);
-  border-right: 1px solid var(--separator);
+  overflow-y: auto;
+}
+
+.addTask {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: var(--accent);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.addTask:hover {
+  background: var(--hover);
+}
+
+.addIcon {
+  width: 24px;
+  height: 24px;
 }
 
 .links {
@@ -19,13 +49,21 @@
   list-style: none;
 }
 
+.links li {
+  display: flex;
+  align-items: center;
+}
+
 .link {
   display: flex;
-  gap: 10px;
+  flex: 1;
+  gap: 12px;
   align-items: center;
-  padding: 6px 10px;
-  border-radius: 6px;
+  min-width: 0;
+  padding: 9px 10px;
+  border-radius: 10px;
   color: inherit;
+  font-size: 1.0625rem;
   text-decoration: none;
 }
 
@@ -33,14 +71,24 @@
   background: var(--hover);
 }
 
-.active {
+.active,
+.active:hover {
   background: var(--selected);
-  color: var(--accent-strong);
+}
+
+.icon,
+.nestedIcon {
+  flex: none;
+  width: 22px;
+  height: 22px;
 }
 
 .icon {
-  flex: none;
   color: var(--accent);
+}
+
+.nestedIcon {
+  color: var(--secondary);
 }
 
 .name {
@@ -52,70 +100,95 @@
 
 .count {
   color: var(--secondary);
-  font-size: 0.8125rem;
 }
 
 .heading {
-  margin: 20px 10px 4px;
+  display: flex;
+  align-items: center;
+  margin: 18px 0 4px;
+  padding: 0 0 0 10px;
+}
+
+.headingText {
+  flex: 1;
+  margin: 0;
   color: var(--secondary);
-  font-size: 0.8125rem;
+  font-size: 1.0625rem;
   font-weight: 600;
 }
 
-.depth0 {
-  padding-left: 0;
-}
-
-.depth1 {
-  padding-left: 16px;
-}
-
-.depth2 {
-  padding-left: 32px;
-}
-
-.depth3 {
-  padding-left: 48px;
-}
-
-.depth4 {
-  padding-left: 64px;
-}
-
-.foot {
-  margin-top: auto;
-}
-
-.signOut {
-  padding: 6px 10px;
+.toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border: none;
+  border-radius: 6px;
   background: none;
   color: var(--secondary);
-  font: inherit;
-  text-align: left;
   cursor: pointer;
 }
 
-.signOut:hover {
-  color: inherit;
+.toggle:hover {
+  background: var(--hover);
+}
+
+.chevron {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.15s;
+}
+
+.collapsed .chevron {
+  transform: rotate(-90deg);
+}
+
+/* 18px per level, as the apps' sidebar indents. */
+.depth1 {
+  padding-left: 18px;
+}
+
+.depth2 {
+  padding-left: 36px;
+}
+
+.depth3 {
+  padding-left: 54px;
+}
+
+.depth4 {
+  padding-left: 72px;
+}
+
+.settings {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 44px;
+  height: 44px;
+  margin-top: auto;
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--accent);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 10%);
+}
+
+.settingsActive {
+  background: var(--selected);
 }
 
 .main {
-  max-width: 760px;
-  padding: 32px 40px;
+  min-width: 0;
+  padding: 28px 32px 80px;
+  overflow-y: auto;
 }
 
 @media (width <= 700px) {
-  .shell {
+  .shell,
+  .inspecting {
     grid-template-columns: 1fr;
-  }
-
-  .sidebar {
-    border-right: none;
-    border-bottom: 1px solid var(--separator);
-  }
-
-  .main {
-    padding: 20px;
+    height: auto;
   }
 }

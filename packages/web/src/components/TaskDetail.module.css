@@ -1,20 +1,27 @@
-.backdrop {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 10vh 16px 16px;
-  background: rgb(0 0 0 / 35%);
+.inspector {
+  padding: 12px 20px 40px;
+  border-left: 1px solid var(--separator);
+  background: var(--grouped);
   overflow-y: auto;
 }
 
-.panel {
-  width: min(560px, 100%);
-  padding: 20px;
-  border-radius: 10px;
-  background: var(--background);
-  box-shadow: 0 12px 40px rgb(0 0 0 / 25%);
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--secondary);
+  cursor: pointer;
 }
 
 .note {
@@ -60,8 +67,8 @@
 .input {
   padding: 7px 9px;
   border: 1px solid var(--separator);
-  border-radius: 6px;
-  background: var(--background);
+  border-radius: 8px;
+  background: var(--card);
   color: inherit;
   font: inherit;
 }
@@ -73,6 +80,7 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   margin-top: 4px;

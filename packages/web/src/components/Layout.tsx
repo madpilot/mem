@@ -1,11 +1,23 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useSearchParams } from 'react-router';
+import type { Category } from '../api.js';
 import { useDependencies } from '../dependencies.js';
 import { LiveUpdates } from '../live.js';
 import { outline } from '../lists.js';
-import { useCategories, useOpenTasks, useToday } from '../queries.js';
-import { HashIcon, InboxIcon, SettingsIcon, TodayIcon, UpcomingIcon } from './Icons.js';
+import { useCategories, useOpenTasks, useToday, useTodayDate } from '../queries.js';
+import { useStoredSet } from '../stored.js';
+import { AddTaskDialog } from './AddTask.js';
+import {
+  AddIcon,
+  ArchiveIcon,
+  ChevronIcon,
+  DayIcon,
+  HashIcon,
+  InboxIcon,
+  SettingsIcon,
+  UpcomingIcon,
+} from './Icons.js';
 import styles from './Layout.module.css';
 import { Notice } from './Notice.js';
 import { TaskDetail } from './TaskDetail.js';
@@ -15,9 +27,80 @@ type LinkState = { isActive: boolean };
 const linkClass = ({ isActive }: LinkState) =>
   isActive ? [styles.link, styles.active].join(' ') : styles.link;
 
-/** The sidebar of lists and categories beside whichever list is open. */
+type CountProps = { value: number | undefined };
+
+const Count = ({ value }: CountProps) =>
+  value === undefined || value === 0 ? null : <span className={styles.count}>{value}</span>;
+
+type ToggleProps = {
+  collapsed: boolean;
+  /** What the button shows or hides, for its label. */
+  what: string;
+  onToggle: () => void;
+};
+
+const Toggle = ({ collapsed, what, onToggle }: ToggleProps) => (
+  <button
+    type="button"
+    className={collapsed ? [styles.toggle, styles.collapsed].join(' ') : styles.toggle}
+    aria-label={`${collapsed ? 'Show' : 'Hide'} ${what}`}
+    aria-expanded={!collapsed}
+    onClick={onToggle}
+  >
+    <ChevronIcon className={styles.chevron} />
+  </button>
+);
+
+type CategoryTreeProps = {
+  categories: Array<Category>;
+  counts: ReadonlyMap<string, number>;
+};
+
+/** The live categories as the apps' sidebar shows them: nested, each parent collapsible. */
+const CategoryTree = ({ categories, counts }: CategoryTreeProps) => {
+  const [collapsed, toggle] = useStoredSet('collapsedCategories');
+  const parentOf = new Map(categories.map((category) => [category.id, category.parentId]));
+  const parents = new Set(categories.map((category) => category.parentId));
+  const hiddenByCollapse = (category: Category): boolean => {
+    let parentId = category.parentId;
+    while (parentId !== null) {
+      if (collapsed.has(parentId)) {
+        return true;
+      }
+      parentId = parentOf.get(parentId) ?? null;
+    }
+    return false;
+  };
+
+  return (
+    <ul className={styles.links}>
+      {outline(categories)
+        .filter(({ category }) => !hiddenByCollapse(category))
+        .map(({ category, depth }) => (
+          <li key={category.id} className={styles[`depth${String(Math.min(depth, 4))}`]}>
+            <NavLink to={`/categories/${category.id}`} className={linkClass}>
+              <HashIcon className={depth === 0 ? styles.icon : styles.nestedIcon} />
+              <span className={styles.name}>{category.name}</span>
+              <Count value={counts.get(category.id)} />
+            </NavLink>
+            {parents.has(category.id) && (
+              <Toggle
+                collapsed={collapsed.has(category.id)}
+                what="Sub-categories"
+                onToggle={() => {
+                  toggle(category.id);
+                }}
+              />
+            )}
+          </li>
+        ))}
+    </ul>
+  );
+};
+
+/** The sidebar of lists and categories, the list, and the open task's inspector. */
 export const Layout = () => {
-  const { api, openSocket, streamUrl, signIn } = useDependencies();
+  const { openSocket, streamUrl, signIn } = useDependencies();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const openTaskId = searchParams.get('task');
@@ -28,14 +111,20 @@ export const Layout = () => {
       return next;
     });
   }, [setSearchParams]);
+  const [sections, toggleSection] = useStoredSet('collapsedSections');
+  const [adding, setAdding] = useState(false);
   const categories = useCategories().data ?? [];
   const openTasks = useOpenTasks().data ?? [];
   const todayCount = useToday().data?.tasks.length;
+  const today = useTodayDate();
   const inbox = categories.find((category) => category.isInbox);
+  const archived = categories.filter((category) => category.archivedAt !== null);
   const counts = new Map<string, number>();
   for (const task of openTasks) {
     counts.set(task.categoryId, (counts.get(task.categoryId) ?? 0) + 1);
   }
+  // Archived starts collapsed, as in the apps, so its stored state records it being opened.
+  const archivedOpen = sections.has('archived');
 
   useEffect(() => {
     const live = new LiveUpdates(openSocket, streamUrl, {
@@ -50,14 +139,21 @@ export const Layout = () => {
     };
   }, [openSocket, streamUrl, signIn, queryClient]);
 
-  const signOut = async () => {
-    await api.signOut();
-    signIn();
-  };
-
   return (
-    <div className={styles.shell}>
+    <div
+      className={openTaskId === null ? styles.shell : [styles.shell, styles.inspecting].join(' ')}
+    >
       <nav className={styles.sidebar} aria-label="Lists">
+        <button
+          type="button"
+          className={styles.addTask}
+          onClick={() => {
+            setAdding(true);
+          }}
+        >
+          <AddIcon className={styles.addIcon} />
+          Add task
+        </button>
         <ul className={styles.links}>
           <li>
             <NavLink to="/inbox" className={linkClass}>
@@ -68,7 +164,7 @@ export const Layout = () => {
           </li>
           <li>
             <NavLink to="/today" className={linkClass}>
-              <TodayIcon className={styles.icon} />
+              <DayIcon className={styles.icon} day={Number(today.slice(8))} />
               <span className={styles.name}>Today</span>
               <Count value={todayCount} />
             </NavLink>
@@ -80,40 +176,65 @@ export const Layout = () => {
             </NavLink>
           </li>
         </ul>
-        <h2 className={styles.heading}>Categories</h2>
-        <ul className={styles.links}>
-          {outline(categories).map(({ category, depth }) => (
-            <li key={category.id} className={styles[`depth${String(Math.min(depth, 4))}`]}>
-              <NavLink to={`/categories/${category.id}`} className={linkClass}>
-                <HashIcon className={styles.icon} />
-                <span className={styles.name}>{category.name}</span>
-                <Count value={counts.get(category.id)} />
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-        <ul className={[styles.links, styles.foot].join(' ')}>
-          <li>
-            <NavLink to="/settings" className={linkClass}>
-              <SettingsIcon className={styles.icon} />
-              <span className={styles.name}>Settings</span>
-            </NavLink>
-          </li>
-        </ul>
-        <button type="button" className={styles.signOut} onClick={() => void signOut()}>
-          Sign out
-        </button>
+        <div className={styles.heading}>
+          <h2 className={styles.headingText}>My Categories</h2>
+          <Toggle
+            collapsed={sections.has('categories')}
+            what="Categories"
+            onToggle={() => {
+              toggleSection('categories');
+            }}
+          />
+        </div>
+        {!sections.has('categories') && <CategoryTree categories={categories} counts={counts} />}
+        {archived.length > 0 && (
+          <>
+            <div className={styles.heading}>
+              <h2 className={styles.headingText}>Archived</h2>
+              <Toggle
+                collapsed={!archivedOpen}
+                what="Archived"
+                onToggle={() => {
+                  toggleSection('archived');
+                }}
+              />
+            </div>
+            {archivedOpen && (
+              <ul className={styles.links}>
+                {archived.map((category) => (
+                  <li key={category.id}>
+                    <NavLink to={`/categories/${category.id}`} className={linkClass}>
+                      <ArchiveIcon className={styles.nestedIcon} />
+                      <span className={styles.name}>{category.name}</span>
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+        <NavLink
+          to="/settings"
+          className={({ isActive }) =>
+            isActive ? [styles.settings, styles.settingsActive].join(' ') : styles.settings
+          }
+          aria-label="Settings"
+        >
+          <SettingsIcon />
+        </NavLink>
       </nav>
       <main className={styles.main}>
         <Outlet />
       </main>
       {openTaskId !== null && <TaskDetail taskId={openTaskId} close={closeTask} />}
+      {adding && (
+        <AddTaskDialog
+          close={() => {
+            setAdding(false);
+          }}
+        />
+      )}
       <Notice />
     </div>
   );
 };
-
-type CountProps = { value: number | undefined };
-
-const Count = ({ value }: CountProps) =>
-  value === undefined || value === 0 ? null : <span className={styles.count}>{value}</span>;
