@@ -9,14 +9,26 @@ struct MemWatchWidgetBundle: WidgetBundle {
     }
 }
 
+/// One of the first few tasks, with the day it's due.
+struct ComplicationTask: Identifiable {
+    var id: String
+    var day: String
+    var title: String
+}
+
 struct TodayCount: TimelineEntry {
     var date: Date
     /// The first few open tasks, in Today's order.
-    var titles: [String]
+    var tasks: [ComplicationTask]
     var count: Int
 
     static let sample = TodayCount(
-        date: Date(), titles: ["Send the quarterly report", "Book the plumber", "Call Sam back"],
+        date: Date(),
+        tasks: [
+            ComplicationTask(id: "1", day: "Today", title: "Send the quarterly report"),
+            ComplicationTask(id: "2", day: "Yesterday", title: "Book the plumber"),
+            ComplicationTask(id: "3", day: "Today", title: "Call Sam back"),
+        ],
         count: 5)
 }
 
@@ -45,8 +57,17 @@ struct TodayCountProvider: TimelineProvider {
             clock: HybridClock(nodeId: "\(preferences.nodeId)w"))
         let focus = (try? store?.focus(profileId: preferences.activeFocusProfileId)) ?? Focus.none
         let entries = (try? store?.today(now: date, focus: focus)) ?? []
-        return TodayCount(
-            date: date, titles: entries.prefix(3).map(\.task.title), count: entries.count)
+        let tasks = entries.prefix(3).map { entry in
+            // A task is in Today for its do date or, failing that, its deadline.
+            let due = entry.task.doDate ?? entry.task.deadline
+            return ComplicationTask(
+                id: entry.id,
+                day: due.map {
+                    DayText.relative(Today.localDate(of: $0, in: .current), now: date)
+                } ?? "Today",
+                title: entry.task.title)
+        }
+        return TodayCount(date: date, tasks: tasks, count: entries.count)
     }
 }
 
@@ -82,15 +103,15 @@ struct TodayComplicationView: View {
 
     private var rectangular: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(entry.count == 0 ? "Today" : "Today · \(entry.count)")
+            Text(Self.taskCount(entry.count))
                 .font(.headline)
                 .widgetAccentable()
-            if entry.titles.isEmpty {
-                Text("Nothing left")
+            if entry.tasks.isEmpty {
+                Text("Nothing left for today")
                     .foregroundStyle(.secondary)
             }
-            ForEach(Array(entry.titles.enumerated()), id: \.offset) { _, title in
-                Text(title)
+            ForEach(entry.tasks) { task in
+                Text("\(Text(task.day).foregroundStyle(.secondary)) · \(task.title)")
                     .lineLimit(1)
             }
         }
@@ -113,6 +134,10 @@ struct TodayComplicationView: View {
         .accessibilityLabel(Self.spokenCount(entry.count))
     }
 
+    private static func taskCount(_ count: Int) -> String {
+        count == 1 ? "1 task" : "\(count) tasks"
+    }
+
     private static func spokenCount(_ count: Int) -> String {
         switch count {
         case 0: "Nothing left for today"
@@ -126,5 +151,5 @@ struct TodayComplicationView: View {
     TodayComplication()
 } timeline: {
     TodayCount.sample
-    TodayCount(date: Date(), titles: [], count: 0)
+    TodayCount(date: Date(), tasks: [], count: 0)
 }
