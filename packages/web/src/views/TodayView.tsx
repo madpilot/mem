@@ -7,7 +7,7 @@ import { useToday } from '../queries.js';
 import { ListView } from './ListView.js';
 
 export const TodayView = () => {
-  const { timeZone } = useDependencies();
+  const { timeZone, locale } = useDependencies();
   const { data, isLoading } = useToday();
   const sections = data === undefined ? undefined : todaySections(data, timeZone);
 
@@ -31,7 +31,7 @@ export const TodayView = () => {
             </Section>
           )}
           {sections.due.length > 0 && (
-            <Section title={dayHeader(data.date, data.date)}>
+            <Section title={dayHeader(data.date, data.date, locale)}>
               <TaskList tasks={sections.due} showsCategory hidesDoDate />
             </Section>
           )}

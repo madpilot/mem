@@ -81,6 +81,7 @@ describe('App', () => {
             signIns += 1;
           },
           timeZone: TZ,
+          locale: 'en-AU',
           now: () => new Date(`${TODAY}T01:00:00Z`),
         }}
       />,

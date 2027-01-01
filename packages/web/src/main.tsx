@@ -25,6 +25,7 @@ createRoot(root).render(
           window.location.assign(`/auth/web/login?returnTo=${encodeURIComponent(here)}`);
         },
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        locale: undefined,
         now: () => new Date(),
       }}
     />

@@ -28,7 +28,7 @@ export const TaskRow = ({
   showsCategory = false,
   subTaskCount = 0,
 }: TaskRowProps) => {
-  const { timeZone } = useDependencies();
+  const { timeZone, locale } = useDependencies();
   const today = useTodayDate();
   const categoryName = useCategoryNames().get(task.categoryId);
   const late = (date: Task['doDate']) => date !== null && dayOf(date, timeZone) < today;
@@ -45,13 +45,13 @@ export const TaskRow = ({
           {task.doDate !== null && !hidesDoDate && (
             <span className={late(task.doDate) ? styles.late : styles.doDate}>
               <CalendarIcon className={styles.icon} />
-              {describeDate(task.doDate, today, timeZone)}
+              {describeDate(task.doDate, today, timeZone, locale)}
             </span>
           )}
           {task.deadline !== null && (
             <span className={styles.deadline}>
               <FlagIcon className={styles.icon} />
-              {describeDate(task.deadline, today, timeZone)}
+              {describeDate(task.deadline, today, timeZone, locale)}
             </span>
           )}
           {subTaskCount > 0 && (

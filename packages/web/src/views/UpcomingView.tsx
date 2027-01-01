@@ -7,7 +7,7 @@ import { useOpenTasks, useTodayDate } from '../queries.js';
 import { ListView } from './ListView.js';
 
 export const UpcomingView = () => {
-  const { timeZone } = useDependencies();
+  const { timeZone, locale } = useDependencies();
   const today = useTodayDate();
   const { data, isLoading } = useOpenTasks();
   const days = upcomingDays(data ?? [], today, timeZone);
@@ -20,7 +20,7 @@ export const UpcomingView = () => {
       isEmpty={days.length === 0}
     >
       {days.map(({ day, tasks }) => (
-        <Section key={day} title={dayHeader(day, today)}>
+        <Section key={day} title={dayHeader(day, today, locale)}>
           <TaskList tasks={tasks} showsCategory hidesDoDate />
         </Section>
       ))}

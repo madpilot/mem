@@ -10,6 +10,8 @@ export type Dependencies = {
   /** Sends the browser to sign in, coming back to where it was. */
   signIn: () => void;
   timeZone: string;
+  /** The locale dates are written in. Undefined means the browser's own. */
+  locale: string | undefined;
   now: () => Date;
 };
 
