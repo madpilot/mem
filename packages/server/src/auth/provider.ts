@@ -34,6 +34,17 @@ export const STATIC_CLIENTS: Array<ClientMetadata> = [
     redirect_uris: ['http://127.0.0.1/oauth/callback'],
     token_endpoint_auth_method: 'none',
   },
+  {
+    client_id: 'mem-ios',
+    client_name: 'mem for iOS',
+    application_type: 'native',
+    grant_types: ['authorization_code', 'refresh_token'],
+    response_types: ['code'],
+    // A private-use scheme (RFC 8252 section 7.1). Universal links would need an associated
+    // domain, which a self-hosted server can't have baked into the app.
+    redirect_uris: ['com.madpilot.mem:/oauth/callback'],
+    token_endpoint_auth_method: 'none',
+  },
 ];
 
 const FIRST_PARTY_IDS = new Set(STATIC_CLIENTS.map((client) => client.client_id));

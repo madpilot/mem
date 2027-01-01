@@ -77,6 +77,39 @@ struct TodayTests {
         #expect(ids == ["urgent", "inbox-1", "work-1", "work-2", "garden-1", "home-1"])
     }
 
+    @Test("outlines the category tree with each category's depth")
+    func outline() throws {
+        let store = try store()
+        try category(store, "inbox", "Inbox", position: "a0", inbox: true)
+        try category(store, "work", "Work", position: "a1")
+        try category(store, "garden", "Garden", parent: "work", position: "a0")
+        try category(store, "beds", "Beds", parent: "garden", position: "a0")
+        try category(store, "home", "Home", position: "a2")
+
+        let rows = Today.outline(try store.categories()).map { "\($0.id):\($0.depth)" }
+
+        #expect(rows == ["inbox:0", "work:0", "garden:1", "beds:2", "home:0"])
+    }
+
+    @Test("lists a category's open tasks by priority, then position, unplaced ones last")
+    func categoryTasks() throws {
+        let store = try store()
+        try category(store, "inbox", "Inbox", position: "a0", inbox: true)
+        try category(store, "work", "Work", position: "a1")
+        try task(store, "work-2", category: "work", position: "a1", doDate: nil)
+        try task(store, "work-1", category: "work", position: "a0", doDate: nil)
+        try task(store, "urgent", priority: 1, category: "work", position: "a2", doDate: nil)
+        try task(store, "elsewhere", category: "inbox", position: "a0", doDate: nil)
+        try store.complete(taskId: "work-2")
+        let draft = TaskDraft(
+            title: "new", categoryId: "work", priority: 3, doDate: nil, deadline: nil, matches: [])
+        let added = try store.addTask(draft, id: "new")
+
+        let ids = try store.openTasks(inCategory: "work").map(\.id)
+
+        #expect(ids == ["urgent", "work-1", added])
+    }
+
     @Test("includes overdue tasks, marked overdue, and leaves out future ones")
     func dates() throws {
         let store = try store()

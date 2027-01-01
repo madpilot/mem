@@ -143,4 +143,20 @@ struct HTTPSyncTransportTests {
             try await transport.pull(since: "0", limit: 1)
         }
     }
+
+    @Test("reports having no tokens as unauthorized, without calling the server")
+    func signedOut() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let transport = HTTPSyncTransport(
+            baseURL: URL(string: "https://mem.test/")!,
+            session: URLSession(configuration: configuration),
+            accessToken: { throw AuthError.signedOut }
+        )
+
+        await #expect(throws: SyncError.unauthorized) {
+            try await transport.pull(since: "0", limit: 1)
+        }
+        #expect(StubProtocol.requests.withLock { $0.isEmpty })
+    }
 }

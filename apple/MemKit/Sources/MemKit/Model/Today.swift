@@ -21,9 +21,14 @@ public enum Today {
             guard dates.contains(where: { $0 <= today }) else { return nil }
             return TodayEntry(task: task, overdue: dates.contains { $0 < today })
         }
-        return entries.sorted { left, right in
-            let a = left.task
-            let b = right.task
+        let order = ordering(categoryRank: rank)
+        return entries.sorted { order($0.task, $1.task) }
+    }
+
+    /// Priority first, then category tree order, then manual position. Tasks the server hasn't
+    /// placed yet go last in their group.
+    static func ordering(categoryRank rank: [String: Int]) -> (TaskItem, TaskItem) -> Bool {
+        { a, b in
             if a.priority != b.priority {
                 return a.priority < b.priority
             }
@@ -36,6 +41,21 @@ public enum Today {
                 return precedes(a.position ?? "~", b.position ?? "~")
             }
             return precedes(a.id, b.id)
+        }
+    }
+
+    /// The category tree in display order, with each category's depth below the root.
+    public static func outline(_ categories: [CategoryItem]) -> [OutlineRow] {
+        let parents = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.parentId) })
+        return inTreeOrder(categories).map { category in
+            var depth = 0
+            var parent = category.parentId
+            // Bounded by the number of categories, in case a sync ever delivers a cycle.
+            while let id = parent, depth < categories.count {
+                depth += 1
+                parent = parents[id] ?? nil
+            }
+            return OutlineRow(category: category, depth: depth)
         }
     }
 

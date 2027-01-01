@@ -76,3 +76,10 @@ jobs:
         working-directory: apple/MemKit
       - run: swift test
         working-directory: apple/MemKit
+      - run: swift format lint --strict --recursive App
+        working-directory: apple
+      - name: Build the iOS app
+        run: >-
+          xcodebuild build -project mem.xcodeproj -scheme mem
+          -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+        working-directory: apple

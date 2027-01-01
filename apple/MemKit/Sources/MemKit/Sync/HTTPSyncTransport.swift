@@ -105,6 +105,8 @@ public struct HTTPSyncTransport: SyncTransport {
                 request.httpBody = try JSONEncoder().encode(body)
             }
             (data, response) = try await session.data(for: request)
+        } catch AuthError.signedOut {
+            throw .unauthorized
         } catch {
             throw .unavailable(String(describing: error))
         }
