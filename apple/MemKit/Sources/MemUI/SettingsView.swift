@@ -113,6 +113,10 @@ public struct SettingsView: View {
                 }
             #endif
 
+            #if os(macOS)
+                QuickAddShortcutSection()
+            #endif
+
             Section("Locations") {
                 NavigationLink {
                     PlacesView()

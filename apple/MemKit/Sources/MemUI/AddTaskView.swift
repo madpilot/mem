@@ -12,6 +12,9 @@ struct AddTaskView: View {
     var preset = AddPreset()
     /// Set when the editor sits in a list rather than a sheet; called to put the row back.
     var close: (() -> Void)? = nil
+    /// Set when quick add floats over other apps: called once a task is added, or on Escape, to
+    /// put the panel away. A sheet stays open to add another; a panel is there for one task.
+    var done: (() -> Void)? = nil
     @State private var text = AttributedString()
     @State private var priority: Int?
     @State private var categoryId: String?
@@ -167,6 +170,8 @@ struct AddTaskView: View {
         .onKeyPress(.escape) {
             if let close {
                 close()
+            } else if let done {
+                done()
             } else {
                 dismiss()
             }
@@ -434,6 +439,7 @@ struct AddTaskView: View {
         model.add(
             plain, notes: notes, reminders: reminders, parentId: parentId, adjust: adjusted)
         reset()
+        done?()
     }
 
     private func reset() {
@@ -447,6 +453,23 @@ struct AddTaskView: View {
         reminders = []
     }
 }
+
+#if os(macOS)
+    /// Quick add on its own, for the panel the Mac's global shortcut opens.
+    public struct QuickAddPanelView: View {
+        let done: () -> Void
+
+        public init(done: @escaping () -> Void) {
+            self.done = done
+        }
+
+        public var body: some View {
+            AddTaskView(done: done)
+                .padding(.bottom, 16)
+                .frame(width: 560)
+        }
+    }
+#endif
 
 /// The list quick add was opened from, which fills in what the task doesn't say.
 struct AddPreset {
