@@ -5,6 +5,7 @@ struct BrowseView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
     @State private var showsCategories = true
+    @State private var showsArchived = false
 
     var body: some View {
         Group {
@@ -43,6 +44,27 @@ struct BrowseView: View {
                 }
             } header: {
                 header
+            }
+            if !model.archivedCategories.isEmpty {
+                Section {
+                    if showsArchived {
+                        ArchivedCategoryRows(isCompact: false) { $0 }
+                    }
+                } header: {
+                    Button {
+                        withAnimation { showsArchived.toggle() }
+                    } label: {
+                        HStack {
+                            Text("Archived")
+                            Spacer()
+                            Image(systemName: "chevron.down")
+                                .rotationEffect(.degrees(showsArchived ? 0 : -90))
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .tint(.secondary)
+                    .accessibilityLabel(showsArchived ? "Hide Archived" : "Show Archived")
+                }
             }
         }
         .overlay {

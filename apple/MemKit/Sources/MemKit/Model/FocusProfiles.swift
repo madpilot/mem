@@ -26,39 +26,51 @@ public struct FocusProfileItem: Identifiable, Equatable, Hashable, Sendable {
     }
 }
 
-/// What the active focus profile hides. With no profile active, everything shows.
+/// What the lists leave out: archived categories, and what the active focus profile hides.
 public struct Focus: Equatable, Sendable {
     public var profile: FocusProfileItem?
     /// The profile's hidden categories and every category beneath them.
     public var hiddenCategoryIds: Set<String>
+    /// Archived categories and every category beneath them. Hidden whether or not a profile is
+    /// active, and their alarms aren't held for later: they don't fire at all.
+    public var archivedCategoryIds: Set<String>
 
+    /// Hides nothing at all.
     public static let none = Focus(profile: nil, categories: [])
 
     public init(profile: FocusProfileItem?, categories: [CategoryItem]) {
         self.profile = profile
-        guard let profile else {
-            hiddenCategoryIds = []
-            return
-        }
+        archivedCategoryIds = Self.subtrees(
+            of: categories.filter(\.isArchived).map(\.id), in: categories)
+        hiddenCategoryIds = Self.subtrees(of: profile?.hiddenCategoryIds ?? [], in: categories)
+    }
+
+    private static func subtrees(of roots: [String], in categories: [CategoryItem]) -> Set<String> {
         let children = Dictionary(grouping: categories) { $0.parentId ?? "" }
         let live = Set(categories.map(\.id))
-        var hidden = Set<String>()
-        var queue = profile.hiddenCategoryIds.filter(live.contains)
+        var found = Set<String>()
+        var queue = roots.filter(live.contains)
         // The visited check also stops a cycle, should a sync ever deliver one.
         while let id = queue.popLast() {
-            guard hidden.insert(id).inserted else { continue }
+            guard found.insert(id).inserted else { continue }
             queue += (children[id] ?? []).map(\.id)
         }
-        hiddenCategoryIds = hidden
+        return found
     }
 
     public func shows(_ task: TaskItem) -> Bool {
         guard let categoryId = task.categoryId else { return true }
-        return !hiddenCategoryIds.contains(categoryId)
+        return !hiddenCategoryIds.contains(categoryId) && !archivedCategoryIds.contains(categoryId)
     }
 
     public func shows(_ category: CategoryItem) -> Bool {
-        !hiddenCategoryIds.contains(category.id)
+        !hiddenCategoryIds.contains(category.id) && !archivedCategoryIds.contains(category.id)
+    }
+
+    /// Whether the profile holds back the task's alarms, to deliver when it ends.
+    func holds(_ task: TaskItem) -> Bool {
+        guard let categoryId = task.categoryId else { return false }
+        return hiddenCategoryIds.contains(categoryId) && !archivedCategoryIds.contains(categoryId)
     }
 
     /// What the notification says when a Focus turns the profile on: how many tasks are left for
@@ -96,12 +108,11 @@ extension MemStore {
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    /// What the profile with `profileId` hides. A profile deleted since, or none, hides nothing.
+    /// What to leave out with the profile `profileId` active. With a profile deleted since, or
+    /// none, only archived categories are left out.
     public func focus(profileId: String?) throws -> Focus {
-        guard let profileId,
-            let profile = try focusProfiles().first(where: { $0.id == profileId })
-        else {
-            return .none
+        let profile = try profileId.flatMap { id in
+            try focusProfiles().first { $0.id == id }
         }
         return Focus(profile: profile, categories: try categories())
     }
@@ -113,7 +124,7 @@ extension MemStore {
         timeZone: TimeZone = .current
     ) throws -> [ScheduledAlarm] {
         AlarmSchedule.due(
-            alarms: try alarms(), tasks: try tasks().filter { !focus.shows($0) }, after: start,
+            alarms: try alarms(), tasks: try tasks().filter(focus.holds), after: start,
             through: end, timeZone: timeZone)
     }
 

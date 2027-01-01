@@ -499,8 +499,11 @@ public final class AppModel {
         guard let parser, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         return try? parser.parse(
             text, now: Date(), timeZone: TimeZone.current.identifier,
-            // Every category, so "#Work" still files a task there while a profile hides Work.
-            categories: fullOutline.map { ParserCategory(id: $0.id, name: $0.category.name) })
+            // Every category but the archived ones, so "#Work" still files a task there while a
+            // profile hides Work.
+            categories: fullOutline.filter { !focus.archivedCategoryIds.contains($0.id) }.map {
+                ParserCategory(id: $0.id, name: $0.category.name)
+            })
     }
 
     /// A reminder chosen in quick add, before its task exists.
@@ -881,6 +884,16 @@ public final class AppModel {
     func deleteCategory(_ id: String) {
         let name = categories[id]?.name ?? "Category"
         undoably("\(name) deleted") { try store.deleteCategory(id: id) }
+    }
+
+    /// The categories archived themselves, in tree order. Those beneath them come back with them.
+    var archivedCategories: [CategoryItem] {
+        fullOutline.map(\.category).filter(\.isArchived)
+    }
+
+    func setArchived(_ category: CategoryItem, _ archived: Bool) {
+        let message = "\(category.name) \(archived ? "archived" : "unarchived")"
+        undoably(message) { try store.setArchived(categoryId: category.id, archived) }
     }
 
     /// Asks to confirm deleting a category. The Inbox can't be deleted, so it's ignored.

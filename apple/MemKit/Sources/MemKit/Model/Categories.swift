@@ -90,6 +90,17 @@ extension MemStore {
         try delete(.category, id: id, at: date)
     }
 
+    /// Archives a category, hiding it and everything beneath it without deleting them, or brings
+    /// it back. The Inbox can't be archived.
+    public func setArchived(categoryId: String, _ archived: Bool, at date: Date = Date()) throws {
+        guard let category = try categories().first(where: { $0.id == categoryId }),
+            !category.isInbox, category.isArchived != archived
+        else { return }
+        try write(
+            .category, id: categoryId,
+            fields: ["archivedAt": archived ? .string(Instant.format(date)) : .null])
+    }
+
     /// What deleting a category would move, for the confirmation. `nil` for the Inbox, which
     /// can't be deleted, and for a category that doesn't exist.
     public func deletionImpact(of id: String) throws -> CategoryDeletionImpact? {
