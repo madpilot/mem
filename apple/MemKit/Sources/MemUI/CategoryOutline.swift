@@ -234,6 +234,25 @@ private struct CategoryPrompts: ViewModifier {
     }
 }
 
+/// The chevron that hides a category's sub-categories, and a sidebar section's rows, so the two
+/// look the same.
+struct DisclosureChevron: View {
+    let isCollapsed: Bool
+    /// Sized for a sidebar, whose rows are smaller than a full-width list's.
+    var isCompact = true
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(label, systemImage: "chevron.down", action: action)
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .tint(.primary)
+            .font(isCompact ? .caption.weight(.semibold) : .body)
+            .rotationEffect(.degrees(isCollapsed ? -90 : 0))
+    }
+}
+
 /// One category in the outline: its name, open task count and, for a parent, a chevron to hide
 /// its sub-categories.
 private struct CategoryRow<VALUE: Hashable>: View {
@@ -272,15 +291,10 @@ private struct CategoryRow<VALUE: Hashable>: View {
                     .font(isCompact ? .callout : .body)
             }
             if isParent {
-                Button(
-                    isCollapsed ? "Show Sub-categories" : "Hide Sub-categories",
-                    systemImage: "chevron.down", action: toggle
-                )
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .tint(.primary)
-                .font(isCompact ? .caption.weight(.semibold) : .body)
-                .rotationEffect(.degrees(isCollapsed ? -90 : 0))
+                DisclosureChevron(
+                    isCollapsed: isCollapsed, isCompact: isCompact,
+                    label: isCollapsed ? "Show Sub-categories" : "Hide Sub-categories",
+                    action: toggle)
             }
         }
         .padding(
