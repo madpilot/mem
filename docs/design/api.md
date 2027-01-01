@@ -129,5 +129,14 @@ These aren't in the OpenAPI document:
 - OAuth and discovery, served by `oidc-provider`: `/.well-known/oauth-authorization-server`,
   `/.well-known/openid-configuration`, `/.well-known/oauth-protected-resource`, and `/oauth/*`.
 - Login UI and the BFF session endpoints for the web app: `/auth/*`.
+  - `GET /auth/web/login?returnTo=/path` starts a sign-in as the `mem-web` client. The state and
+    PKCE verifier wait in a signed, 10-minute `__Host-mem_login` cookie.
+  - `GET /auth/web/callback` exchanges the code, stores the tokens encrypted in `web_sessions`,
+    sets `__Host-mem_session` and sends the browser to `returnTo`, if it's a path on this origin.
+  - `POST /auth/web/logout` revokes the session's grant and clears the cookie. It needs the app's
+    own `Origin`.
+  - A session lasts 14 days without use. Its access token is refreshed just before it expires, with
+    the session's row locked so that requests arriving together refresh it only once: a second
+    refresh would present a spent refresh token and revoke the grant.
 - The MCP endpoint: `/mcp`.
 - Liveness and readiness: `/healthz` and `/readyz`.

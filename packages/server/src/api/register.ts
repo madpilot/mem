@@ -7,6 +7,7 @@ import type Provider from 'oidc-provider';
 import type { Clock } from '../auth/interactions.js';
 import { RequestLimiter } from '../auth/request-limiter.js';
 import type { Database } from '../db/schema.js';
+import type { WebSessions } from '../auth/web-session.js';
 import { HybridClock } from '../sync/hlc.js';
 import { Authenticator } from './authenticate.js';
 import { AlarmService } from './alarms.js';
@@ -32,6 +33,9 @@ export type ApiDependencies = {
   authFailuresPerMinute: number;
   changes: ChangeFeed;
   stream: StreamOptions;
+  sessions: WebSessions;
+  /** The app's own origin, which web session writes must come from. */
+  origin: string;
 };
 
 /** The OpenAPI document. Routes, request validation and security requirements all come from it. */
@@ -48,6 +52,8 @@ export const registerApi = async (app: FastifyInstance, deps: ApiDependencies): 
     resourceMetadataUrl: deps.resourceMetadataUrl,
     limiter: new RequestLimiter(deps.requestsPerMinutePerGrant, deps.clock),
     failureLimiter: new RequestLimiter(deps.authFailuresPerMinute, deps.clock),
+    sessions: deps.sessions,
+    origin: deps.origin,
   });
   const hlc = new HybridClock(SERVER_NODE, deps.clock);
   const categories = new CategoryService(deps.db, authenticator, hlc);
