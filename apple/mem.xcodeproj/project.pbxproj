@@ -13,6 +13,10 @@
 		BB0000000000000000000012 /* MemWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000001 /* MemWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		CC0000000000000000000010 /* MemKit in Frameworks */ = {isa = PBXBuildFile; productRef = CC0000000000000000000011 /* MemKit */; };
 		CC0000000000000000000013 /* MemUI in Frameworks */ = {isa = PBXBuildFile; productRef = CC0000000000000000000014 /* MemUI */; };
+		AA0000000000000000000024 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000023 /* Assets.xcassets */; };
+		CC0000000000000000000024 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000023 /* Assets.xcassets */; };
+		DD0000000000000000000010 /* MemKit in Frameworks */ = {isa = PBXBuildFile; productRef = DD0000000000000000000011 /* MemKit */; };
+		DD0000000000000000000012 /* MemWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DD0000000000000000000001 /* MemWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -22,6 +26,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = BB0000000000000000000020;
 			remoteInfo = MemWidget;
+		};
+		DD0000000000000000000032 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0000000000000000000070 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DD0000000000000000000020;
+			remoteInfo = "MemWidget-macOS";
 		};
 /* End PBXContainerItemProxy section */
 
@@ -37,17 +48,32 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DD0000000000000000000030 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				DD0000000000000000000012 /* MemWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		AA0000000000000000000020 /* mem.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = mem.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000021 /* mem.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = mem.entitlements; sourceTree = "<group>"; };
+		AA0000000000000000000023 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AA0000000000000000000022 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		BB0000000000000000000001 /* MemWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MemWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB0000000000000000000003 /* WidgetInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = WidgetInfo.plist; sourceTree = "<group>"; };
 		BB0000000000000000000004 /* MemWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MemWidget.entitlements; sourceTree = "<group>"; };
 		CC0000000000000000000020 /* mem.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = mem.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CC0000000000000000000021 /* mem-macOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "mem-macOS.entitlements"; sourceTree = "<group>"; };
+		CC0000000000000000000022 /* MacInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = MacInfo.plist; sourceTree = "<group>"; };
+		DD0000000000000000000001 /* MemWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MemWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		DD0000000000000000000004 /* MemWidget-macOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "MemWidget-macOS.entitlements"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -83,6 +109,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DD0000000000000000000022 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DD0000000000000000000010 /* MemKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -92,6 +126,7 @@
 				AA0000000000000000000030 /* App */,
 				CC0000000000000000000030 /* Mac */,
 				BB0000000000000000000002 /* Widget */,
+				AA0000000000000000000023 /* Assets.xcassets */,
 				AA0000000000000000000052 /* Config */,
 				AA0000000000000000000051 /* Products */,
 			);
@@ -103,6 +138,7 @@
 				AA0000000000000000000020 /* mem.app */,
 				BB0000000000000000000001 /* MemWidget.appex */,
 				CC0000000000000000000020 /* mem.app */,
+				DD0000000000000000000001 /* MemWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -115,6 +151,8 @@
 				BB0000000000000000000003 /* WidgetInfo.plist */,
 				BB0000000000000000000004 /* MemWidget.entitlements */,
 				CC0000000000000000000021 /* mem-macOS.entitlements */,
+				CC0000000000000000000022 /* MacInfo.plist */,
+				DD0000000000000000000004 /* MemWidget-macOS.entitlements */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -178,10 +216,12 @@
 				CC0000000000000000000061 /* Sources */,
 				CC0000000000000000000040 /* Frameworks */,
 				CC0000000000000000000062 /* Resources */,
+				DD0000000000000000000030 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				DD0000000000000000000031 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				CC0000000000000000000030 /* Mac */,
@@ -194,6 +234,29 @@
 			productName = mem;
 			productReference = CC0000000000000000000020 /* mem.app */;
 			productType = "com.apple.product-type.application";
+		};
+		DD0000000000000000000020 /* MemWidget-macOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DD0000000000000000000040 /* Build configuration list for PBXNativeTarget "MemWidget-macOS" */;
+			buildPhases = (
+				DD0000000000000000000021 /* Sources */,
+				DD0000000000000000000022 /* Frameworks */,
+				DD0000000000000000000023 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				BB0000000000000000000002 /* Widget */,
+			);
+			name = "MemWidget-macOS";
+			packageProductDependencies = (
+				DD0000000000000000000011 /* MemKit */,
+			);
+			productName = MemWidget;
+			productReference = DD0000000000000000000001 /* MemWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -225,6 +288,7 @@
 				AA0000000000000000000060 /* mem */,
 				BB0000000000000000000020 /* MemWidget */,
 				CC0000000000000000000060 /* mem-macOS */,
+				DD0000000000000000000020 /* MemWidget-macOS */,
 			);
 		};
 /* End PBXProject section */
@@ -234,6 +298,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AA0000000000000000000024 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -245,6 +310,14 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		CC0000000000000000000062 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CC0000000000000000000024 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DD0000000000000000000023 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -275,6 +348,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DD0000000000000000000021 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -283,12 +363,18 @@
 			target = BB0000000000000000000020 /* MemWidget */;
 			targetProxy = BB0000000000000000000032 /* PBXContainerItemProxy */;
 		};
+		DD0000000000000000000031 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DD0000000000000000000020 /* MemWidget-macOS */;
+			targetProxy = DD0000000000000000000032 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		AA0000000000000000000081 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Config/mem.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -316,6 +402,7 @@
 		AA0000000000000000000082 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Config/mem.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -427,6 +514,7 @@
 		CC0000000000000000000081 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "Config/mem-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
@@ -435,6 +523,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/MacInfo.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = mem;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "mem uses your location to set a reminder for where you are now.";
@@ -455,6 +544,7 @@
 		CC0000000000000000000082 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "Config/mem-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
@@ -463,6 +553,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/MacInfo.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = mem;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "mem uses your location to set a reminder for where you are now.";
@@ -475,6 +566,60 @@
 				PRODUCT_BUNDLE_IDENTIFIER = au.id.eftos.myles.mem;
 				PRODUCT_NAME = mem;
 				SDKROOT = macosx;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		DD0000000000000000000041 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "Config/MemWidget-macOS.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/WidgetInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = mem;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = au.id.eftos.myles.mem.widget;
+				PRODUCT_NAME = MemWidget;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		DD0000000000000000000042 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "Config/MemWidget-macOS.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/WidgetInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = mem;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = au.id.eftos.myles.mem.widget;
+				PRODUCT_NAME = MemWidget;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
 			};
@@ -519,6 +664,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		DD0000000000000000000040 /* Build configuration list for PBXNativeTarget "MemWidget-macOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DD0000000000000000000041 /* Debug */,
+				DD0000000000000000000042 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -548,6 +702,10 @@
 		CC0000000000000000000014 /* MemUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = MemUI;
+		};
+		DD0000000000000000000011 /* MemKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MemKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

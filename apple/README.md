@@ -10,7 +10,10 @@
   pushes. Sources in `App/` are picked up automatically.
 - `Mac/`: the macOS app's shell, the `mem-macOS` scheme. It shares the bundle ID with the iOS
   app, so the two are one purchase.
-- `Widget/`: the Today widget extension, embedded in the app.
+- `Widget/`: the Today widget extension. The `MemWidget` and `MemWidget-macOS` targets both build
+  it, one embedded in each app.
+- `Assets.xcassets`: the app icon for both apps. Its sources and the web versions are in
+  `design/icons`.
 
 ## Build and test
 
@@ -56,3 +59,8 @@ The simulator gets a real APNs token, so the app registers with the server's `/v
 The project has no development team set. Pick yours under Signing & Capabilities to run on a
 device. The app uses the App Group `group.au.id.eftos.myles.mem`, which has to be registered to your
 team.
+
+The Mac app is sandboxed and uses the same App Group and keychain group, which ad-hoc signing
+can't carry. To run it unsigned, pass an entitlements file with only
+`com.apple.security.app-sandbox` and `com.apple.security.network.client` as
+`CODE_SIGN_ENTITLEMENTS`; it then runs in demo mode but can't sign in.

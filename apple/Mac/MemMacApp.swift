@@ -4,6 +4,7 @@ import SwiftUI
 
 @main
 struct MemMacApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model = AppModel.live()
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(Appearance.key) private var appearance = Appearance.system
@@ -15,7 +16,10 @@ struct MemMacApp: App {
             RootView()
                 .environment(model)
                 .frame(minWidth: 760, minHeight: 480)
-                .onAppear { Appearance.apply(appearance) }
+                .onAppear {
+                    delegate.model = model
+                    Appearance.apply(appearance)
+                }
                 .onChange(of: appearance) { _, value in Appearance.apply(value) }
                 .onReceive(
                     NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)
@@ -32,6 +36,15 @@ struct MemMacApp: App {
                 model.startLiveUpdates()
                 Task { await model.sync() }
             }
+        }
+
+        Settings {
+            NavigationStack {
+                SettingsView()
+            }
+            .environment(model)
+            .formStyle(.grouped)
+            .frame(width: 480, height: 600)
         }
     }
 }
