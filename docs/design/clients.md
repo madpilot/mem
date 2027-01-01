@@ -103,6 +103,10 @@ These are exposed as App Shortcuts, so they work with no setup and appear in the
   fire while the app is closed, so it needs no menu bar process and doesn't launch at login.
 - Settings are in the standard Settings window (⌘,). Search is in the window toolbar.
 - Quick add opens from an "Add task" row at the end of each list, from the sidebar, and from ⌘N.
+- A global shortcut, ⌃⌥Space unless changed in Settings, opens quick add in a floating panel over
+  whatever app is in front. The panel doesn't bring mem forward, and closes once the task is added.
+  It's a Carbon hot key, the one system-wide shortcut that needs no Accessibility permission. It
+  only works while mem is running, which it stays after its window closes.
 - Tasks open in an inspector beside the list, and the arrow keys move through the list while it's
   open. Click, ⌘-click and Shift-click select tasks for bulk changes.
 - Every action has a menu bar command and keyboard shortcut, which the iPad shares.
