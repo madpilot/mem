@@ -11,12 +11,13 @@ export const InboxView = () => {
   return (
     <ListView
       title="Inbox"
-      empty="Your Inbox is empty."
+      count={tasks.length}
+      empty={{ title: 'Inbox zero', detail: 'Tasks added without a category land here.' }}
       isLoading={isLoading}
       isEmpty={tasks.length === 0}
       add={{}}
     >
-      <TaskList tasks={tasks} />
+      <TaskList tasks={tasks} showsNotes />
     </ListView>
   );
 };

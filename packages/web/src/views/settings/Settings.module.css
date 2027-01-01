@@ -184,6 +184,42 @@
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--selected);
-  color: var(--accent-strong);
+  color: var(--accent);
   font-size: 0.75rem;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--selected);
+}
+
+.segment,
+.segmentOn {
+  min-width: 96px;
+  padding: 5px 12px;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.segmentOn {
+  background: var(--card);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 15%);
+}
+
+.logOut {
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px;
+  border: none;
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--danger);
+  font-size: 1.0625rem;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px var(--separator);
 }

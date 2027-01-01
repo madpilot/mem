@@ -13,12 +13,13 @@ export const CategoryView = () => {
   return (
     <ListView
       title={name}
-      empty="No open tasks."
+      count={tasks.length}
+      empty={{ title: 'No open tasks' }}
       isLoading={isLoading}
       isEmpty={tasks.length === 0}
       add={{ categoryId: id }}
     >
-      <TaskList tasks={tasks} />
+      <TaskList tasks={tasks} showsNotes />
     </ListView>
   );
 };

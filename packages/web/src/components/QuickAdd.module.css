@@ -1,50 +1,31 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
-.line {
-  display: flex;
-  gap: 8px;
+  gap: 10px;
 }
 
 .input {
-  flex: 1;
-  min-width: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--separator);
-  border-radius: 6px;
-  background: var(--background);
+  width: 100%;
+  padding: 4px 0;
+  border: none;
+  background: none;
   color: inherit;
   font: inherit;
+  font-size: 1.25rem;
 }
 
 .input:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
+  outline: none;
 }
 
-.add {
-  padding: 8px 14px;
-  border: none;
-  border-radius: 6px;
-  background: var(--accent);
-  color: #ffffff;
-  font: inherit;
-  cursor: pointer;
-}
-
-.add:disabled {
-  opacity: 0.4;
-  cursor: default;
+.input::placeholder {
+  color: var(--tertiary);
 }
 
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -52,18 +33,19 @@
 
 .chip {
   display: inline-flex;
-  gap: 4px;
+  gap: 5px;
   align-items: center;
-  padding: 2px 8px;
+  max-width: 240px;
+  padding: 5px 10px;
   border: 1px solid var(--separator);
   border-radius: 999px;
   color: var(--secondary);
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
 }
 
 .icon {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
 }
 
 .keep {
@@ -71,6 +53,35 @@
   border: none;
   background: none;
   color: inherit;
-  font: inherit;
   cursor: pointer;
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.cancel,
+.add {
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.cancel {
+  border: 1px solid var(--separator);
+  background: none;
+}
+
+.add {
+  border: none;
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.add:disabled {
+  opacity: 0.4;
+  cursor: default;
 }

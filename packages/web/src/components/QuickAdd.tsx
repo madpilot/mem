@@ -14,6 +14,8 @@ import styles from './QuickAdd.module.css';
 
 export type QuickAddProps = {
   preset: AddPreset;
+  /** Puts quick add away, from Cancel or Escape. */
+  close: () => void;
 };
 
 type ChipProps = {
@@ -47,7 +49,7 @@ const Chip = ({ label, icon, match, onKeep }: ChipProps) => (
  * One line of text, read by the parser as it's typed, with a chip for each thing it found. A chip's
  * × leaves its token in the title instead. Stays open after adding, for the next task.
  */
-export const QuickAdd = ({ preset }: QuickAddProps) => {
+export const QuickAdd = ({ preset, close }: QuickAddProps) => {
   const { api, now, timeZone, locale } = useDependencies();
   const { failed } = useEdits();
   const queryClient = useQueryClient();
@@ -100,20 +102,22 @@ export const QuickAdd = ({ preset }: QuickAddProps) => {
 
   return (
     <form className={styles.form} onSubmit={add}>
-      <div className={styles.line}>
-        <input
-          className={styles.input}
-          aria-label="New task"
-          placeholder="Add a task, like “Send the report #Work tomorrow !!1”"
-          value={text}
-          onChange={(event) => {
-            setText(event.target.value);
-          }}
-        />
-        <button type="submit" className={styles.add} disabled={task.title === '' || saving}>
-          Add
-        </button>
-      </div>
+      <input
+        className={styles.input}
+        aria-label="New task"
+        placeholder="Task name"
+        // Quick add only opens when asked for, so typing should go straight into it.
+        autoFocus
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            close();
+          }
+        }}
+      />
       {text !== '' && (
         <ul className={styles.chips} aria-label="What the task will get">
           {category !== undefined && (
@@ -149,6 +153,14 @@ export const QuickAdd = ({ preset }: QuickAddProps) => {
           )}
         </ul>
       )}
+      <div className={styles.buttons}>
+        <button type="button" className={styles.cancel} onClick={close}>
+          Cancel
+        </button>
+        <button type="submit" className={styles.add} disabled={task.title === '' || saving}>
+          Add task
+        </button>
+      </div>
     </form>
   );
 };

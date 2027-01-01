@@ -276,7 +276,9 @@ describe('App', () => {
     it('names each task’s category', async () => {
       subject();
 
-      expect(await screen.findByText('#Work')).toBeDefined();
+      const main = screen.getByRole('main');
+
+      expect(await within(main).findByText('Work')).toBeDefined();
     });
   });
 
@@ -293,16 +295,24 @@ describe('App', () => {
       subject('/inbox');
 
       expect(await screen.findByText('Plan the offsite')).toBeDefined();
-      expect(screen.getByText('1 sub-task')).toBeDefined();
+      expect(screen.getByLabelText('1 open sub-tasks')).toBeDefined();
       expect(screen.getByText('Book a venue')).toBeDefined();
       expect(screen.queryByText('Elsewhere')).toBeNull();
     });
   });
 
+  /** Opens quick add from the "Add task" row at the foot of the list. */
+  const openQuickAdd = async () => {
+    await userEvent.click(
+      await within(screen.getByRole('main')).findByRole('button', { name: 'Add task' }),
+    );
+    return screen.getByRole('textbox', { name: 'New task' });
+  };
+
   describe('adding a task', () => {
     it('adds what the text says, and clears the line for the next one', async () => {
       subject('/inbox');
-      const input = await screen.findByRole('textbox', { name: 'New task' });
+      const input = await openQuickAdd();
 
       await userEvent.type(input, 'Buy milk #Work !!1');
       const chips = screen.getByRole('list', { name: 'What the task will get' });
@@ -320,7 +330,7 @@ describe('App', () => {
 
     it('keeps a token in the title when its chip is taken off', async () => {
       subject('/inbox');
-      const input = await screen.findByRole('textbox', { name: 'New task' });
+      const input = await openQuickAdd();
       await userEvent.type(input, 'Call #Work');
 
       await userEvent.click(screen.getByRole('button', { name: 'Keep “#Work” in the title' }));
@@ -334,10 +344,7 @@ describe('App', () => {
     it('gives a task added on Today today’s date', async () => {
       subject('/today');
 
-      await userEvent.type(
-        await screen.findByRole('textbox', { name: 'New task' }),
-        'Water the plants{Enter}',
-      );
+      await userEvent.type(await openQuickAdd(), 'Water the plants{Enter}');
 
       await waitFor(() => {
         expect(api.created).toEqual([
@@ -349,10 +356,7 @@ describe('App', () => {
     it('gives a task added in a category that category', async () => {
       subject(`/categories/${work.id}`);
 
-      await userEvent.type(
-        await screen.findByRole('textbox', { name: 'New task' }),
-        'Review pull requests{Enter}',
-      );
+      await userEvent.type(await openQuickAdd(), 'Review pull requests{Enter}');
 
       await waitFor(() => {
         expect(api.created).toEqual([
@@ -389,7 +393,7 @@ describe('App', () => {
       subject('/inbox');
 
       await userEvent.click(await screen.findByRole('link', { name: 'Renew the passport' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Task' });
+      const dialog = await screen.findByRole('complementary', { name: 'Task' });
       const title = await within(dialog).findByRole('textbox', { name: 'Title' });
       await userEvent.clear(title);
       await userEvent.type(title, 'Renew both passports');
@@ -400,7 +404,7 @@ describe('App', () => {
       await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
       await waitFor(() => {
-        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(screen.queryByRole('complementary', { name: 'Task' })).toBeNull();
       });
       expect(api.patches).toEqual([{ title: 'Renew both passports', priority: 2 }]);
       expect(await screen.findByText('Renew both passports')).toBeDefined();
@@ -413,7 +417,7 @@ describe('App', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
 
       await waitFor(() => {
-        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(screen.queryByRole('complementary', { name: 'Task' })).toBeNull();
       });
       expect(api.patches).toEqual([]);
     });
@@ -619,6 +623,92 @@ describe('App', () => {
     });
   });
 
+  describe('the sidebar', () => {
+    let reports: Category;
+
+    beforeEach(() => {
+      reports = buildCategory({ name: 'Reports', parentId: work.id });
+      api.categoryList = [inbox, work, reports];
+    });
+
+    it('hides a category’s sub-categories, and remembers it', async () => {
+      const { unmount } = subject();
+      const nav = screen.getByRole('navigation', { name: 'Lists' });
+      await within(nav).findByText('Reports');
+
+      await userEvent.click(within(nav).getByRole('button', { name: 'Hide Sub-categories' }));
+      expect(within(nav).queryByText('Reports')).toBeNull();
+      unmount();
+      subject();
+
+      expect(
+        await within(screen.getByRole('navigation', { name: 'Lists' })).findByText('Work'),
+      ).toBeDefined();
+      expect(screen.queryByText('Reports')).toBeNull();
+    });
+
+    it('lists archived categories under a collapsed Archived heading', async () => {
+      api.categoryList = [inbox, work, buildCategory({ name: 'Old job', archivedAt: TODAY })];
+      subject();
+      const nav = screen.getByRole('navigation', { name: 'Lists' });
+      await within(nav).findByText('Archived');
+
+      expect(within(nav).queryByText('Old job')).toBeNull();
+      await userEvent.click(within(nav).getByRole('button', { name: 'Show Archived' }));
+      expect(within(nav).getByRole('link', { name: 'Old job' })).toBeDefined();
+    });
+
+    it('adds a task to the open category from Add task', async () => {
+      subject(`/categories/${work.id}`);
+
+      await userEvent.click(
+        within(screen.getByRole('navigation', { name: 'Lists' })).getByRole('button', {
+          name: 'Add task',
+        }),
+      );
+      const dialog = screen.getByRole('dialog', { name: 'Add task' });
+      await userEvent.type(
+        within(dialog).getByRole('textbox', { name: 'New task' }),
+        'Book the room{Enter}',
+      );
+
+      await waitFor(() => {
+        expect(api.created).toEqual([{ title: 'Book the room', priority: 3, categoryId: work.id }]);
+      });
+    });
+  });
+
+  describe('rows', () => {
+    it('colour a late do date and name a sub-task’s parent', async () => {
+      const parent = buildTask({ title: 'Plan the offsite', categoryId: work.id });
+      const child = buildTask({
+        title: 'Draft the agenda',
+        categoryId: work.id,
+        parentTaskId: parent.id,
+        doDate: on('2026-12-31'),
+      });
+      api.tasks = [parent, child];
+      api.todayList = { date: TODAY, tasks: [{ ...child, overdue: true }] };
+
+      subject();
+
+      const main = screen.getByRole('main');
+      expect(await within(main).findByText('Plan the offsite')).toBeDefined();
+      expect(within(main).getByText('Yesterday').closest('span')?.className).toContain('overdue');
+    });
+  });
+
+  describe('Appearance', () => {
+    it('pins the theme, and hands it back to the system on Automatic', async () => {
+      subject('/settings');
+
+      await userEvent.click(await screen.findByRole('radio', { name: 'Dark' }));
+      expect(document.documentElement.dataset.theme).toBe('dark');
+      await userEvent.click(screen.getByRole('radio', { name: 'Automatic' }));
+      expect(document.documentElement.dataset.theme).toBeUndefined();
+    });
+  });
+
   describe('in the sidebar', () => {
     it('opens a category', async () => {
       api.tasks = [buildTask({ title: 'Review pull requests', categoryId: work.id })];
@@ -630,10 +720,10 @@ describe('App', () => {
       expect(screen.getByText('Review pull requests')).toBeDefined();
     });
 
-    it('signs out, then sends the browser to sign in', async () => {
-      subject();
+    it('logs out from Settings, then sends the browser to sign in', async () => {
+      subject('/settings');
 
-      await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Log Out' }));
 
       expect(api.signOutCalls).toBe(1);
       expect(signIns).toBe(1);
@@ -655,7 +745,7 @@ describe('App', () => {
   describe('when the server says something changed', () => {
     it('refreshes the list', async () => {
       subject();
-      await screen.findByText('Nothing for today.');
+      await screen.findByText('Nothing for today');
       const before = api.todayCalls;
 
       sockets.at(-1)?.says('42');

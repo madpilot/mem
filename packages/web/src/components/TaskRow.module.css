@@ -1,31 +1,38 @@
 .row {
   display: flex;
-  gap: 12px;
+  gap: 14px;
   align-items: flex-start;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--separator);
+  margin: 0 -10px;
+  padding: 0 10px;
+  border-radius: 10px;
   list-style: none;
 }
 
+.selected {
+  background: var(--selected);
+}
+
+/* Sub-tasks sit under their parent's title, past its check circle. */
 .nested {
-  padding-left: 32px;
+  padding-left: 46px;
 }
 
 .check {
   flex: none;
-  width: 18px;
-  height: 18px;
-  margin-top: 2px;
+  width: 24px;
+  height: 24px;
+  margin-top: 12px;
   padding: 0;
-  border: 2px solid var(--priority-4);
+  border: 1.5px solid var(--priority-4);
   border-radius: 50%;
-  background: none;
+  background: color-mix(in srgb, var(--priority-4) 12%, transparent);
   cursor: pointer;
 }
 
-.check:hover,
-.check:focus-visible {
-  background: color-mix(in srgb, currentcolor 15%, transparent);
+.priority1,
+.priority2,
+.priority3 {
+  border-width: 2px;
 }
 
 .priority1 {
@@ -43,16 +50,31 @@
   background: color-mix(in srgb, var(--priority-3) 12%, transparent);
 }
 
+.check:hover,
+.check:focus-visible {
+  background: color-mix(in srgb, currentcolor 20%, transparent);
+}
+
 .body {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
+  padding: 11px 0 12px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.line {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
 }
 
 .title {
+  flex: 1;
   color: inherit;
+  font-size: 1.0625rem;
   text-decoration: none;
   overflow-wrap: anywhere;
 }
@@ -61,36 +83,77 @@
   text-decoration: underline;
 }
 
-.meta {
+.notes {
+  overflow: hidden;
+  color: var(--secondary);
+  font-size: 0.9375rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.details {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 4px 8px;
   color: var(--secondary);
   font-size: 0.8125rem;
 }
 
-.meta:empty {
+.details:empty {
   display: none;
 }
 
-.doDate,
-.late,
-.deadline {
+.detail {
   display: inline-flex;
-  gap: 4px;
+  gap: 3px;
   align-items: center;
 }
 
-.late,
-.deadline {
+.icon {
+  width: 13px;
+  height: 13px;
+}
+
+.overdue {
   color: var(--danger);
 }
 
-.icon {
-  width: 14px;
-  height: 14px;
+.today {
+  color: var(--today);
+}
+
+.later {
+  color: var(--secondary);
 }
 
 .category {
   margin-left: auto;
+}
+
+.toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--secondary);
+  cursor: pointer;
+}
+
+.toggle:hover {
+  background: var(--hover);
+}
+
+.chevron {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.15s;
+}
+
+.collapsed .chevron {
+  transform: rotate(-90deg);
 }
