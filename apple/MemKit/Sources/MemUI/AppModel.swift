@@ -428,7 +428,8 @@ public final class AppModel {
         guard let parser, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         return try? parser.parse(
             text, now: Date(), timeZone: TimeZone.current.identifier,
-            categories: outline.map { ParserCategory(id: $0.id, name: $0.category.name) })
+            // Every category, so "#Work" still files a task there while a profile hides Work.
+            categories: fullOutline.map { ParserCategory(id: $0.id, name: $0.category.name) })
     }
 
     /// A reminder chosen in quick add, before its task exists.
