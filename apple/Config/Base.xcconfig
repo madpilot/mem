@@ -4,3 +4,7 @@
 // one. Optional, so CI and unsigned builds work without it. Copy Signing.example.xcconfig to
 // Signing.xcconfig and put your team ID in it.
 #include? "Signing.xcconfig"
+
+// The app only uses the operating system's encryption (HTTPS, Keychain, CryptoKit hashing), which
+// is exempt from export documentation. Declaring it here stops App Store Connect asking per build.
+INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO
