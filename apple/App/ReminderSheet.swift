@@ -4,7 +4,8 @@ import SwiftUI
 /// Picks when a new reminder goes off: relative to the task's dates, or at a set time.
 struct ReminderSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let task: TaskItem
+    let hasDoDate: Bool
+    let hasDeadline: Bool
     let onAdd: (AlarmItem.Trigger, Bool) -> Void
     @State private var isPriority = false
     @State private var at = Calendar.current.dateInterval(of: .hour, for: Date())?.end ?? Date()
@@ -22,10 +23,10 @@ struct ReminderSheet: View {
                 } footer: {
                     Text("Priority reminders are time sensitive, so they come through a Focus.")
                 }
-                if task.doDate != nil {
+                if hasDoDate {
                     relative(.doDate, "Around the do date")
                 }
-                if task.deadline != nil {
+                if hasDeadline {
                     relative(.deadline, "Around the deadline")
                 }
                 Section("At a set time") {

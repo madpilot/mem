@@ -12,10 +12,15 @@ struct AddTaskView: View {
     @State private var doDate = DateChoice.parsed
     @State private var deadline = DateChoice.parsed
     @State private var picking: DateField?
+    @State private var notes = ""
+    @State private var showsNotes = false
+    @State private var reminders: [AppModel.NewReminder] = []
+    @State private var addingReminder = false
     @State private var detent = Self.compact
     @FocusState private var focused: Bool
 
     private static let compact = PresentationDetent.height(150)
+    private static let described = PresentationDetent.height(190)
     private static let suggesting = PresentationDetent.height(460)
 
     /// A date from the chips replaces whatever the text says.
@@ -42,17 +47,19 @@ struct AddTaskView: View {
         let plain = String(text.characters)
         let draft = model.preview(plain).map(adjusted)
         let suggestions = categorySuggestions(plain)
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             if !suggestions.isEmpty {
                 CategorySuggestions(rows: suggestions) { pick($0, in: plain) }
             }
             TextEditor(text: $text)
                 .focused($focused)
+                .font(.title3)
                 .scrollContentBackground(.hidden)
-                .frame(height: 56)
+                .frame(height: showsNotes ? 44 : 56)
                 .overlay(alignment: .topLeading) {
                     if plain.isEmpty {
-                        Text("Water the plants tomorrow #home !!2")
+                        Text("Task name")
+                            .font(.title3)
                             .foregroundStyle(.tertiary)
                             .padding(.top, 8)
                             .padding(.leading, 5)
@@ -74,14 +81,23 @@ struct AddTaskView: View {
                         highlight(latest)
                     }
                 }
+            if showsNotes {
+                TextField("Description", text: $notes, axis: .vertical)
+                    .font(.subheadline)
+                    .lineLimit(1...3)
+                    .padding(.horizontal, 5)
+            }
             HStack(spacing: 8) {
                 ScrollView(.horizontal) {
-                    HStack(spacing: 8) { chips(draft) }
+                    HStack(spacing: 8) {
+                        moreMenu(draft)
+                        chips(draft)
+                    }
                 }
                 .scrollIndicators(.hidden)
                 Button(action: save) {
-                    Image(systemName: "arrow.up")
-                        .font(.body.weight(.semibold))
+                    Image(systemName: "plus")
+                        .font(.title3.weight(.semibold))
                         .frame(width: 36, height: 36)
                 }
                 .buttonStyle(.glassProminent)
@@ -95,9 +111,20 @@ struct AddTaskView: View {
         .padding(.horizontal)
         .padding(.top, 20)
         .tint(Theme.accent)
-        .presentationDetents([Self.compact, Self.suggesting], selection: $detent)
+        .presentationDetents(
+            [Self.compact, Self.described, Self.suggesting], selection: $detent
+        )
         .onChange(of: suggestions.isEmpty, initial: true) { _, isEmpty in
-            withAnimation { detent = isEmpty ? Self.compact : Self.suggesting }
+            withAnimation { detent = resting(suggesting: !isEmpty) }
+        }
+        .onChange(of: showsNotes) {
+            withAnimation { detent = resting(suggesting: !suggestions.isEmpty) }
+        }
+        .sheet(isPresented: $addingReminder) {
+            ReminderSheet(hasDoDate: draft?.doDate != nil, hasDeadline: draft?.deadline != nil) {
+                trigger, isPriority in
+                reminders.append(.init(trigger: trigger, isPriority: isPriority))
+            }
         }
         .presentationDragIndicator(.hidden)
         .onAppear { focused = true }
@@ -114,27 +141,44 @@ struct AddTaskView: View {
         }
     }
 
-    @ViewBuilder
-    private func chips(_ draft: TaskDraft?) -> some View {
-        let dueDate = draft?.doDate
-        Chip(
-            title: dueDate.map { TaskDateText.describe($0) } ?? "Date", systemImage: "calendar",
-            color: dueDate.map { TaskDateText.tone($0).color }
-        ) { picking = .doDate }
-        let chosenPriority = draft?.priority ?? 3
+    /// What the chips don't show: each item adds a field, which then gets a chip of its own.
+    private func moreMenu(_ draft: TaskDraft?) -> some View {
         Menu {
-            Picker("Priority", selection: priorityBinding(chosenPriority)) {
-                ForEach(1...4, id: \.self) { level in
-                    Label("Priority \(level)", systemImage: "flag.fill")
-                        .tint(Priority.color(level))
-                        .tag(level)
-                }
+            if !showsNotes {
+                Button("Description", systemImage: "text.alignleft") { showsNotes = true }
+            }
+            priorityPicker(draft?.priority ?? 3)
+            Button("Reminders", systemImage: "alarm") { addingReminder = true }
+            if draft?.deadline == nil {
+                Button("Deadline", systemImage: "flag.checkered") { picking = .deadline }
             }
         } label: {
-            ChipLabel(
-                title: Priority.name(chosenPriority), systemImage: "flag",
-                color: chosenPriority < 4 ? Priority.color(chosenPriority) : nil)
+            Image(systemName: "plus")
+                .font(.body.weight(.medium))
+                .foregroundStyle(.primary)
+                .frame(width: 34, height: 34)
+                .overlay(Circle().strokeBorder(.quaternary))
+                .contentShape(.circle)
         }
+        .tint(.primary)
+        .accessibilityLabel("More options")
+    }
+
+    private func priorityPicker(_ current: Int) -> some View {
+        Picker(selection: Binding(get: { current }, set: { priority = $0 })) {
+            ForEach(1...4, id: \.self) { level in
+                Label("Priority \(level)", systemImage: "flag.fill")
+                    .tint(Priority.color(level))
+                    .tag(level)
+            }
+        } label: {
+            Label("Priority", systemImage: "flag")
+        }
+        .pickerStyle(.menu)
+    }
+
+    @ViewBuilder
+    private func chips(_ draft: TaskDraft?) -> some View {
         let category = draft?.categoryId.flatMap { model.categories[$0] }
         Menu {
             Picker("Category", selection: categoryBinding(draft?.categoryId)) {
@@ -149,12 +193,43 @@ struct AddTaskView: View {
                 systemImage: category.map { $0.isInbox ? "tray" : "number" } ?? "tray",
                 color: nil)
         }
-        let due = draft?.deadline
+        let dueDate = draft?.doDate
         Chip(
-            title: due.map { TaskDateText.describe($0) } ?? "Deadline",
-            systemImage: "flag.checkered",
-            color: due.map { TaskDateText.tone($0).color }
-        ) { picking = .deadline }
+            title: dueDate.map { TaskDateText.describe($0) } ?? "Date", systemImage: "calendar",
+            color: dueDate.map { TaskDateText.tone($0).color }
+        ) { picking = .doDate }
+        // Priority 3 is the default, so only a choice worth seeing gets a chip.
+        if let level = draft?.priority, level != 3 {
+            Menu {
+                priorityPicker(level)
+            } label: {
+                ChipLabel(
+                    title: "Priority \(level)", systemImage: "flag.fill",
+                    color: Priority.color(level))
+            }
+        }
+        if let due = draft?.deadline {
+            Chip(
+                title: TaskDateText.describe(due), systemImage: "flag.checkered",
+                color: TaskDateText.tone(due).color
+            ) { picking = .deadline }
+        }
+        if !reminders.isEmpty {
+            Menu {
+                ForEach(reminders) { reminder in
+                    Button(role: .destructive) {
+                        reminders.removeAll { $0.id == reminder.id }
+                    } label: {
+                        Label(AlarmText.describe(reminder.trigger), systemImage: "minus.circle")
+                    }
+                }
+                Button("Add Reminder", systemImage: "plus") { addingReminder = true }
+            } label: {
+                ChipLabel(
+                    title: reminders.count == 1 ? "1 reminder" : "\(reminders.count) reminders",
+                    systemImage: "alarm", color: nil)
+            }
+        }
     }
 
     /// The `#` word being typed at the end of the text, without its `#`. Category names can have
@@ -185,8 +260,11 @@ struct AddTaskView: View {
         highlight(String(completed))
     }
 
-    private func priorityBinding(_ current: Int) -> Binding<Int> {
-        Binding(get: { current }, set: { priority = $0 })
+    private func resting(suggesting: Bool) -> PresentationDetent {
+        if suggesting {
+            return Self.suggesting
+        }
+        return showsNotes ? Self.described : Self.compact
     }
 
     private func categoryBinding(_ current: String?) -> Binding<String?> {
@@ -224,12 +302,15 @@ struct AddTaskView: View {
     private func save() {
         let plain = String(text.characters).trimmingCharacters(in: .whitespaces)
         guard !plain.isEmpty else { return }
-        model.add(plain, adjust: adjusted)
+        model.add(plain, notes: notes, reminders: reminders, adjust: adjusted)
         text = AttributedString()
         priority = nil
         categoryId = nil
         doDate = .parsed
         deadline = .parsed
+        notes = ""
+        showsNotes = false
+        reminders = []
     }
 }
 

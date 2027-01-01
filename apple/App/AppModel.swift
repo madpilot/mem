@@ -332,14 +332,38 @@ final class AppModel {
             categories: outline.map { ParserCategory(id: $0.id, name: $0.category.name) })
     }
 
-    /// Adds a task from a line of text. `adjust` applies what was picked in quick add's chips,
+    /// A reminder chosen in quick add, before its task exists.
+    struct NewReminder: Identifiable, Equatable {
+        var id = UUID()
+        var trigger: AlarmItem.Trigger
+        var isPriority: Bool
+
+        /// A reminder relative to a date the task ended up without has nothing to go off from.
+        func fits(_ draft: TaskDraft) -> Bool {
+            guard case .relative(let anchor, _) = trigger else { return true }
+            switch anchor {
+            case .doDate: return draft.doDate != nil
+            case .deadline: return draft.deadline != nil
+            }
+        }
+    }
+
+    /// Adds a task from a line of text, with what quick add set beside it. `adjust` applies what
+    /// was picked in quick add's chips, over what the parser read. `adjust` applies what was picked in quick add's chips,
     /// over what the parser read.
-    func add(_ text: String, adjust: (TaskDraft) -> TaskDraft = { $0 }) {
+    func add(
+        _ text: String, notes: String = "", reminders: [NewReminder] = [],
+        adjust: (TaskDraft) -> TaskDraft = { $0 }
+    ) {
         var result: AddedTask?
         perform {
             if let draft = preview(text) {
                 let adjusted = adjust(draft)
-                let id = try store.addTask(adjusted)
+                let id = try store.addTask(adjusted, notes: notes)
+                for reminder in reminders where reminder.fits(adjusted) {
+                    try store.addAlarm(
+                        taskId: id, trigger: reminder.trigger, isPriority: reminder.isPriority)
+                }
                 let category = adjusted.categoryId.flatMap { categories[$0] }
                 result = AddedTask(taskId: id, categoryName: category?.name ?? "Inbox")
             } else {

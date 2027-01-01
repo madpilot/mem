@@ -79,7 +79,8 @@ struct TaskDetailView: View {
             }
         }
         .sheet(isPresented: $addingReminder) {
-            ReminderSheet(task: task) { trigger, isPriority in
+            ReminderSheet(hasDoDate: task.doDate != nil, hasDeadline: task.deadline != nil) {
+                trigger, isPriority in
                 model.addAlarm(to: taskId, trigger: trigger, isPriority: isPriority)
             }
         }
