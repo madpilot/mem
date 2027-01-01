@@ -1,5 +1,5 @@
 .inspector {
-  padding: 12px 20px 40px;
+  padding: 12px 16px 40px;
   border-left: 1px solid var(--separator);
   background: var(--grouped);
   overflow-y: auto;
@@ -7,11 +7,12 @@
 
 .toolbar {
   display: flex;
+  gap: 8px;
   justify-content: flex-end;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
-.close {
+.round {
   display: grid;
   place-items: center;
   width: 32px;
@@ -24,106 +25,308 @@
   cursor: pointer;
 }
 
+.roundIcon {
+  width: 16px;
+  height: 16px;
+}
+
+.menuIcon {
+  width: 16px;
+  height: 16px;
+}
+
 .note {
   margin: 0;
   color: var(--secondary);
 }
 
-.form {
+.card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  padding: 6px 18px 14px;
+  border-radius: 22px;
+  background: var(--card);
 }
 
-.field {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.pair {
-  display: flex;
-  gap: 12px;
-}
-
-.date {
-  display: flex;
-  gap: 6px;
+.crumb {
+  display: inline-flex;
+  gap: 3px;
   align-items: center;
-  text-align: start;
+  align-self: flex-start;
+  margin: 10px 0 0 38px;
+  color: var(--secondary);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.crumb:hover {
+  text-decoration: underline;
+}
+
+.crumbChevron {
+  width: 12px;
+  height: 12px;
+  transform: rotate(-90deg);
+}
+
+.heading {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 10px 0 12px;
+}
+
+.check {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-top: 4px;
+  padding: 0;
+  border: 2px solid var(--priority-4);
+  border-radius: 50%;
+  background: none;
   cursor: pointer;
 }
 
-.dateIcon {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  color: var(--secondary);
+.check1 {
+  border-color: var(--priority-1);
 }
 
-.label {
-  margin-bottom: 4px;
+.check2 {
+  border-color: var(--priority-2);
 }
 
-.label {
-  color: var(--secondary);
-  font-size: 0.8125rem;
+.check3 {
+  border-color: var(--priority-3);
 }
 
-.input {
-  padding: 7px 9px;
-  border: 1px solid var(--separator);
-  border-radius: 8px;
-  background: var(--card);
-  color: inherit;
+.checked {
+  background: currentcolor;
+  box-shadow: inset 0 0 0 3px var(--card);
+}
+
+.checked.check1 {
+  color: var(--priority-1);
+}
+
+.checked.check2 {
+  color: var(--priority-2);
+}
+
+.checked.check3 {
+  color: var(--priority-3);
+}
+
+.title,
+.notes {
+  flex: 1;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
   font: inherit;
+  resize: none;
 }
 
-.input:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
+.title {
+  field-sizing: content;
+  font-size: 1.375rem;
+  font-weight: 600;
 }
 
-.actions {
+.notes {
+  field-sizing: content;
+}
+
+.title:focus,
+.notes:focus {
+  outline: none;
+}
+
+.notes::placeholder,
+.title::placeholder {
+  color: var(--tertiary);
+}
+
+.row {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 11px 0;
+  border-top: 1px solid var(--separator);
+}
+
+.rowIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  color: var(--secondary);
+}
+
+.rowValue {
+  flex: 1;
+  min-width: 0;
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+}
+
+.value {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.value:disabled {
+  color: var(--secondary);
+  cursor: default;
+}
+
+.placeholder {
+  color: var(--secondary);
+}
+
+.overdue {
+  color: var(--danger);
+}
+
+.today {
+  color: var(--today);
+}
+
+.later {
+  color: var(--secondary);
+}
+
+.flag1 {
+  color: var(--priority-1);
+}
+
+.flag2 {
+  color: var(--priority-2);
+}
+
+.flag3 {
+  color: var(--priority-3);
+}
+
+.chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--separator);
+}
+
+.chip {
+  display: inline-flex;
+  gap: 6px;
   align-items: center;
-  margin-top: 4px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 999px;
+  background: var(--grouped);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
 }
 
-.spacer {
-  flex: 1;
+.chipIcon {
+  width: 15px;
+  height: 15px;
 }
 
-.primary,
-.secondary,
-.danger {
-  padding: 7px 14px;
-  border-radius: 6px;
+.subTasks {
+  margin-top: 20px;
+}
+
+.subTasksHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 8px;
+}
+
+.subTasksToggle {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
   font: inherit;
   cursor: pointer;
 }
 
-.primary {
-  border: none;
-  background: var(--accent);
-  color: #ffffff;
+.chevron {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.15s;
 }
 
-.primary:disabled {
-  opacity: 0.5;
+.shut {
+  transform: rotate(-90deg);
 }
 
-.secondary {
-  border: 1px solid var(--separator);
-  background: none;
-  color: inherit;
+.subTasksTitle {
+  font-weight: 600;
 }
 
-.danger {
-  border: none;
-  background: none;
-  color: var(--danger);
+.progress {
+  color: var(--secondary);
+}
+
+.subTaskList {
+  margin: 0;
+  padding: 0 18px;
+  border-radius: 22px;
+  background: var(--card);
+  list-style: none;
+}
+
+.subTask {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 11px 0;
+}
+
+.subTask + .subTask {
+  border-top: 1px solid var(--separator);
+}
+
+.subTask .check {
+  margin-top: 0;
+}
+
+.subTaskTitle {
+  flex: 1;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.subTaskTitle:hover {
+  text-decoration: underline;
+}
+
+.done {
+  color: var(--secondary);
+  text-decoration: line-through;
+}
+
+.addSubTask {
+  margin-top: 10px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--card);
 }

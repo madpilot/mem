@@ -6,6 +6,7 @@ export type TodayList = Schemas['TodayList'];
 export type TaskDate = Schemas['TaskDate'];
 export type NewTask = Schemas['StructuredTaskCreate'];
 export type TaskPatch = Schemas['TaskPatch'];
+type TaskQuery = { status: Schemas['TaskStatus']; parent?: string };
 export type FocusProfile = Schemas['FocusProfile'];
 export type NewFocusProfile = Schemas['FocusProfileCreate'];
 export type FocusProfilePatch = Schemas['FocusProfilePatch'];
@@ -36,6 +37,8 @@ export interface MemApi {
   updateTask(id: string, patch: TaskPatch): Promise<Task>;
   /** With `includingSubTasks`, its open sub-tasks are completed too. */
   completeTask(id: string, includingSubTasks?: boolean): Promise<Task>;
+  /** The task's sub-tasks, open ones first, then completed ones. */
+  subTasks(parentId: string): Promise<Array<Task>>;
   reopenTask(id: string): Promise<Task>;
   /** `keepalive` lets the request outlive the page, for a delete sent as the tab closes. */
   deleteTask(id: string, keepalive?: boolean): Promise<void>;
@@ -74,17 +77,25 @@ export class HttpMemApi implements MemApi {
   }
 
   async openTasks(): Promise<Array<Task>> {
+    return this.everyPage({ status: 'open' });
+  }
+
+  async subTasks(parentId: string): Promise<Array<Task>> {
+    const [open, completed] = await Promise.all([
+      this.everyPage({ status: 'open', parent: parentId }),
+      this.everyPage({ status: 'completed', parent: parentId }),
+    ]);
+    return [...open, ...completed];
+  }
+
+  private async everyPage(query: TaskQuery): Promise<Array<Task>> {
     const tasks: Array<Task> = [];
     let cursor: string | undefined;
     do {
       const page = this.unwrap(
         await this.client.GET('/v1/tasks', {
           params: {
-            query: {
-              status: 'open',
-              limit: PAGE_SIZE,
-              ...(cursor === undefined ? {} : { cursor }),
-            },
+            query: { ...query, limit: PAGE_SIZE, ...(cursor === undefined ? {} : { cursor }) },
           },
         }),
       );

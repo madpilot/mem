@@ -538,6 +538,20 @@ describe('listing tasks', () => {
     expect((await list(`?category=${work.id}`)).items.map((task) => task.id)).toEqual([inWork.id]);
   });
 
+  it('filters by parent, open and completed apart', async () => {
+    const parent = await createTask();
+    const open = await createTask({ parentTaskId: parent.id });
+    const done = await createTask({ parentTaskId: parent.id });
+    await complete(done.id);
+    await createTask();
+
+    const ids = async (status: string) =>
+      (await list(`?parent=${parent.id}&status=${status}`)).items.map((task) => task.id);
+
+    expect(await ids('open')).toEqual([open.id]);
+    expect(await ids('completed')).toEqual([done.id]);
+  });
+
   it('searches titles and notes, ignoring case', async () => {
     const byTitle = await createTask({ title: 'Renew Passport' });
     const byNotes = await createTask({ title: 'Post office', notes: 'bring passport photos' });

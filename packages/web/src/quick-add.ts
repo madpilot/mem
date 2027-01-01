@@ -6,6 +6,8 @@ export type AddPreset = {
   /** Undefined means the Inbox. */
   categoryId?: string;
   doDate?: TaskDate;
+  /** Adds a sub-task of this task, which files it in the parent's category. */
+  parentTaskId?: string;
 };
 
 /** A value picked with a chip, which wins over the text. Wrapped so "none" can be a choice. */
@@ -52,6 +54,9 @@ export const newTaskFrom = (
   const notes = choices.notes?.trim() ?? '';
   if (notes !== '') {
     task.notes = notes;
+  }
+  if (preset.parentTaskId !== undefined) {
+    task.parentTaskId = preset.parentTaskId;
   }
   return task;
 };

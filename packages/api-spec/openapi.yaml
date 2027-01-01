@@ -203,6 +203,11 @@ paths:
           description: Only tasks in this category. Doesn't include descendant categories.
           schema:
             $ref: '#/components/schemas/Uuid'
+        - name: parent
+          in: query
+          description: Only sub-tasks of this task.
+          schema:
+            $ref: '#/components/schemas/Uuid'
         - name: status
           in: query
           schema:

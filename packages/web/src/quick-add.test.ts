@@ -57,6 +57,16 @@ describe('newTaskFrom', () => {
     });
   });
 
+  describe('under a parent', () => {
+    it('makes a sub-task of it', () => {
+      expect(newTaskFrom(draft('Book a venue'), { parentTaskId: 'parent' })).toEqual({
+        title: 'Book a venue',
+        priority: 3,
+        parentTaskId: 'parent',
+      });
+    });
+  });
+
   describe('from the Inbox', () => {
     it('leaves the category out, so the server files it in the Inbox', () => {
       expect(newTaskFrom(draft('Buy milk'), {})).toEqual({ title: 'Buy milk', priority: 3 });
