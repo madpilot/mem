@@ -10,7 +10,9 @@
   extension share.
 - Signs in with `ASWebAuthenticationSession`. Tokens are stored in an App Group keychain access
   group, so the extensions can make API calls.
-- The parser runs the bundled TypeScript parser in JavaScriptCore.
+- The parser runs the bundled TypeScript parser in JavaScriptCore. `pnpm generate` bundles it with
+  esbuild into `apple/MemKit/Sources/MemKit/Resources/generated/parser.js`, and CI fails if the
+  committed bundle is stale. The Swift tests run the shared parser fixtures through the bridge.
 - In the foreground, holds a WebSocket to `/v1/changes/stream` for realtime updates. In Low Power
   Mode, it closes the socket and polls every 60 seconds instead. In the background, it relies on
   silent pushes and background app refresh. See [Sync](sync.md#realtime-change-stream).
