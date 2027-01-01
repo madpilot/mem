@@ -22,6 +22,7 @@ struct SplitLayout: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
     @State private var showsCategories = true
+    @State private var showsArchived = false
     @State private var isSearching = false
     @FocusState private var isListFocused: Bool
     #if os(iOS)
@@ -119,6 +120,11 @@ struct SplitLayout: View {
                     }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
+                }
+            }
+            if !model.archivedCategories.isEmpty {
+                Section("Archived", isExpanded: $showsArchived) {
+                    ArchivedCategoryRows(isCompact: true) { SidebarItem.category($0) }
                 }
             }
         }

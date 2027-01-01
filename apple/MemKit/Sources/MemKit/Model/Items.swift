@@ -19,6 +19,9 @@ public struct CategoryItem: Identifiable, Equatable, Sendable {
     public var parentId: String?
     public var position: String
     public var isInbox: Bool
+    /// Archived itself. A category beneath an archived one is hidden too, but keeps its own value,
+    /// so unarchiving the parent brings back the same tree.
+    public var isArchived: Bool
 
     public init?(row: SyncedRow) {
         guard row.entity == .category, !row.isDeleted, let name = row.fields["name"]?.stringValue
@@ -31,6 +34,7 @@ public struct CategoryItem: Identifiable, Equatable, Sendable {
         // A category created on this device has no position until the server picks one.
         position = row.fields["position"]?.stringValue ?? "~"
         isInbox = row.fields["isInbox"]?.boolValue ?? false
+        isArchived = !(row.fields["archivedAt"]?.isNull ?? true)
     }
 }
 

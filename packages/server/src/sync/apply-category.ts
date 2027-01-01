@@ -164,6 +164,7 @@ const create = async (ctx: PushContext, op: Operation): Promise<void> => {
       name,
       parentId,
       position: fields.position ?? (await endOfSiblings(trx, userId, parentId)),
+      archivedAt: toDate(fields.archivedAt ?? null),
       deletedAt: toDate(fields.deletedAt ?? null),
       fieldClocks: restamped.length === 0 ? clocks : stampFields(ctx.hlc, restamped, clocks),
     })
@@ -203,6 +204,13 @@ const update = async (ctx: PushContext, op: Operation, current: CategoryRow): Pr
   if (accepted.has('position') && fields.position !== undefined) {
     assertValidPosition(fields.position);
     changes.position = fields.position;
+  }
+  if (accepted.has('archivedAt') && fields.archivedAt !== undefined) {
+    if (current.isInbox) {
+      restamped.push('archivedAt');
+    } else {
+      changes.archivedAt = toDate(fields.archivedAt);
+    }
   }
   if (accepted.has('deletedAt') && fields.deletedAt !== undefined && fields.deletedAt !== null) {
     if (current.isInbox) {

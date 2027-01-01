@@ -58,6 +58,13 @@ struct CategoryRows<VALUE: Hashable>: View {
                 }
                 .tint(.red)
                 Button {
+                    model.setArchived(row.category, true)
+                } label: {
+                    Label("Archive", systemImage: "archivebox")
+                        .labelStyle(.iconOnly)
+                }
+                .tint(.indigo)
+                Button {
                     model.categoryDraft = CategoryDraft(editing: row.category)
                 } label: {
                     Label("Edit", systemImage: "pencil")
@@ -71,6 +78,9 @@ struct CategoryRows<VALUE: Hashable>: View {
                 }
                 Button("Add Sub-category", systemImage: "plus") {
                     model.categoryDraft = CategoryDraft(parentId: row.id)
+                }
+                Button("Archive", systemImage: "archivebox") {
+                    model.setArchived(row.category, true)
                 }
                 Divider()
                 Button("Delete", systemImage: "trash", role: .destructive) {
@@ -131,6 +141,44 @@ struct CategoryRows<VALUE: Hashable>: View {
             ids.insert(id)
         }
         withAnimation { collapsedIds = ids.sorted().joined(separator: ",") }
+    }
+}
+
+/// The archived categories, for the foot of Browse and the sidebar. Each opens its tasks, and can
+/// be brought back.
+struct ArchivedCategoryRows<VALUE: Hashable>: View {
+    @Environment(AppModel.self) private var model
+    let isCompact: Bool
+    let value: (String) -> VALUE
+
+    var body: some View {
+        ForEach(model.archivedCategories) { category in
+            let label = Label(category.name, systemImage: "archivebox")
+                .foregroundStyle(.secondary)
+            Group {
+                // A sidebar selects its row by tag; Browse pushes the category.
+                if isCompact {
+                    label
+                } else {
+                    NavigationLink(value: value(category.id)) { label }
+                }
+            }
+            .swipeActions(edge: .trailing) {
+                Button {
+                    model.setArchived(category, false)
+                } label: {
+                    Label("Unarchive", systemImage: "arrow.uturn.backward")
+                        .labelStyle(.iconOnly)
+                }
+                .tint(.indigo)
+            }
+            .contextMenu {
+                Button("Unarchive", systemImage: "arrow.uturn.backward") {
+                    model.setArchived(category, false)
+                }
+            }
+            .tag(value(category.id))
+        }
     }
 }
 

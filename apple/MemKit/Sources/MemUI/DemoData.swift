@@ -12,14 +12,16 @@
                 Date().addingTimeInterval(offset * 86_400).formatted(.iso8601.year().month().day())
             }
             let yesterday = day(-1)
-            func category(_ id: String, _ name: String, parent: String? = nil, _ position: String)
-                -> SyncedRow
-            {
+            func category(
+                _ id: String, _ name: String, parent: String? = nil, archived: Bool = false,
+                _ position: String
+            ) -> SyncedRow {
                 SyncedRow(
                     entity: .category, id: id,
                     fields: [
                         "name": .string(name), "parentId": parent.map(JSONValue.string) ?? .null,
                         "position": .string(position), "isInbox": .bool(id == "inbox"),
+                        "archivedAt": archived ? .string(Instant.format(Date())) : .null,
                         "deletedAt": .null,
                     ], fieldClocks: [:], seq: "1")
             }
@@ -50,12 +52,14 @@
                 category("reports", "Reports", parent: "work", "a0"),
                 category("home", "Home", "a2"),
                 category("garden", "Garden", parent: "home", "a0"),
+                category("renovation", "Renovation", archived: true, "a3"),
                 task(
                     "t1", "Send the quarterly report", "reports", priority: 1, doDate: today, "a0"),
                 task("t2", "Book the plumber", "home", priority: 2, deadline: yesterday, "a0"),
                 task("t3", "Review pull requests", "work", doDate: today, "a0"),
                 task("t4", "Water the tomatoes", "garden", doDate: today, "a0"),
                 task("t5", "Call Sam back", "inbox", priority: 4, doDate: today, "a0"),
+                task("t-reno", "Choose the tiles", "renovation", doDate: today, "a0"),
                 task(
                     "t6", "Plan the team offsite", "work",
                     notes: "Venue, agenda and a budget for dinner", "a1"),

@@ -1235,7 +1235,7 @@ components:
 
     Category:
       type: object
-      required: [id, name, parentId, position, isInbox, createdAt, updatedAt]
+      required: [id, name, parentId, position, isInbox, archivedAt, createdAt, updatedAt]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -1249,6 +1249,12 @@ components:
           $ref: '#/components/schemas/Position'
         isInbox:
           type: boolean
+        archivedAt:
+          description: >-
+            When the category was archived, or null. An archived category's tasks, and those of
+            every category beneath it, are left out of Today and aren't matched by `#name`. Its
+            sub-categories keep their own value, so unarchiving brings back the same tree.
+          $ref: '#/components/schemas/NullableInstant'
         createdAt:
           $ref: '#/components/schemas/Instant'
         updatedAt:
@@ -1285,6 +1291,9 @@ components:
             - type: 'null'
         position:
           $ref: '#/components/schemas/Position'
+        archivedAt:
+          description: An instant to archive the category, or null to unarchive it. The Inbox can't be archived.
+          $ref: '#/components/schemas/NullableInstant'
     CategoryList:
       type: object
       required: [items]
@@ -1937,6 +1946,8 @@ components:
             - type: 'null'
         position:
           $ref: '#/components/schemas/Position'
+        archivedAt:
+          $ref: '#/components/schemas/NullableInstant'
         deletedAt:
           $ref: '#/components/schemas/NullableInstant'
     TaskFields:

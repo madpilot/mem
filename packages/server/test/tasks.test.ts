@@ -55,6 +55,13 @@ const createCategory = async (body: Record<string, unknown>): Promise<Category> 
     await api.call('createCategory', { method: 'POST', url: '/v1/categories', body })
   ).json<Category>();
 
+const archive = (category: Category) =>
+  api.call('updateCategory', {
+    method: 'PATCH',
+    url: `/v1/categories/${category.id}`,
+    body: { archivedAt: NOW.toISOString() },
+  });
+
 const get = (ref: string) => api.call('getTask', { method: 'GET', url: `/v1/tasks/${ref}` });
 
 const update = (ref: string, body: Record<string, unknown>) =>
@@ -172,6 +179,21 @@ describe('creating a task from raw input', () => {
       doDate: { kind: 'floatingDateTime', date: '2027-01-01', time: '09:00' },
       needsParse: false,
     });
+  });
+
+  it("doesn't file it in an archived category", async () => {
+    const fishing = await createCategory({ name: 'Fishing' });
+    await archive(fishing);
+
+    const task = (
+      await create({
+        rawInput: 'Buy line #fishing',
+        inputAt: NOW.toISOString(),
+        inputTz: MELBOURNE,
+      })
+    ).json<Task>();
+
+    expect(task.categoryId).not.toBe(fishing.id);
   });
 
   it('counts relative times from when it was entered, not when it arrived', async () => {
@@ -608,6 +630,19 @@ describe('the Today list', () => {
     await remove(gone.id);
 
     expect(await ids()).toEqual([]);
+  });
+
+  it('leaves out tasks in an archived category, and in the categories beneath it', async () => {
+    const hobbies = await createCategory({ name: 'Hobbies' });
+    const fishing = await createCategory({ name: 'Fishing', parentId: hobbies.id });
+    const due = floating('2027-01-01');
+    await createTask({ title: 'Wax the board', categoryId: hobbies.id, doDate: due });
+    await createTask({ title: 'Buy line', categoryId: fishing.id, doDate: due });
+    await createTask({ title: 'Pay rent', doDate: due });
+
+    await archive(hobbies);
+
+    expect(await ids()).toEqual(['Pay rent']);
   });
 
   it('sorts by priority, then category tree order, then position', async () => {

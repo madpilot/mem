@@ -57,6 +57,7 @@ erDiagram
     text name
     text position "fractional index among siblings"
     boolean is_inbox
+    timestamptz archived_at "null unless archived"
     bigint seq
     jsonb field_clocks
     timestamptz created_at
@@ -151,6 +152,12 @@ the set is one write with one HLC stamp, and two devices editing the same profil
 last-writer-wins on the whole set. A join table would make each membership its own synced row, for
 no practical gain with a single user. Postgres can't enforce foreign keys on array elements, so
 clients ignore IDs that no longer match a live category.
+
+`categories.archived_at` hides a category and everything beneath it without deleting them. It's
+a synced field like any other. A sub-category keeps its own value when its parent is archived, so
+unarchiving the parent brings back the same tree. Tasks in an archived subtree stay out of Today,
+Upcoming, search and the widgets, their alarms don't fire, and `#name` doesn't match an archived
+category. The Inbox can't be archived.
 
 ### Constraints and indexes
 
