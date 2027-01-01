@@ -159,7 +159,10 @@ public final class AppModel {
     #if os(iOS)
         @ObservationIgnored private var locationAlarms: LocationAlarms?
         @ObservationIgnored private var priorityAlarms: PriorityAlarms?
+        @ObservationIgnored private var watchLink: WatchLink?
     #endif
+    /// Whether a paired Watch has mem installed, so Settings offers to sign it in.
+    private(set) var isWatchReady = false
     private var live: Task<Void, Never>?
 
     init(
@@ -183,6 +186,10 @@ public final class AppModel {
             notifications = Notifications(model: self)
             #if os(iOS)
                 priorityAlarms = PriorityAlarms()
+                watchLink = WatchLink { [weak self] in
+                    self?.isWatchReady = self?.watchLink?.isWatchReady ?? false
+                }
+                watchLink?.updateFocus(preferences.activeFocusProfileId)
                 // Only the iPhone fires location alarms, so an iPad beside it doesn't repeat them.
                 if UIDevice.current.userInterfaceIdiom == .phone {
                     locationAlarms = LocationAlarms(
@@ -259,6 +266,30 @@ public final class AppModel {
             notice = Self.describe(error)
         }
     }
+
+    #if os(iOS)
+        /// Signs the Watch in as a client of its own, then hands it the tokens. The phone's own
+        /// sign-in is untouched.
+        func signInWatch(authenticate: Authenticate) async -> Bool {
+            guard let server = preferences.server, let watchLink else { return false }
+            let client = OAuthClient(server: server, clientId: WatchMessages.clientId)
+            let pkce = PKCE.random()
+            let state = PKCE.random().verifier
+            do {
+                let callback = try await authenticate(
+                    client.authorizationURL(pkce: pkce, state: state))
+                let code = try client.code(from: callback, state: state)
+                let tokens = try await client.exchange(code: code, pkce: pkce)
+                try watchLink.send(WatchMessages.SignIn(server: server, tokens: tokens))
+                return true
+            } catch ASWebAuthenticationSessionError.canceledLogin {
+                return false
+            } catch {
+                notice = Self.describe(error)
+                return false
+            }
+        }
+    #endif
 
     func signOut() {
         stopLiveUpdates()
@@ -929,6 +960,9 @@ public final class AppModel {
         preferences.focusActivatedAt = profileId == nil ? nil : Date()
         reload()
         WidgetCenter.shared.reloadAllTimelines()
+        #if os(iOS)
+            watchLink?.updateFocus(profileId)
+        #endif
         if previous.profile != nil, let activatedAt,
             let held = try? store.heldAlarms(by: previous, after: activatedAt)
         {

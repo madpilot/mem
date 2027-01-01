@@ -17,6 +17,10 @@ type NativeClient = {
 
 const MAC: NativeClient = { id: 'mem-macos', redirectUri: REDIRECT };
 const IOS: NativeClient = { id: 'mem-ios', redirectUri: 'au.id.eftos.myles.mem:/oauth/callback' };
+const WATCH: NativeClient = {
+  id: 'mem-watchos',
+  redirectUri: 'au.id.eftos.myles.mem:/oauth/callback',
+};
 
 let database: TestDatabase;
 let server: TestServer;
@@ -177,6 +181,18 @@ describe('the authorization code flow', () => {
 
       expect(`${callback.protocol}${callback.pathname}`).toBe(IOS.redirectUri);
       const result = await exchange(challenge, 'tasks:read tasks:write categories:write', IOS);
+      expect(result.status).toBe(200);
+      expect(result.body.refresh_token).toEqual(expect.any(String));
+    });
+  });
+
+  describe('for the Watch, signed in by the phone', () => {
+    it('issues the Watch its own refresh token', async () => {
+      const challenge = pkce();
+      const callback = await authorize(challenge, 'tasks:read tasks:write categories:write', WATCH);
+
+      expect(`${callback.protocol}${callback.pathname}`).toBe(WATCH.redirectUri);
+      const result = await exchange(challenge, 'tasks:read tasks:write categories:write', WATCH);
       expect(result.status).toBe(200);
       expect(result.body.refresh_token).toEqual(expect.any(String));
     });

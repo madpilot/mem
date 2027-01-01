@@ -45,6 +45,18 @@ export const STATIC_CLIENTS: Array<ClientMetadata> = [
     redirect_uris: ['au.id.eftos.myles.mem:/oauth/callback'],
     token_endpoint_auth_method: 'none',
   },
+  {
+    // The Watch can't run a browser sign-in, so the phone signs in as this client on its behalf
+    // and hands the tokens over. Its own ID gives the Watch its own refresh token, rotated
+    // separately from the phone's, and its own line in the grants list.
+    client_id: 'mem-watchos',
+    client_name: 'mem for Apple Watch',
+    application_type: 'native',
+    grant_types: ['authorization_code', 'refresh_token'],
+    response_types: ['code'],
+    redirect_uris: ['au.id.eftos.myles.mem:/oauth/callback'],
+    token_endpoint_auth_method: 'none',
+  },
 ];
 
 const FIRST_PARTY_IDS = new Set(STATIC_CLIENTS.map((client) => client.client_id));
