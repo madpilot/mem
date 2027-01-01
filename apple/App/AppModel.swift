@@ -304,12 +304,15 @@ final class AppModel {
             categories: outline.map { ParserCategory(id: $0.id, name: $0.category.name) })
     }
 
-    func add(_ text: String) {
+    /// Adds a task from a line of text. `adjust` applies what was picked in quick add's chips,
+    /// over what the parser read.
+    func add(_ text: String, adjust: (TaskDraft) -> TaskDraft = { $0 }) {
         perform {
             if let draft = preview(text) {
-                try store.addTask(draft)
+                try store.addTask(adjust(draft))
             } else {
-                // Without the parser, the server reads the text when it syncs.
+                // Without the parser, the server reads the text when it syncs. Chip choices are
+                // lost then, but the iPhone always bundles the parser.
                 try store.addUnparsedTask(text, enteredAt: Date(), timeZone: .current)
             }
         }
