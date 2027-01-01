@@ -43,9 +43,10 @@ struct TaskRow: View {
         .swipeActions(edge: .trailing) {
             Button("Delete", systemImage: "trash", role: .destructive) { model.delete(task) }
                 .labelStyle(.iconOnly)
+                .tint(.red)
             Button("Schedule", systemImage: "calendar") { scheduling = true }
                 .labelStyle(.iconOnly)
-                .tint(Theme.accent)
+                .tint(.purple)
         }
         .sheet(isPresented: $scheduling) {
             ScheduleSheet(title: "Do Date", date: task.doDate) { date in
