@@ -21,6 +21,12 @@ final class AppModel {
     private(set) var isSyncing = false
     /// Something the user should know about, such as the server being unreachable.
     var notice: String?
+    /// The alarm whose notification asked for a custom snooze time.
+    var customSnooze: CustomSnooze?
+
+    struct CustomSnooze: Identifiable {
+        var id: String
+    }
 
     let store: MemStore
     let parser: TaskParser?
@@ -29,6 +35,7 @@ final class AppModel {
     private var session: AuthSession?
     private var engine: SyncEngine?
     private var server: URL?
+    @ObservationIgnored private var notifications: Notifications?
     private var live: Task<Void, Never>?
 
     init(
@@ -44,7 +51,13 @@ final class AppModel {
             connect(to: server)
             phase = .signedIn
         }
+        if !demo {
+            notifications = Notifications(model: self)
+        }
         reload()
+        if phase == .signedIn {
+            Task { await notifications?.requestAuthorization() }
+        }
     }
 
     static func live() -> AppModel {
@@ -93,6 +106,7 @@ final class AppModel {
             reload()
             await sync()
             startLiveUpdates()
+            await notifications?.requestAuthorization()
             if let pushToken {
                 await registerForPushes(token: pushToken)
             }
@@ -105,6 +119,7 @@ final class AppModel {
 
     func signOut() {
         stopLiveUpdates()
+        notifications?.schedule([])
         unregisterForPushes()
         try? tokens.clear()
         session = nil
@@ -221,9 +236,28 @@ final class AppModel {
         do {
             today = try store.today()
             outline = Today.outline(try store.categories())
+            let alarms = phase == .signedIn ? try store.upcomingAlarms() : []
+            notifications?.schedule(alarms)
         } catch {
             notice = Self.describe(error)
         }
+    }
+
+    // MARK: Alarms
+
+    /// Runs what the user chose on an alarm's notification.
+    func handleAlarmAction(_ action: String, alarmId: String, taskId: String) {
+        if action == Notifications.doneAction {
+            perform { try store.complete(taskId: taskId) }
+        } else if action == Notifications.customSnoozeAction {
+            customSnooze = CustomSnooze(id: alarmId)
+        } else if let option = SnoozeOption(rawValue: action) {
+            snooze(alarmId: alarmId, until: option.until(now: Date(), timeZone: .current))
+        }
+    }
+
+    func snooze(alarmId: String, until date: Date) {
+        perform { try store.snooze(alarmId: alarmId, until: date) }
     }
 
     // MARK: Tasks

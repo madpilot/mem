@@ -52,6 +52,21 @@ syncs, so every device reschedules or cancels to match.
 The options are 5 minutes, 15 minutes, 1 hour, tomorrow morning (09:00 local) and a custom time.
 The iPhone offers them as notification actions, and the custom time opens the app.
 
+A snooze only delays an alarm: it fires at the later of its own time and `snoozed_until`, so a
+snooze left over from before the alarm's time is ignored.
+
+## Scheduling on iPhone
+
+- After every sync or local write, the app works out each time-based alarm's next firing on open
+  tasks and replaces its pending notifications with the soonest 64, the most iOS keeps.
+- Absolute alarms fire at their wall-clock time in the phone's current time zone, or at their
+  instant.
+- Notifications offer Mark as Done alongside the snooze options. Both run in the background and
+  sync straight away.
+- Until AlarmKit schedules them (phase 3), priority alarms are time-sensitive notifications, which
+  get past notification summaries and Focus modes that allow them. They don't sound in silent
+  mode.
+
 ## Location reminders
 
 - You define named **places**, each an address with a radius. Places sync.

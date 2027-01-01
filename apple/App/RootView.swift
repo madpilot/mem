@@ -55,6 +55,9 @@ private struct SignedInView: View {
         .sheet(isPresented: $adding) {
             AddTaskView()
         }
+        .sheet(item: Bindable(model).customSnooze) { snooze in
+            SnoozeView(alarmId: snooze.id)
+        }
     }
 }
 
@@ -73,5 +76,35 @@ struct NoticeBanner: View {
         .padding(12)
         .background(.thinMaterial, in: .rect(cornerRadius: 12))
         .padding(.horizontal)
+    }
+}
+
+/// Picks a time to snooze an alarm until, for the notification's "Snooze Until…" action.
+struct SnoozeView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let alarmId: String
+    @State private var until = Date().addingTimeInterval(60 * 60)
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                DatePicker("Remind me at", selection: $until, in: Date()...)
+                    .datePickerStyle(.graphical)
+            }
+            .navigationTitle("Snooze")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", role: .cancel) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Snooze", role: .confirm) {
+                        model.snooze(alarmId: alarmId, until: until)
+                        dismiss()
+                    }
+                }
+            }
+        }
     }
 }

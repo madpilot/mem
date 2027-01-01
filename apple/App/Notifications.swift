@@ -1,0 +1,99 @@
+import MemKit
+import UserNotifications
+
+/// Keeps the pending local notifications in step with the synced alarms, and handles the actions
+/// on them.
+@MainActor
+final class Notifications: NSObject, UNUserNotificationCenterDelegate {
+    static let category = "alarm"
+    static let doneAction = "done"
+    static let customSnoozeAction = "snooze.custom"
+
+    private let center = UNUserNotificationCenter.current()
+    private weak var model: AppModel?
+    /// What was scheduled last, so an unchanged schedule doesn't touch the notification center.
+    private var scheduled: [String] = []
+
+    init(model: AppModel) {
+        self.model = model
+        super.init()
+        center.delegate = self
+        center.setNotificationCategories([Self.alarmCategory()])
+    }
+
+    func requestAuthorization() async {
+        _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
+    }
+
+    /// Replaces the pending alarm notifications with `alarms`.
+    ///
+    /// Synchronous on purpose: awaiting each add would let a later reload's schedule interleave
+    /// with this one, and an older schedule could land last.
+    func schedule(_ alarms: [ScheduledAlarm]) {
+        let ids = alarms.map(\.id)
+        guard ids != scheduled else { return }
+        scheduled = ids
+        // Every alarm is rescheduled, not just the changed ones: there are at most 64, and
+        // working out a diff against the pending list costs more than it saves.
+        center.removeAllPendingNotificationRequests()
+        for alarm in alarms {
+            center.add(Self.request(for: alarm))
+        }
+    }
+
+    static func request(for alarm: ScheduledAlarm) -> UNNotificationRequest {
+        let content = UNMutableNotificationContent()
+        content.title = alarm.task.title
+        if let notes = alarm.task.notes, !notes.isEmpty {
+            content.body = notes
+        }
+        content.sound = .default
+        content.categoryIdentifier = category
+        content.userInfo = ["alarmId": alarm.alarmId, "taskId": alarm.task.id]
+        // Until AlarmKit takes them over, priority alarms at least get past notification summaries
+        // and most Focus modes.
+        content.interruptionLevel = alarm.isPriority ? .timeSensitive : .active
+        let components = Calendar.current.dateComponents(
+            [.year, .month, .day, .hour, .minute, .second], from: alarm.fireDate)
+        return UNNotificationRequest(
+            identifier: alarm.id, content: content,
+            trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))
+    }
+
+    private static func alarmCategory() -> UNNotificationCategory {
+        let snoozes: [(SnoozeOption, String)] = [
+            (.fiveMinutes, "Snooze 5 Minutes"), (.fifteenMinutes, "Snooze 15 Minutes"),
+            (.oneHour, "Snooze 1 Hour"), (.tomorrowMorning, "Snooze Until Tomorrow Morning"),
+        ]
+        let actions =
+            [UNNotificationAction(identifier: doneAction, title: "Mark as Done")]
+            + snoozes.map { UNNotificationAction(identifier: $0.rawValue, title: $1) }
+            + [
+                UNNotificationAction(
+                    identifier: customSnoozeAction, title: "Snooze Until…", options: .foreground)
+            ]
+        return UNNotificationCategory(identifier: category, actions: actions, intentIdentifiers: [])
+    }
+
+    // MARK: UNUserNotificationCenterDelegate
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .sound, .list]
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+    ) async {
+        let info = response.notification.request.content.userInfo
+        guard let alarmId = info["alarmId"] as? String, let taskId = info["taskId"] as? String
+        else { return }
+        let action = response.actionIdentifier
+        await MainActor.run {
+            model?.handleAlarmAction(action, alarmId: alarmId, taskId: taskId)
+        }
+        // A background action gets a few seconds to run; sync now so the other devices hear.
+        await model?.sync()
+    }
+}
