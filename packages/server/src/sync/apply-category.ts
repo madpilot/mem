@@ -5,6 +5,7 @@ import { badRequest } from '../api/problem.js';
 import type { CategoriesTable, Database } from '../db/schema.js';
 import { idTaken, toDate } from './context.js';
 import type { PushContext, Schemas } from './context.js';
+import { emptyCategory, liveAncestor } from './category-delete.js';
 import { stampFields } from './field-clocks.js';
 import { merge } from './merge.js';
 import type { CategoryRow } from './rows.js';
@@ -102,8 +103,9 @@ type ParentChoice = {
   overridden: boolean;
 };
 
-// A parent deleted on another device moves the category to the top level. A move that would
-// make a cycle is refused, leaving the category where it was: the earlier move already won.
+// A parent deleted on another device moves the category to that parent's nearest live ancestor,
+// where the parent's own children went. A move that would make a cycle is refused, leaving the
+// category where it was: the earlier move already won.
 const chooseParent = async (
   trx: Transaction<Database>,
   userId: string,
@@ -122,35 +124,12 @@ const chooseParent = async (
     throw badRequest('parentId is not a category.');
   }
   if (parent.deletedAt !== null) {
-    return { parentId: null, overridden: true };
+    return { parentId: await liveAncestor(trx, userId, parentId), overridden: true };
   }
   if (await isWithin(trx, userId, parentId, id)) {
     return { parentId: undefined, overridden: true };
   }
   return { parentId, overridden: false };
-};
-
-const blocksDelete = async (
-  trx: Transaction<Database>,
-  userId: string,
-  id: string,
-): Promise<boolean> => {
-  const child = await trx
-    .selectFrom('categories')
-    .select('id')
-    .where('userId', '=', userId)
-    .where('parentId', '=', id)
-    .where('deletedAt', 'is', null)
-    .executeTakeFirst();
-  const openTask = await trx
-    .selectFrom('tasks')
-    .select('id')
-    .where('userId', '=', userId)
-    .where('categoryId', '=', id)
-    .where('deletedAt', 'is', null)
-    .where('completedAt', 'is', null)
-    .executeTakeFirst();
-  return child !== undefined || openTask !== undefined;
 };
 
 const create = async (ctx: PushContext, op: Operation): Promise<void> => {
@@ -226,10 +205,18 @@ const update = async (ctx: PushContext, op: Operation, current: CategoryRow): Pr
     changes.position = fields.position;
   }
   if (accepted.has('deletedAt') && fields.deletedAt !== undefined && fields.deletedAt !== null) {
-    // Matches the REST rule until issue #1 decides what deleting a non-empty category does.
-    if (current.isInbox || (await blocksDelete(trx, userId, current.id))) {
+    if (current.isInbox) {
       restamped.push('deletedAt');
     } else {
+      // The parent the contents move to is the one after this push's own move, if it has one.
+      const parentId = changes.parentId === undefined ? current.parentId : changes.parentId;
+      const moved = await emptyCategory(trx, ctx.hlc, userId, { id: current.id, parentId });
+      for (const id of moved.categories) {
+        ctx.touched.categories.add(id);
+      }
+      for (const id of moved.tasks) {
+        ctx.touched.tasks.add(id);
+      }
       changes.deletedAt = new Date(fields.deletedAt);
     }
   }

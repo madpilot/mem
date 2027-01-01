@@ -137,8 +137,9 @@ paths:
       operationId: deleteCategory
       summary: Delete a category
       description: |
-        Returns `409` for the Inbox, and for a category that still has open tasks or child
-        categories. What deleting a non-empty category should do is decided in issue #1.
+        Moves the category's tasks, open and completed, to its parent category, or to the Inbox
+        for a top-level category, and moves its child categories up one level. Returns `409` for
+        the Inbox.
       security:
         - oauth2: [categories:write]
         - session: []

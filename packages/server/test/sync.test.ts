@@ -304,7 +304,17 @@ describe('POST /v1/changes', () => {
       expect((row?.fieldClocks.parentId ?? '') > sent).toBe(true);
     });
 
-    it('moves a category to the top level when its parent was deleted', async () => {
+    it('moves a category up to the nearest live ancestor when its parent was deleted', async () => {
+      const grandparent = await newCategory();
+      const parent = await newCategory({ parentId: grandparent });
+      await pushed(operation('category', parent, deletion()));
+
+      const row = await rowOf('category', randomUUID(), { name: uniqueName(), parentId: parent });
+
+      expect(row).toMatchObject({ parentId: grandparent });
+    });
+
+    it('moves a top-level category to the top level when its parent was deleted', async () => {
       const parent = await newCategory();
       await pushed(operation('category', parent, deletion()));
 
@@ -313,13 +323,18 @@ describe('POST /v1/changes', () => {
       expect(row).toMatchObject({ parentId: null });
     });
 
-    it('refuses to delete a category with open tasks', async () => {
-      const categoryId = await newCategory();
-      await newTask({ categoryId });
+    it('deletes a category with tasks and children, and sends where they went', async () => {
+      const parent = await newCategory();
+      const categoryId = await newCategory({ parentId: parent });
+      const child = await newCategory({ parentId: categoryId });
+      const task = await newTask({ categoryId });
 
-      const row = await rowOf('category', categoryId, deletion());
+      const changes = await pushed(operation('category', categoryId, deletion()));
 
-      expect(row?.deletedAt).toBeNull();
+      const rowFor = (id: string) => changes.find((change) => change.row.id === id)?.row;
+      expect(rowFor(categoryId)?.deletedAt).not.toBeNull();
+      expect(rowFor(child)).toMatchObject({ parentId: parent });
+      expect(rowFor(task)).toMatchObject({ categoryId: parent });
     });
 
     it('keeps the Inbox', async () => {
@@ -338,13 +353,23 @@ describe('POST /v1/changes', () => {
   });
 
   describe('tasks', () => {
-    it('moves a task written into a deleted category to the Inbox', async () => {
+    it('moves a task written into a deleted top-level category to the Inbox', async () => {
       const categoryId = await newCategory();
       await pushed(operation('category', categoryId, deletion()));
 
       const row = await rowOf('task', randomUUID(), { title: 'Orphan', categoryId });
 
       expect(row).toMatchObject({ categoryId: await inboxId() });
+    });
+
+    it("moves a task written into a deleted child category to that category's parent", async () => {
+      const parent = await newCategory();
+      const categoryId = await newCategory({ parentId: parent });
+      await pushed(operation('category', categoryId, deletion()));
+
+      const row = await rowOf('task', randomUUID(), { title: 'Orphan', categoryId });
+
+      expect(row).toMatchObject({ categoryId: parent });
     });
 
     it('parses raw input captured where the parser could not run', async () => {

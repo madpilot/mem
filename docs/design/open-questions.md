@@ -1,12 +1,15 @@
 # Open questions
 
+## Decided
+
+- **Deleting a category that has tasks or children** ([#1](https://github.com/madpilot/mem/issues/1)). Its tasks, open and completed, move to its
+  parent category, or to the Inbox for a top-level category, and its child categories move up one
+  level. The Inbox can't be deleted. See [the domain rules](domain.md#categories).
+
 ## Still to decide
 
 These weren't settled during the design interview. Each has a recommendation.
 
-1. **Deleting a category that has tasks or children** ([#1](https://github.com/madpilot/mem/issues/1)). Recommendation: move its open tasks to the
-   parent category (or to the Inbox for a top-level category), and move its child categories up one
-   level. Completed tasks move with the open ones. Refuse to delete the Inbox.
 2. **Undoing a delete** ([#2](https://github.com/madpilot/mem/issues/2)). Tombstones last 30 days, so restoring is possible. Recommendation: offer
    "Undo" for a few seconds after a delete in every UI, and don't build a Trash view in v1.
 3. **What happens to alarms when their task is completed** ([#3](https://github.com/madpilot/mem/issues/3)). Recommendation: completing a task
