@@ -29,6 +29,8 @@ export type AuditEvent = RequestOrigin & {
   userId: string | null;
   clientId: string | null;
   details?: Record<string, unknown>;
+  /** When it happened. Defaults to the database's clock. */
+  at?: Date;
 };
 
 export const recordAuditEvent = async (db: Kysely<Database>, event: AuditEvent): Promise<void> => {
@@ -41,6 +43,7 @@ export const recordAuditEvent = async (db: Kysely<Database>, event: AuditEvent):
       ip: event.ip,
       userAgent: event.userAgent,
       details: JSON.stringify(event.details ?? {}),
+      ...(event.at === undefined ? {} : { createdAt: event.at }),
     })
     .execute();
 };

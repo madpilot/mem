@@ -9,16 +9,34 @@ import type { Database } from './db/schema.js';
 import { registerInteractions } from './auth/interactions.js';
 import { PASSKEYS_JS } from './auth/passkeys-script.js';
 import { Passkeys, relyingParty } from './auth/passkeys.js';
+import { clientNetwork } from './auth/network.js';
+import { RequestLimiter } from './auth/request-limiter.js';
+import { LoginThrottle } from './auth/throttle.js';
+import type { LockoutLimits } from './auth/throttle.js';
 import type { Clock } from './auth/interactions.js';
 import { apiResource, createProvider, PROVIDER_PATH_PREFIX } from './auth/provider.js';
 import { API_SCOPES } from './auth/scopes.js';
 import { AUTH_CSS } from './auth/views.js';
+
+export type RateLimits = LockoutLimits & {
+  /** Requests each address may make to the OAuth and sign-in endpoints in a minute. */
+  authRequestsPerMinute: number;
+};
+
+export const DEFAULT_RATE_LIMITS: RateLimits = {
+  // A sign-in takes about eight requests, and the CLI polls the token endpoint every 5 seconds.
+  authRequestsPerMinute: 60,
+  failuresBeforeLockout: 5,
+  firstLockoutSeconds: 60,
+  maxLockoutSeconds: 60 * 60,
+};
 
 export type AppDependencies = {
   db: Kysely<Database>;
   config: ServerConfig;
   clock?: Clock;
   logger?: boolean;
+  limits?: RateLimits;
 };
 
 export type App = {
@@ -45,15 +63,46 @@ const OPENID_CONFIGURATION = '/.well-known/openid-configuration';
 const AUTHORIZATION_SERVER_METADATA = '/.well-known/oauth-authorization-server';
 
 /** Builds the HTTP server: OAuth, sign-in pages and metadata. */
+const decodedPath = (url: string): string => {
+  try {
+    return decodeURIComponent(url);
+  } catch {
+    // The router refuses a malformed path too, so it reaches no handler either way.
+    return url;
+  }
+};
+
 export const buildApp = async ({
   db,
   config,
   clock = () => new Date(),
   logger = false,
+  limits = DEFAULT_RATE_LIMITS,
 }: AppDependencies): Promise<App> => {
   // What Fastify does with a hop count, which its types don't accept: trust the nearest n hops.
   const trustProxy = (_address: string, hop: number) => hop < config.trustProxy;
   const app = Fastify({ trustProxy, logger });
+
+  // Added before middie, whose hook hands /oauth/ requests to oidc-provider and never returns them.
+  const limiter = new RequestLimiter(limits.authRequestsPerMinute, clock);
+  app.addHook('onRequest', async (request, reply) => {
+    // Decoded first: the router decodes the path, so /%69nteraction/... reaches the sign-in routes.
+    // routeOptions can't stand in, because middie's /oauth/ paths have no route.
+    const path = decodedPath(request.url);
+    if (!path.startsWith(PROVIDER_PATH_PREFIX) && !path.startsWith('/interaction/')) {
+      return;
+    }
+    const wait = limiter.hit(clientNetwork(request.ip));
+    if (wait > 0) {
+      request.log.warn({ ip: request.ip }, 'auth request rate limit reached');
+      return reply
+        .code(429)
+        .header('Retry-After', String(wait))
+        .type('text/plain; charset=utf-8')
+        .send('Too many requests. Try again in a minute.');
+    }
+  });
+
   await app.register(middie);
   await app.register(formbody);
 
@@ -115,6 +164,7 @@ export const buildApp = async ({
     provider,
     totpKey: config.totpKey,
     passkeys: new Passkeys(db, relyingParty(config.publicUrl)),
+    throttle: new LoginThrottle(db, limits),
     clock,
     origin: config.publicUrl.origin,
   });

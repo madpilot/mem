@@ -1,7 +1,4 @@
-import type {
-  PublicKeyCredentialCreationOptionsJSON,
-  PublicKeyCredentialRequestOptionsJSON,
-} from '@simplewebauthn/server';
+import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AuditEventType, LoginMethod } from '../src/auth/audit.js';
 import { Passkeys, relyingParty } from '../src/auth/passkeys.js';
@@ -10,7 +7,7 @@ import { startDatabase } from './support/postgres.js';
 import type { TestDatabase } from './support/postgres.js';
 import { ORIGIN, OWNER_PASSWORD, startServer } from './support/server.js';
 import type { TestServer } from './support/server.js';
-import { FakeAuthenticator } from './support/webauthn.js';
+import { enrolmentOptions, FakeAuthenticator } from './support/webauthn.js';
 
 const RP_ID = 'localhost';
 
@@ -48,24 +45,6 @@ const passwordSignIn = (session: Browser, interaction: string) =>
     password: OWNER_PASSWORD,
     code: server.nextTotpCode(),
   });
-
-const isCreationOptions = (value: unknown): value is PublicKeyCredentialCreationOptionsJSON =>
-  typeof value === 'object' &&
-  value !== null &&
-  'challenge' in value &&
-  typeof value.challenge === 'string';
-
-/** Reads the registration options the enrolment page hands to the browser script. */
-const enrolmentOptions = (html: string): PublicKeyCredentialCreationOptionsJSON => {
-  const match = /data-options="([^"]+)"/.exec(html);
-  const parsed: unknown = JSON.parse(
-    (match?.[1] ?? 'null').replaceAll('&quot;', '"').replaceAll('&amp;', '&'),
-  );
-  if (!isCreationOptions(parsed)) {
-    throw new Error(`No passkey enrolment in: ${html}`);
-  }
-  return parsed;
-};
 
 const signInOptions = async (session: Browser, interaction: string) =>
   (

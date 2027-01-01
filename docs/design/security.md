@@ -131,8 +131,30 @@ anyone can register a client, and the rules below limit what one can do:
 ## API
 
 - Every request body is validated against the OpenAPI schema, and unknown fields are rejected.
-- Auth endpoints are rate limited per IP and per account, with exponential backoff and a temporary
-  lockout after repeated failures.
+- Auth endpoints are rate limited per client network and per account, with exponential backoff and
+  a temporary lockout after repeated failures:
+  - A client network is an IPv4 address, or an IPv6 /64, because anyone given a /64 can use every
+    address in it. An IPv4-mapped IPv6 address counts as its IPv4 address.
+  - Each client network may make 60 requests a minute to `/oauth/*` and `/interaction/*`. The path
+    is decoded before it's matched, as the router does. The count is kept in memory, for at most
+    10,000 networks at once.
+  - After 5 failed sign-ins in a row, sign-in locks for a minute. Each further failure doubles the
+    lockout, up to an hour. A successful sign-in resets the count, and failures older than a day are
+    forgotten.
+  - Failures are counted from `audit_events`, through an index on the client network, so a
+    restart doesn't reset a lockout. An attempt made while locked isn't checked or counted, so it
+    can't extend the lockout.
+  - Sign-in attempts run one at a time: check the lockout, verify, record. Otherwise a burst sent
+    at the same moment would all pass the check before the first failure was recorded.
+  - Every failure counts against the client network. Only a wrong TOTP or recovery code after the
+    right password counts against the account, so a stranger guessing passwords can't lock the
+    owner out. Which factor failed is recorded in the audit log but never shown. Passkey sign-in
+    is never locked for the account.
+  - Behind a reverse proxy, set `MEM_TRUST_PROXY` to the number of proxies in front of the server:
+    1 behind `nginx-proxy`. The server then takes the client address that many hops from the right
+    of `X-Forwarded-For`. Entries further left are the client's own, and it can forge them. Left
+    at 0 behind a proxy, every request shares the proxy's address, and one attacker locks everyone
+    out.
 - Other endpoints have a per-grant rate limit.
 - Error responses don't reveal whether an account, client or ID exists.
 
@@ -170,7 +192,7 @@ Postgres runs on a separate host, so the connection crosses a network.
 ## Deployment
 
 - Docker image behind `nginx-proxy`, which terminates TLS.
-- The server trusts `X-Forwarded-*` headers only from the proxy's network.
+- The server trusts as many `X-Forwarded-For` hops as `MEM_TRUST_PROXY` says, and no more.
 - The container runs as a non-root user with a read-only root filesystem. Writable scratch space is
   a `tmpfs`.
 - Secrets come from Docker secrets: the database credentials, the cookie and token signing keys,

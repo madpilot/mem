@@ -1,7 +1,7 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import type { JWK } from 'oidc-provider';
-import { buildApp } from '../../src/app.js';
-import type { App } from '../../src/app.js';
+import { buildApp, DEFAULT_RATE_LIMITS } from '../../src/app.js';
+import type { App, RateLimits } from '../../src/app.js';
 import { bootstrapOwner } from '../../src/auth/owner.js';
 import { generateTotpSecret, totpFor } from '../../src/auth/totp.js';
 import type { ServerConfig } from '../../src/config.js';
@@ -36,7 +36,10 @@ const signingKey = (): JWK => {
   return { ...privateKey.export({ format: 'jwk' }), kid: 'test', use: 'sig', alg: 'RS256' };
 };
 
-export const startServer = async (database: TestDatabase): Promise<TestServer> => {
+export const startServer = async (
+  database: TestDatabase,
+  limits: RateLimits = DEFAULT_RATE_LIMITS,
+): Promise<TestServer> => {
   const config: ServerConfig = {
     publicUrl: new URL(ORIGIN),
     host: '127.0.0.1',
@@ -63,7 +66,7 @@ export const startServer = async (database: TestDatabase): Promise<TestServer> =
   });
 
   const clock = new FakeClock();
-  const app = await buildApp({ db: database.app, config, clock: clock.now });
+  const app = await buildApp({ db: database.app, config, clock: clock.now, limits });
   const totp = totpFor(totpSecret, 'Owner');
 
   return {
