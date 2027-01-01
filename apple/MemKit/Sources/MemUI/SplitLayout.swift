@@ -89,6 +89,13 @@ struct SplitLayout: View {
         // A click on a row, or an arrow key, leaves the keys with the list, not a text field.
         .onChange(of: model.editing?.id) { isListFocused = true }
         .onChange(of: model.selection) { isListFocused = true }
+        // A click in the sidebar leaves the keys there, where the list's shortcuts don't reach,
+        // and its type-to-select would take G then I as a jump to Inbox. The focus state still
+        // reads true, so it's cleared first, or setting it would change nothing.
+        .onChange(of: model.sidebarItem) {
+            isListFocused = false
+            Task { isListFocused = true }
+        }
         .onChange(of: model.addingInList) { _, adding in isListFocused = !adding }
         .confirmationDialog(
             deleteTitle, isPresented: Bindable(model).confirmingDelete, titleVisibility: .visible
@@ -139,27 +146,24 @@ struct SplitLayout: View {
                 Label("Upcoming", systemImage: "calendar")
                     .tag(SidebarItem.upcoming)
             }
-            Section(isExpanded: $showsCategories) {
-                CategoryRows(isCompact: true) { SidebarItem.category($0) }
+            // Shown and hidden by hand, not with Section(isExpanded:), whose chevron is smaller,
+            // greyer and further right than the categories' own.
+            Section {
+                if showsCategories {
+                    CategoryRows(isCompact: true) { SidebarItem.category($0) }
+                }
             } header: {
-                HStack {
-                    Text("My Categories")
-                    Spacer()
-                    Button("Add Category", systemImage: "plus") {
-                        model.categoryDraft = CategoryDraft(parentId: nil)
-                    }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    #if os(macOS)
-                        // A Mac sidebar header runs past its rows' trailing inset, so without
-                        // this the button sits beyond the counts and chevrons below it.
-                        .padding(.trailing, 12)
-                    #endif
+                SidebarSectionHeader(title: "My Categories", isExpanded: $showsCategories) {
+                    model.categoryDraft = CategoryDraft(parentId: nil)
                 }
             }
             if !model.archivedCategories.isEmpty {
-                Section("Archived", isExpanded: $showsArchived) {
-                    ArchivedCategoryRows(isCompact: true) { SidebarItem.category($0) }
+                Section {
+                    if showsArchived {
+                        ArchivedCategoryRows(isCompact: true) { SidebarItem.category($0) }
+                    }
+                } header: {
+                    SidebarSectionHeader(title: "Archived", isExpanded: $showsArchived)
                 }
             }
         }
@@ -342,6 +346,36 @@ struct SplitLayout: View {
     /// The calendar icon with today's date on it, as on the Calendar app's icon.
     private var todayIcon: String {
         "\(Calendar.current.component(.day, from: Date())).calendar"
+    }
+}
+
+/// A sidebar section's title, with the chevron that hides its rows and, where there is one, a
+/// button to add to it, which a Mac shows only under the pointer, to keep the sidebar quiet.
+private struct SidebarSectionHeader: View {
+    let title: String
+    @Binding var isExpanded: Bool
+    var onAdd: (() -> Void)? = nil
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+            Spacer()
+            if let onAdd {
+                Button("Add Category", systemImage: "plus", action: onAdd)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+            }
+            DisclosureChevron(
+                isCollapsed: !isExpanded, label: isExpanded ? "Hide \(title)" : "Show \(title)"
+            ) {
+                withAnimation { isExpanded.toggle() }
+            }
+        }
+        #if os(macOS)
+            // A Mac sidebar header runs past its rows' trailing inset, so without this the
+            // buttons sit beyond the counts and chevrons below them.
+            .padding(.trailing, 14)
+        #endif
     }
 }
 

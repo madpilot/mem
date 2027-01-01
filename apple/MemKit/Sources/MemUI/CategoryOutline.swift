@@ -1,6 +1,8 @@
 import MemKit
 import SwiftUI
 
+private let collapsedKey = "collapsedCategories"
+
 /// The category tree's rows, below the Inbox: collapsible, reordered and re-parented by dragging,
 /// with swipe and context menu actions. Browse and the sidebar both list them, each linking a
 /// row to its own navigation value.
@@ -10,7 +12,9 @@ struct CategoryRows<VALUE: Hashable>: View {
     let value: (String) -> VALUE
     @State private var drag: CategoryDrag?
     @State private var rowHeight: CGFloat = 48
-    @AppStorage("collapsedCategories") private var collapsedIds = ""
+    @AppStorage(collapsedKey) private var storedCollapsedIds = ""
+    // Writing to AppStorage drops the animation, so the rows collapse from a copy in State.
+    @State private var collapsedIds = UserDefaults.standard.string(forKey: collapsedKey) ?? ""
 
     var body: some View {
         let counts = model.counts
@@ -90,6 +94,7 @@ struct CategoryRows<VALUE: Hashable>: View {
             // Last, so a sidebar's selection sees it; a wrapping modifier after it hides it.
             .tag(value(row.id))
         }
+        .onChange(of: collapsedIds) { storedCollapsedIds = collapsedIds }
     }
 
     private var indent: CGFloat {
@@ -234,6 +239,33 @@ private struct CategoryPrompts: ViewModifier {
     }
 }
 
+/// The chevron that hides a category's sub-categories, and a sidebar section's rows, so the two
+/// look the same.
+struct DisclosureChevron: View {
+    let isCollapsed: Bool
+    /// Sized for a sidebar, whose rows are smaller than a full-width list's.
+    var isCompact = true
+    let label: String
+    let action: () -> Void
+
+    #if os(macOS)
+        // A Mac sidebar scales text styles in its rows but not in its section headers, so a
+        // text style would draw the headers' chevrons larger than the rows'.
+        private static let compactFont = Font.system(size: 10, weight: .semibold)
+    #else
+        private static let compactFont = Font.caption.weight(.semibold)
+    #endif
+
+    var body: some View {
+        Button(label, systemImage: "chevron.down", action: action)
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .tint(.primary)
+            .font(isCompact ? Self.compactFont : .body)
+            .rotationEffect(.degrees(isCollapsed ? -90 : 0))
+    }
+}
+
 /// One category in the outline: its name, open task count and, for a parent, a chevron to hide
 /// its sub-categories.
 private struct CategoryRow<VALUE: Hashable>: View {
@@ -272,15 +304,10 @@ private struct CategoryRow<VALUE: Hashable>: View {
                     .font(isCompact ? .callout : .body)
             }
             if isParent {
-                Button(
-                    isCollapsed ? "Show Sub-categories" : "Hide Sub-categories",
-                    systemImage: "chevron.down", action: toggle
-                )
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .tint(.primary)
-                .font(isCompact ? .caption.weight(.semibold) : .body)
-                .rotationEffect(.degrees(isCollapsed ? -90 : 0))
+                DisclosureChevron(
+                    isCollapsed: isCollapsed, isCompact: isCompact,
+                    label: isCollapsed ? "Show Sub-categories" : "Hide Sub-categories",
+                    action: toggle)
             }
         }
         .padding(
