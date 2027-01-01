@@ -5,11 +5,13 @@ struct InboxView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let subtitle = TaskCount.describe(model.inbox.count)
         List {
+            PageTitle(title: "Inbox", subtitle: subtitle)
             NestedTaskRows(rows: model.inbox, showsNotes: true)
             AddTaskRow(preset: AddPreset())
         }
-        .listStyle(.plain)
+        .taskListStyle()
         .overlay {
             if model.inbox.isEmpty {
                 ContentUnavailableView(
@@ -19,8 +21,7 @@ struct InboxView: View {
         }
         .refreshable { await model.sync() }
         .selectionMode(taskIds: model.inbox.map(\.id))
-        .navigationTitle("Inbox")
-        .navigationSubtitle(TaskCount.describe(model.inbox.count))
+        .pageTitle("Inbox", subtitle: subtitle)
     }
 }
 

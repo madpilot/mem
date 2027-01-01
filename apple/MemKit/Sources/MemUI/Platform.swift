@@ -140,6 +140,27 @@ extension View {
         #endif
     }
 
+    /// A list of tasks. A Mac's plain list floats its section headers on a grey band; the inset
+    /// style leaves them as text above their rows, as the iPad draws them.
+    func taskListStyle() -> some View {
+        #if os(macOS)
+            listStyle(.inset)
+        #else
+            listStyle(.plain)
+        #endif
+    }
+
+    /// A page's title and task count. The iPad shows them as a large title above the list. The
+    /// Mac has no large titles, so a PageTitle row at the top of the list shows them there, and
+    /// the small title comes out of the toolbar.
+    func pageTitle(_ title: String, subtitle: String) -> some View {
+        #if os(macOS)
+            navigationTitle(title).toolbar(removing: .title)
+        #else
+            navigationTitle(title).navigationSubtitle(subtitle)
+        #endif
+    }
+
     /// A field for a web address: no capitals, and the URL keyboard where there is one.
     func urlEntry() -> some View {
         #if os(iOS)
@@ -194,3 +215,26 @@ extension ListSelection.Click {
         }
     }
 #endif
+
+/// The first row of a Mac list: the page's title and task count, standing in for the iPad's
+/// large title, which scrolls away with the list in the same way.
+struct PageTitle: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        #if os(macOS)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.largeTitle.bold())
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.bottom, 6)
+            .listRowSeparator(.hidden)
+        #else
+            EmptyView()
+        #endif
+    }
+}
