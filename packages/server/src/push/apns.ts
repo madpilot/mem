@@ -2,7 +2,7 @@ import { sign } from 'node:crypto';
 import type { KeyObject } from 'node:crypto';
 import http2 from 'node:http2';
 import type { ClientHttp2Session } from 'node:http2';
-import { ApnsEnvironment } from '../db/schema.js';
+import { ApnsEnvironment, DevicePlatform } from '../db/schema.js';
 import type { Clock } from '../auth/interactions.js';
 
 /** The credentials for APNs token-based authentication. */
@@ -11,7 +11,7 @@ export type ApnsCredentials = {
   key: KeyObject;
   keyId: string;
   teamId: string;
-  /** The app's bundle ID. */
+  /** The iPhone app's bundle ID. The Watch app's is this with `.watchkitapp` appended. */
   topic: string;
 };
 
@@ -24,7 +24,11 @@ export type ApnsResult = {
 
 /** Sends a background notification to one device token. */
 export type ApnsTransport = {
-  sendBackground(environment: ApnsEnvironment, token: string): Promise<ApnsResult>;
+  sendBackground(
+    environment: ApnsEnvironment,
+    platform: DevicePlatform,
+    token: string,
+  ): Promise<ApnsResult>;
   close(): void;
 };
 
@@ -69,7 +73,11 @@ export class Http2ApnsTransport implements ApnsTransport {
     private readonly origins: Record<ApnsEnvironment, string> = APNS_ORIGINS,
   ) {}
 
-  async sendBackground(environment: ApnsEnvironment, token: string): Promise<ApnsResult> {
+  async sendBackground(
+    environment: ApnsEnvironment,
+    platform: DevicePlatform,
+    token: string,
+  ): Promise<ApnsResult> {
     const session = this.session(environment);
     const request = session.request({
       ':method': 'POST',
@@ -78,7 +86,7 @@ export class Http2ApnsTransport implements ApnsTransport {
       'apns-push-type': 'background',
       // Background pushes must use priority 5; APNs rejects 10 for them.
       'apns-priority': '5',
-      'apns-topic': this.credentials.topic,
+      'apns-topic': this.topic(platform),
       // A newer push replaces one still waiting on a device that's offline: it only says
       // "something changed", so one is as good as many.
       'apns-collapse-id': 'sync',
@@ -128,6 +136,17 @@ export class Http2ApnsTransport implements ApnsTransport {
     session.unref();
     this.sessions.set(environment, session);
     return session;
+  }
+
+  // APNs only delivers to a token under the bundle ID of the app that registered it, and the Watch
+  // app is a bundle of its own.
+  private topic(platform: DevicePlatform): string {
+    switch (platform) {
+      case DevicePlatform.Ios:
+        return this.credentials.topic;
+      case DevicePlatform.Watchos:
+        return `${this.credentials.topic}.watchkitapp`;
+    }
   }
 
   private currentToken(): string {

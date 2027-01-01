@@ -109,6 +109,11 @@ struct FakeDevice {
     let store: MemStore
     let engine: SyncEngine
 
+    init(store: MemStore, engine: SyncEngine) {
+        self.store = store
+        self.engine = engine
+    }
+
     init(node: String, server: FakeSyncServer, clock: FakeClock, batchSize: Int = 100) throws {
         store = try MemStore.inMemory(clock: HybridClock(nodeId: node, now: clock.now))
         engine = SyncEngine(store: store, transport: server, batchSize: batchSize)

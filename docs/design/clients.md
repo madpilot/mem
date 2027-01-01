@@ -116,15 +116,18 @@ on top of the web app, and online-only. Linux uses the web app instead.
 ## watchOS
 
 - SwiftUI, targeting watchOS 26.
-- Has its own store, and syncs directly with the server. Falls back to relaying through the phone
-  over WatchConnectivity when it has no network.
+- Has its own store, in the Watch's App Group container so its complications can read it, and syncs
+  directly with the server. Falls back to relaying through the phone over WatchConnectivity when
+  it has no network and the phone is reachable.
 - Never signs in itself. From Settings > Sign In on Apple Watch, the phone signs in a second time as
   the `mem-watchos` client and sends the tokens over WatchConnectivity with `transferUserInfo`,
   which delivers each message once and in order. The Watch then refreshes its own token, separately
   from the phone's. If its grant is revoked, it shows the sign-in prompt again.
 - Follows the phone's active focus profile, sent as the WatchConnectivity application context.
 - Doesn't use the realtime stream, because watchOS restricts WebSockets to apps with an active
-  audio session. It pulls when the app opens, on silent pushes and on background refresh.
+  audio session. It pulls when the app opens, on silent pushes and on background refresh. It
+  registers for silent pushes as platform `watchos`, which the server sends to the Watch app's
+  bundle ID.
 - New tasks use deferred parsing. See [Sync](sync.md#deferred-parsing).
 - The app shows Today, and you can complete tasks from it.
 

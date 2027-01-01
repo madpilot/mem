@@ -118,13 +118,19 @@ describe('unregistering a device', () => {
 /** Answers each token from a table, and records what it was sent. */
 class FakeApnsTransport implements ApnsTransport {
   readonly sent: Array<string> = [];
+  readonly platforms = new Map<string, DevicePlatform>();
   private readonly waiting: Array<() => void> = [];
   held = false;
 
   constructor(private readonly answers: Map<string, ApnsResult> = new Map()) {}
 
-  async sendBackground(_environment: ApnsEnvironment, token: string): Promise<ApnsResult> {
+  async sendBackground(
+    _environment: ApnsEnvironment,
+    platform: DevicePlatform,
+    token: string,
+  ): Promise<ApnsResult> {
     this.sent.push(token);
+    this.platforms.set(token, platform);
     if (this.held) {
       await new Promise<void>((resolve) => this.waiting.push(resolve));
     }
@@ -167,6 +173,15 @@ describe('the sync pusher', () => {
     await pusher().notify(server.ownerId);
 
     expect(transport.sent.toSorted()).toEqual(tokens.toSorted());
+  });
+
+  it('pushes to a Watch as a Watch', async () => {
+    const token = apnsToken();
+    await register(api, { platform: 'watchos', apnsToken: token, apnsEnvironment: 'sandbox' });
+
+    await pusher().notify(server.ownerId);
+
+    expect(transport.platforms.get(token)).toBe(DevicePlatform.Watchos);
   });
 
   it('forgets a device APNs says is gone', async () => {

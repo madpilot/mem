@@ -6,26 +6,35 @@ public enum APNsEnvironment: String, Codable, Sendable {
     case production
 }
 
+/// Which app a push registration is for. APNs addresses the Watch app by its own bundle ID.
+public enum DevicePlatform: String, Codable, Sendable {
+    case ios
+    case watchos
+}
+
 /// Registers this device for the server's silent sync pushes.
 public struct DeviceRegistrar: Sendable {
     public typealias AccessToken = @Sendable () async throws -> String
 
     private let server: URL
+    private let platform: DevicePlatform
     private let accessToken: AccessToken
     private let send: OAuthClient.Send
 
     public init(
         server: URL,
+        platform: DevicePlatform = .ios,
         accessToken: @escaping AccessToken,
         send: @escaping OAuthClient.Send = { try await URLSession.shared.data(for: $0) }
     ) {
         self.server = server
+        self.platform = platform
         self.accessToken = accessToken
         self.send = send
     }
 
     private struct Registration: Encodable {
-        var platform = "ios"
+        var platform: DevicePlatform
         var apnsToken: String
         var apnsEnvironment: APNsEnvironment
     }
@@ -39,7 +48,8 @@ public struct DeviceRegistrar: Sendable {
     public func register(token: Data, environment: APNsEnvironment) async throws(SyncError)
         -> String
     {
-        let body = Registration(apnsToken: Self.hex(token), apnsEnvironment: environment)
+        let body = Registration(
+            platform: platform, apnsToken: Self.hex(token), apnsEnvironment: environment)
         let data = try await request(
             "POST", path: "v1/devices", body: try? JSONEncoder().encode(body))
         guard let device = try? JSONDecoder().decode(Device.self, from: data) else {

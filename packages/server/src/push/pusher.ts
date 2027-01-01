@@ -50,7 +50,7 @@ export class SyncPusher {
     await this.forgetRevoked(userId);
     const devices = await this.db
       .selectFrom('pushDevices')
-      .select(['id', 'apnsToken', 'apnsEnvironment'])
+      .select(['id', 'platform', 'apnsToken', 'apnsEnvironment'])
       .where('userId', '=', userId)
       .execute();
     await Promise.all(
@@ -58,6 +58,7 @@ export class SyncPusher {
         try {
           const result = await this.transport.sendBackground(
             device.apnsEnvironment,
+            device.platform,
             device.apnsToken,
           );
           if (

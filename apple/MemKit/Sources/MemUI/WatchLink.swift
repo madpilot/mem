@@ -2,17 +2,19 @@
     import MemKit
     import WatchConnectivity
 
-    /// The phone's end of WatchConnectivity: it signs the Watch in and tells it the active focus
-    /// profile.
+    /// The phone's end of WatchConnectivity: it signs the Watch in, tells it the active focus
+    /// profile, and relays its sync calls when it has no network.
     @MainActor
     final class WatchLink: NSObject, WCSessionDelegate {
         /// Whether a paired Watch has mem installed, so Settings can offer to sign it in.
         private(set) var isWatchReady = false
         private let changed: () -> Void
+        private let relay: () -> SyncRelay
         private var focusProfileId: String??
 
-        init(changed: @escaping () -> Void) {
+        init(changed: @escaping () -> Void, relay: @escaping () -> SyncRelay) {
             self.changed = changed
+            self.relay = relay
             super.init()
             guard WCSession.isSupported() else { return }
             WCSession.default.delegate = self
@@ -55,6 +57,19 @@
 
         nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
             Task { @MainActor in refresh() }
+        }
+
+        nonisolated func session(
+            _ session: WCSession, didReceiveMessageData messageData: Data,
+            replyHandler: @escaping (Data) -> Void
+        ) {
+            // WatchConnectivity calls the handler once, from any thread, and it isn't marked
+            // Sendable in the SDK.
+            nonisolated(unsafe) let reply = replyHandler
+            Task { @MainActor in
+                let relay = relay()
+                reply(await relay.answer(messageData))
+            }
         }
 
         nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}

@@ -60,6 +60,23 @@ struct DeviceRegistrarTests {
                 ]))
     }
 
+    @Test("registers a Watch as a Watch")
+    func watch() async throws {
+        let api = FakeAPI(status: 201, body: #"{"id":"d2"}"#)
+        let registrar = DeviceRegistrar(
+            server: server, platform: .watchos, accessToken: { "token-1" }, send: api.send)
+
+        _ = try await registrar.register(token: Data([1]), environment: .sandbox)
+
+        let body = try JSONDecoder().decode(
+            JSONValue.self, from: try #require(api.sent.first?.httpBody))
+        guard case .object(let fields) = body else {
+            Issue.record("The body isn't an object.")
+            return
+        }
+        #expect(fields["platform"] == .string("watchos"))
+    }
+
     @Test("treats a device the server no longer has as unregistered")
     func alreadyGone() async throws {
         let api = FakeAPI(status: 404)

@@ -91,7 +91,8 @@ a silent push after each change, so the apps sync in the background within secon
 4. Run `docker compose up -d`. The server logs `MEM_APNS_KEY_FILE is not set` at startup when it
    has no credentials.
 
-If you build the iOS app under your own bundle ID, set `MEM_APNS_TOPIC` to it.
+If you build the iOS app under your own bundle ID, set `MEM_APNS_TOPIC` to it, and give the Watch
+app that ID with `.watchkitapp` appended.
 
 ## Upgrading
 
@@ -141,7 +142,7 @@ and resyncs from scratch.
 | `MEM_JWKS_FILE` | (required) | A JSON Web Key Set of private keys that sign ID tokens. |
 | `MEM_TOTP_KEY_FILE` | (required) | 32 random bytes, base64, that encrypt the TOTP secret. |
 | `MEM_APNS_KEY_FILE`, `MEM_APNS_KEY_ID`, `MEM_APNS_TEAM_ID` | (none) | The APNs `.p8` key, its ID and your Apple team ID. Set all three or none. See [Silent pushes](#silent-pushes-optional). |
-| `MEM_APNS_TOPIC` | `au.id.eftos.myles.mem` | The iOS app's bundle ID. |
+| `MEM_APNS_TOPIC` | `au.id.eftos.myles.mem` | The iOS app's bundle ID. The server pushes to the Watch app as this ID with `.watchkitapp` appended. |
 | `DATABASE_HOST` | (required) | The Postgres host. |
 | `DATABASE_PORT`, `DATABASE_NAME` | `5432`, `mem` | |
 | `DATABASE_USER`, `DATABASE_PASSWORD_FILE` | (required) | `mem_app` for the server, `mem_migrator` for migrations. |

@@ -217,7 +217,9 @@ app closes the socket and starts polling. When it turns off, the app stops polli
 
 The Watch has its own store and its own refresh token, and syncs directly with the server. When it
 has no network but the phone is in range, it relays the same push and pull calls through
-WatchConnectivity.
+WatchConnectivity. The phone makes them with its own access token, which is safe because both
+devices act for the one user. Only an unreachable server falls back to the relay: any other error
+came from the server, which would give the phone the same answer.
 
 Rejected: a Watch that only shows what the phone last pushed to it. Complications would go stale
 whenever the phone is out of range.
