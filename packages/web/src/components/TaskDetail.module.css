@@ -1,0 +1,114 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 10vh 16px 16px;
+  background: rgb(0 0 0 / 35%);
+  overflow-y: auto;
+}
+
+.panel {
+  width: min(560px, 100%);
+  padding: 20px;
+  border-radius: 10px;
+  background: var(--background);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 25%);
+}
+
+.note {
+  margin: 0;
+  color: var(--secondary);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pair {
+  display: flex;
+  gap: 12px;
+}
+
+.dates {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.dates .label {
+  margin-bottom: 4px;
+}
+
+.label {
+  color: var(--secondary);
+  font-size: 0.8125rem;
+}
+
+.input {
+  padding: 7px 9px;
+  border: 1px solid var(--separator);
+  border-radius: 6px;
+  background: var(--background);
+  color: inherit;
+  font: inherit;
+}
+
+.input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.primary,
+.secondary,
+.danger {
+  padding: 7px 14px;
+  border-radius: 6px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.primary {
+  border: none;
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.primary:disabled {
+  opacity: 0.5;
+}
+
+.secondary {
+  border: 1px solid var(--separator);
+  background: none;
+  color: inherit;
+}
+
+.danger {
+  border: none;
+  background: none;
+  color: var(--danger);
+}

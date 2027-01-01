@@ -3,6 +3,9 @@ import type { MemClient, Schemas } from '@mem/client-ts';
 export type Category = Schemas['Category'];
 export type Task = Schemas['Task'];
 export type TodayList = Schemas['TodayList'];
+export type TaskDate = Schemas['TaskDate'];
+export type NewTask = Schemas['StructuredTaskCreate'];
+export type TaskPatch = Schemas['TaskPatch'];
 
 /** The session has ended, or never started: the browser has to sign in. */
 export class SignedOutError extends Error {
@@ -21,6 +24,13 @@ export interface MemApi {
   today(timeZone: string): Promise<TodayList>;
   /** Every open task, across every page. */
   openTasks(): Promise<Array<Task>>;
+  task(id: string): Promise<Task>;
+  createTask(task: NewTask): Promise<Task>;
+  updateTask(id: string, patch: TaskPatch): Promise<Task>;
+  completeTask(id: string): Promise<Task>;
+  reopenTask(id: string): Promise<Task>;
+  /** `keepalive` lets the request outlive the page, for a delete sent as the tab closes. */
+  deleteTask(id: string, keepalive?: boolean): Promise<void>;
   signOut(): Promise<void>;
 }
 
@@ -67,14 +77,56 @@ export class HttpMemApi implements MemApi {
     return tasks;
   }
 
+  async task(id: string): Promise<Task> {
+    return this.unwrap(await this.client.GET('/v1/tasks/{id}', { params: { path: { id } } }));
+  }
+
+  async createTask(task: NewTask): Promise<Task> {
+    return this.unwrap(await this.client.POST('/v1/tasks', { body: task }));
+  }
+
+  async updateTask(id: string, patch: TaskPatch): Promise<Task> {
+    return this.unwrap(
+      await this.client.PATCH('/v1/tasks/{id}', { params: { path: { id } }, body: patch }),
+    );
+  }
+
+  async completeTask(id: string): Promise<Task> {
+    return this.unwrap(
+      await this.client.POST('/v1/tasks/{id}/complete', { params: { path: { id } } }),
+    );
+  }
+
+  async reopenTask(id: string): Promise<Task> {
+    return this.unwrap(
+      await this.client.POST('/v1/tasks/{id}/reopen', { params: { path: { id } } }),
+    );
+  }
+
+  async deleteTask(id: string, keepalive = false): Promise<void> {
+    const { response } = await this.client.DELETE('/v1/tasks/{id}', {
+      params: { path: { id } },
+      keepalive,
+    });
+    this.check(response);
+    // Already gone is what a delete wants.
+    if (!response.ok && response.status !== 404) {
+      throw new ApiError(`The server answered ${String(response.status)}.`);
+    }
+  }
+
   async signOut(): Promise<void> {
     await this.fetch('/auth/web/logout', { method: 'POST', credentials: 'same-origin' });
   }
 
-  private unwrap<DATA>(result: Result<DATA>): DATA {
-    if (result.response.status === 401) {
+  private check(response: Response): void {
+    if (response.status === 401) {
       throw new SignedOutError('The session has ended.');
     }
+  }
+
+  private unwrap<DATA>(result: Result<DATA>): DATA {
+    this.check(result.response);
     if (result.data === undefined) {
       throw new ApiError(`The server answered ${String(result.response.status)}.`);
     }

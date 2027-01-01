@@ -3,12 +3,13 @@ import { TaskList } from '../components/TaskList.js';
 import { dayHeader } from '../dates.js';
 import { useDependencies } from '../dependencies.js';
 import { todaySections } from '../lists.js';
-import { useToday } from '../queries.js';
+import { useToday, useTodayDate } from '../queries.js';
 import { ListView } from './ListView.js';
 
 export const TodayView = () => {
   const { timeZone, locale } = useDependencies();
   const { data, isLoading } = useToday();
+  const today = useTodayDate();
   const sections = data === undefined ? undefined : todaySections(data, timeZone);
 
   return (
@@ -17,6 +18,7 @@ export const TodayView = () => {
       empty="Nothing for today."
       isLoading={isLoading}
       isEmpty={data?.tasks.length === 0}
+      add={{ doDate: { kind: 'floatingDate', date: today } }}
     >
       {data !== undefined && sections !== undefined && (
         <>

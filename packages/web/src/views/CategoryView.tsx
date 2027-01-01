@@ -16,6 +16,7 @@ export const CategoryView = () => {
       empty="No open tasks."
       isLoading={isLoading}
       isEmpty={tasks.length === 0}
+      add={{ categoryId: id }}
     >
       <TaskList tasks={tasks} />
     </ListView>

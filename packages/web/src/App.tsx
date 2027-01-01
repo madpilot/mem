@@ -5,6 +5,7 @@ import type { RouteObject } from 'react-router';
 import { SignedOutError } from './api.js';
 import { Layout } from './components/Layout.js';
 import { DependenciesContext } from './dependencies.js';
+import { EditsProvider } from './edits.js';
 import type { Dependencies } from './dependencies.js';
 import { CategoryView } from './views/CategoryView.js';
 import { InboxView } from './views/InboxView.js';
@@ -58,7 +59,9 @@ export const App = ({ dependencies, initialPath }: AppProps) => {
   return (
     <DependenciesContext value={dependencies}>
       <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
+        <EditsProvider>
+          <RouterProvider router={router} />
+        </EditsProvider>
       </QueryClientProvider>
     </DependenciesContext>
   );

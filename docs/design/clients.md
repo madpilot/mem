@@ -182,6 +182,14 @@ server whose web app hasn't been built serves only the API.
   web app keeps no store of its own, so a query cache that refetches when the change stream says
   something changed is all it needs. A Redux-style store would have mirrored the server's state by
   hand.
+- **Undo by holding the delete back.** A delete hides the task at once and is sent when the
+  5-second Undo window closes, or straight away with `keepalive` if the tab closes first, so
+  closing the tab doesn't quietly bring the task back. Completing is sent at once, and its Undo
+  reopens the task: without recurrence, completing only stamps `completedAt`, which reopening
+  clears.
+- **Only changed fields in an edit.** The task detail patches just what was edited, so it doesn't
+  overwrite what another device changed while it was open. Dates picked there are floating; an
+  instant that wasn't touched stays an instant.
 - **`@mem/client-ts` for API calls.** `createSessionClient` sends the session cookie instead of a
   bearer token, so the types still come from the OpenAPI document.
 
