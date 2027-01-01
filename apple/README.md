@@ -24,7 +24,7 @@ Debug builds accept a `-demo` launch argument, which opens an in-memory store of
 skips signing in. Set it in the scheme's run arguments, or:
 
 ```sh
-xcrun simctl launch booted com.madpilot.mem -demo
+xcrun simctl launch booted au.id.eftos.myles.mem -demo
 ```
 
 SwiftUI previews use the same sample data.
@@ -35,7 +35,7 @@ Debug builds also accept a server and a refresh token issued to the `mem-ios` cl
 the sign-in sheet:
 
 ```sh
-xcrun simctl launch booted com.madpilot.mem \
+xcrun simctl launch booted au.id.eftos.myles.mem \
   -debugServer http://localhost:3001 -debugRefreshToken <token>
 ```
 
@@ -45,5 +45,5 @@ The simulator gets a real APNs token, so the app registers with the server's `/v
 ## Signing
 
 The project has no development team set. Pick yours under Signing & Capabilities to run on a
-device. The app uses the App Group `group.com.madpilot.mem`, which has to be registered to your
+device. The app uses the App Group `group.au.id.eftos.myles.mem`, which has to be registered to your
 team.

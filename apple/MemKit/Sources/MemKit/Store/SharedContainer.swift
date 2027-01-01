@@ -4,7 +4,7 @@ import Foundation
 /// location in the App Group container.
 // UserDefaults is documented as thread-safe, but isn't marked Sendable in the SDK.
 public struct Preferences: @unchecked Sendable {
-    public static let appGroup = "group.com.madpilot.mem"
+    public static let appGroup = "group.au.id.eftos.myles.mem"
 
     public let defaults: UserDefaults
 

@@ -4,7 +4,7 @@
 
 [`packages/api-spec/openapi.yaml`](../../packages/api-spec/openapi.yaml) is the contract. Write it by hand, then generate from it:
 
-- The TypeScript client (`packages/client-ts`), used by the web app, Electron, the CLI and MCP.
+- The TypeScript client (`packages/client-ts`), used by the web app, the CLI and MCP.
 - The Swift client, using swift-openapi-generator, in the Apple Swift package.
 - Request and response validators on the server.
 

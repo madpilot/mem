@@ -211,7 +211,7 @@ struct WidgetTaskRow: View {
 enum WidgetTheme {
     static let accent = Color(red: 0.05, green: 0.55, blue: 0.52)
     /// Opens quick add in the app.
-    static let addURL = URL(string: "com.madpilot.mem://add")!
+    static let addURL = URL(string: "au.id.eftos.myles.mem://add")!
 }
 
 enum WidgetPriority {

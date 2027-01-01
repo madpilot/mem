@@ -25,16 +25,6 @@ export const STATIC_CLIENTS: Array<ClientMetadata> = [
     token_endpoint_auth_method: 'none',
   },
   {
-    client_id: 'mem-desktop',
-    client_name: 'mem desktop',
-    application_type: 'native',
-    grant_types: ['authorization_code', 'refresh_token'],
-    response_types: ['code'],
-    // A native loopback redirect matches any port, so the desktop app can pick a free one.
-    redirect_uris: ['http://127.0.0.1/oauth/callback'],
-    token_endpoint_auth_method: 'none',
-  },
-  {
     client_id: 'mem-ios',
     client_name: 'mem for iOS',
     application_type: 'native',
@@ -42,7 +32,17 @@ export const STATIC_CLIENTS: Array<ClientMetadata> = [
     response_types: ['code'],
     // A private-use scheme (RFC 8252 section 7.1). Universal links would need an associated
     // domain, which a self-hosted server can't have baked into the app.
-    redirect_uris: ['com.madpilot.mem:/oauth/callback'],
+    redirect_uris: ['au.id.eftos.myles.mem:/oauth/callback'],
+    token_endpoint_auth_method: 'none',
+  },
+  {
+    // The same app and scheme as iOS, under its own ID so the grants list names the device.
+    client_id: 'mem-macos',
+    client_name: 'mem for Mac',
+    application_type: 'native',
+    grant_types: ['authorization_code', 'refresh_token'],
+    response_types: ['code'],
+    redirect_uris: ['au.id.eftos.myles.mem:/oauth/callback'],
     token_endpoint_auth_method: 'none',
   },
 ];

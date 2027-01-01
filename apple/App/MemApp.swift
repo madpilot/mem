@@ -4,7 +4,7 @@ import SwiftUI
 
 @main
 struct MemApp: App {
-    static let refreshTask = "com.madpilot.mem.refresh"
+    static let refreshTask = "au.id.eftos.myles.mem.refresh"
 
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model = AppModel.live()

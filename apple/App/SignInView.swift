@@ -52,7 +52,7 @@ struct SignInView: View {
                 // asks for both factors anyway.
                 try await webAuthenticationSession.authenticate(
                     using: url,
-                    callback: .customScheme("com.madpilot.mem"),
+                    callback: .customScheme("au.id.eftos.myles.mem"),
                     preferredBrowserSession: .ephemeral,
                     additionalHeaderFields: [:])
             }

@@ -45,7 +45,7 @@ const TOTP_KEY_BYTES = 32;
  * - `MEM_TOTP_KEY_FILE`: 32 random bytes, base64-encoded
  * - `MEM_APNS_KEY_FILE`, `MEM_APNS_KEY_ID` and `MEM_APNS_TEAM_ID` (optional, all or none): the
  *   APNs `.p8` key, its ID and the Apple team ID. `MEM_APNS_TOPIC` is the app's bundle ID
- *   (default `com.madpilot.mem`)
+ *   (default `au.id.eftos.myles.mem`)
  * - The `DATABASE_*` settings read by `loadDatabaseConfig`
  */
 export const loadServerConfig = (env: Environment, readSecret: ReadSecret): ServerConfig => {
@@ -86,7 +86,7 @@ const apnsCredentials = (env: Environment, readSecret: ReadSecret): ApnsCredenti
     key,
     keyId: required(env, 'MEM_APNS_KEY_ID'),
     teamId: required(env, 'MEM_APNS_TEAM_ID'),
-    topic: env.MEM_APNS_TOPIC ?? 'com.madpilot.mem',
+    topic: env.MEM_APNS_TOPIC ?? 'au.id.eftos.myles.mem',
   };
 };
 
