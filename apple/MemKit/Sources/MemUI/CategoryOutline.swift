@@ -1,6 +1,8 @@
 import MemKit
 import SwiftUI
 
+private let collapsedKey = "collapsedCategories"
+
 /// The category tree's rows, below the Inbox: collapsible, reordered and re-parented by dragging,
 /// with swipe and context menu actions. Browse and the sidebar both list them, each linking a
 /// row to its own navigation value.
@@ -10,7 +12,9 @@ struct CategoryRows<VALUE: Hashable>: View {
     let value: (String) -> VALUE
     @State private var drag: CategoryDrag?
     @State private var rowHeight: CGFloat = 48
-    @AppStorage("collapsedCategories") private var collapsedIds = ""
+    @AppStorage(collapsedKey) private var storedCollapsedIds = ""
+    // Writing to AppStorage drops the animation, so the rows collapse from a copy in State.
+    @State private var collapsedIds = UserDefaults.standard.string(forKey: collapsedKey) ?? ""
 
     var body: some View {
         let counts = model.counts
@@ -90,6 +94,7 @@ struct CategoryRows<VALUE: Hashable>: View {
             // Last, so a sidebar's selection sees it; a wrapping modifier after it hides it.
             .tag(value(row.id))
         }
+        .onChange(of: collapsedIds) { storedCollapsedIds = collapsedIds }
     }
 
     private var indent: CGFloat {
