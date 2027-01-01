@@ -33,6 +33,19 @@ struct PlacesTests {
         #expect(try store.places().map(\.name) == ["Gym", "home", "work"])
     }
 
+    @Test("changes a saved place's radius, and only that field")
+    func radius() throws {
+        let store = try base.store()
+        let id = try store.addPlace(
+            name: "Home", address: nil, latitude: 0, longitude: 0, radiusM: 150)
+        try store.removeOperations(try store.pendingOperations().map(\.outboxId))
+
+        try store.setPlaceRadius(id: id, radiusM: 400)
+
+        #expect(try store.places().first?.radiusM == 400)
+        #expect(try store.pendingOperations().first?.fields == ["radiusM": .number(400)])
+    }
+
     @Suite("Outside the server's limits")
     struct Limits {
         let base = AgendaTests()

@@ -16,8 +16,10 @@ struct LocationReminderView: View {
     @FocusState private var searching: Bool
     let onSave: (AlarmItem.Trigger) -> Void
 
+    @State private var radiusM = Self.defaultRadiusM
+
     /// About a city block: big enough for GPS drift, small enough to mean "here".
-    static let radiusM = 150
+    static let defaultRadiusM = 150
 
     enum Selection: Equatable {
         case here
@@ -101,23 +103,80 @@ struct LocationReminderView: View {
 
     private func preview(_ chosen: ChosenPlace) -> some View {
         VStack(spacing: 0) {
-            Picker("Remind me", selection: $onArrival) {
-                Text("Arriving").tag(true)
-                Text("Leaving").tag(false)
+            HStack {
+                Picker("Remind me", selection: $onArrival) {
+                    Text("Arriving").tag(true)
+                    Text("Leaving").tag(false)
+                }
+                .pickerStyle(.segmented)
+                Text(Self.distance(radiusM))
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 64, alignment: .trailing)
             }
-            .pickerStyle(.segmented)
             .padding()
-            Map(position: $camera) {
-                MapCircle(center: chosen.coordinate, radius: CLLocationDistance(Self.radiusM))
-                    .foregroundStyle(Theme.accent.opacity(0.2))
-                    .stroke(Theme.accent, lineWidth: 3)
-                Marker(chosen.name, coordinate: chosen.coordinate)
-                    .tint(Theme.accent)
-                UserAnnotation()
+            MapReader { proxy in
+                Map(position: $camera) {
+                    MapCircle(center: chosen.coordinate, radius: CLLocationDistance(radiusM))
+                        .foregroundStyle(Theme.accent.opacity(0.2))
+                        .stroke(Theme.accent, lineWidth: 3)
+                    Marker(chosen.name, coordinate: chosen.coordinate)
+                        .tint(Theme.accent)
+                    UserAnnotation()
+                    Annotation(
+                        "Reminder distance",
+                        coordinate: Self.edge(of: chosen.coordinate, radiusM: radiusM),
+                        anchor: .center
+                    ) {
+                        RadiusHandle()
+                            .gesture(
+                                DragGesture(coordinateSpace: .global)
+                                    .onChanged { drag in
+                                        resize(chosen, to: drag.location, proxy: proxy)
+                                    }
+                                    .onEnded { _ in fit(chosen) }
+                            )
+                    }
+                    .annotationTitles(.hidden)
+                }
             }
-            .frame(height: 260)
+            .frame(height: 280)
         }
         .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    /// Sets the radius to how far the handle is from the centre, in 10 m steps.
+    private func resize(_ chosen: ChosenPlace, to point: CGPoint, proxy: MapProxy) {
+        guard let coordinate = proxy.convert(point, from: .global) else { return }
+        let metres = CLLocation(
+            latitude: chosen.coordinate.latitude, longitude: chosen.coordinate.longitude
+        ).distance(from: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude))
+        let limits = MemStore.PlaceLimits.radiusM
+        radiusM = min(max(Int((metres / 10).rounded()) * 10, limits.lowerBound), limits.upperBound)
+    }
+
+    /// Zooms so the whole circle, and some map around it, is in view.
+    private func fit(_ chosen: ChosenPlace) {
+        let span = CLLocationDistance(radiusM) * 3
+        withAnimation {
+            camera = .region(
+                MKCoordinateRegion(
+                    center: chosen.coordinate, latitudinalMeters: span, longitudinalMeters: span))
+        }
+    }
+
+    /// The point on the circle due east of its centre, where the handle sits.
+    private static func edge(of center: CLLocationCoordinate2D, radiusM: Int)
+        -> CLLocationCoordinate2D
+    {
+        let origin = MKMapPoint(center)
+        let offset = CLLocationDistance(radiusM) * MKMapPointsPerMeterAtLatitude(center.latitude)
+        return MKMapPoint(x: origin.x + offset, y: origin.y).coordinate
+    }
+
+    private static func distance(_ radiusM: Int) -> String {
+        Measurement(value: Double(radiusM), unit: UnitLength.meters)
+            .formatted(.measurement(width: .abbreviated, usage: .road))
     }
 
     private var hereSubtitle: String? {
@@ -176,14 +235,10 @@ struct LocationReminderView: View {
             if place == nil, case .result(let result) = choice {
                 model.notice = "Couldn't find where \(result.title) is. Try another result."
             }
-            withAnimation {
-                chosen = place
-                if let place {
-                    camera = .region(
-                        MKCoordinateRegion(
-                            center: place.coordinate, latitudinalMeters: 700,
-                            longitudinalMeters: 700))
-                }
+            radiusM = savedRadius(choice) ?? Self.defaultRadiusM
+            withAnimation { chosen = place }
+            if let place {
+                fit(place)
             }
         }
     }
@@ -211,20 +266,43 @@ struct LocationReminderView: View {
         }
     }
 
+    private func savedRadius(_ choice: Selection) -> Int? {
+        guard case .saved(let id) = choice else { return nil }
+        return model.places.first { $0.id == id }?.radiusM
+    }
+
     private func save() {
         guard let chosen else { return }
         let placeId: String?
         if case .saved(let id) = chosen.selection {
             placeId = id
+            if savedRadius(chosen.selection) != radiusM {
+                model.setPlaceRadius(id, radiusM: radiusM)
+            }
         } else {
             placeId = model.addPlace(
                 name: chosen.name, address: chosen.address,
                 latitude: chosen.coordinate.latitude, longitude: chosen.coordinate.longitude,
-                radiusM: Self.radiusM)
+                radiusM: radiusM)
         }
         if let placeId {
             onSave(.location(placeId: placeId, onArrival: onArrival))
         }
+    }
+}
+
+/// The grip on the circle's edge that sets its radius.
+private struct RadiusHandle: View {
+    var body: some View {
+        Circle()
+            .fill(.white)
+            .stroke(Theme.accent, lineWidth: 3)
+            .frame(width: 26, height: 26)
+            .shadow(radius: 2)
+            // A larger target than it looks, so a thumb can catch it.
+            .padding(12)
+            .contentShape(.circle)
+            .accessibilityLabel("Reminder distance")
     }
 }
 

@@ -49,18 +49,25 @@ extension MemStore {
         name: String, address: String?, latitude: Double, longitude: Double, radiusM: Int,
         id: String = UUID().uuidString.lowercased()
     ) throws -> String {
-        let radius = min(
-            max(radiusM, PlaceLimits.radiusM.lowerBound), PlaceLimits.radiusM.upperBound)
         var fields: [String: JSONValue] = [
             "name": .string(String(name.prefix(PlaceLimits.nameLength))),
             "latitude": .number(latitude),
             "longitude": .number(longitude),
-            "radiusM": .number(Double(radius)),
+            "radiusM": .number(Double(Self.clamped(radiusM))),
         ]
         if let address, !address.isEmpty {
             fields["address"] = .string(String(address.prefix(PlaceLimits.addressLength)))
         }
         try write(.place, id: id, fields: fields)
         return id
+    }
+
+    /// Changes how close counts as being at a place, held to the range the server accepts.
+    public func setPlaceRadius(id: String, radiusM: Int) throws {
+        try write(.place, id: id, fields: ["radiusM": .number(Double(Self.clamped(radiusM)))])
+    }
+
+    private static func clamped(_ radiusM: Int) -> Int {
+        min(max(radiusM, PlaceLimits.radiusM.lowerBound), PlaceLimits.radiusM.upperBound)
     }
 }

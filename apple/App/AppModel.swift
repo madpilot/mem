@@ -433,6 +433,10 @@ final class AppModel {
         return id
     }
 
+    func setPlaceRadius(_ placeId: String, radiusM: Int) {
+        perform { try store.setPlaceRadius(id: placeId, radiusM: radiusM) }
+    }
+
     /// How a reminder reads, naming its place for a location reminder.
     func describe(_ trigger: AlarmItem.Trigger) -> String {
         if case .location(let placeId, let onArrival) = trigger,
