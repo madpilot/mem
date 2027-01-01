@@ -41,6 +41,25 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// Shows `alarms` straight away, such as those a focus profile held back.
+    func deliver(_ alarms: [ScheduledAlarm]) {
+        for alarm in alarms {
+            let request = Self.request(for: alarm)
+            center.add(
+                UNNotificationRequest(
+                    identifier: request.identifier, content: request.content, trigger: nil))
+        }
+    }
+
+    /// Shows a notification that isn't an alarm, such as the Today summary when a Focus starts.
+    func post(title: String, body: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        center.add(
+            UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    }
+
     static func request(for alarm: ScheduledAlarm) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
         content.title = alarm.task.title

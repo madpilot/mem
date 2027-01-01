@@ -22,7 +22,13 @@ public final class AppModel {
 
     private(set) var phase: Phase
     private(set) var today: [TodayEntry] = []
+    /// The categories the active focus profile leaves showing, in tree order.
     private(set) var outline: [OutlineRow] = []
+    /// Every category, hidden or not, for choosing what a focus profile hides.
+    private(set) var fullOutline: [OutlineRow] = []
+    /// What the active focus profile hides. Applied to every list, search and the alarms.
+    private(set) var focus = Focus.none
+    private(set) var focusProfiles: [FocusProfileItem] = []
     private(set) var inbox: [NestedTask] = []
     private(set) var upcoming: [UpcomingDay] = []
     /// Every task, done or not, for nesting sub-tasks in the lists without a read per list.
@@ -196,7 +202,7 @@ public final class AppModel {
     }
 
     var categories: [String: CategoryItem] {
-        Dictionary(uniqueKeysWithValues: outline.map { ($0.id, $0.category) })
+        Dictionary(uniqueKeysWithValues: fullOutline.map { ($0.id, $0.category) })
     }
 
     // MARK: Signing in
@@ -352,7 +358,9 @@ public final class AppModel {
 
     func reload() {
         do {
-            let latest = try store.today()
+            focusProfiles = try store.focusProfiles()
+            focus = try store.focus(profileId: preferences.activeFocusProfileId)
+            let latest = try store.today(focus: focus)
             // Reloads count against the widget's daily budget in the background, so only ask
             // when what it shows has changed.
             if latest != today {
@@ -361,17 +369,18 @@ public final class AppModel {
             today = latest
             revision += 1
             let categories = try store.categories()
-            outline = Today.outline(categories)
+            fullOutline = Today.outline(categories)
+            outline = Today.outline(categories.filter(focus.shows))
             allTasks = try store.tasks()
             inbox =
                 try categories.first(where: \.isInbox).map {
                     try store.nestedOpenTasks(inCategory: $0.id)
                 } ?? []
-            upcoming = try store.upcoming()
+            upcoming = try store.upcoming(focus: focus)
             counts = try store.openTaskCounts()
             alarmedTaskIds = try store.alarmedTaskIds()
             places = try store.places()
-            let alarms = phase == .signedIn ? try store.upcomingAlarms() : []
+            let alarms = phase == .signedIn ? try store.upcomingAlarms(focus: focus) : []
             notifications?.schedule(alarms)
         } catch {
             notice = Self.describe(error)
@@ -824,8 +833,58 @@ public final class AppModel {
         perform { try store.delete(.alarm, id: alarm.id) }
     }
 
+    // MARK: Focus
+
+    /// Switches to the focus profile a Focus filter picked, or to none when the Focus ends.
+    /// Delivers the alarms the old profile held back that the new one doesn't, and posts the
+    /// Today summary if the new profile asks for it.
+    public func applyFocus(profileId: String?) {
+        let previous = focus
+        let activatedAt = preferences.focusActivatedAt
+        preferences.activeFocusProfileId = profileId
+        preferences.focusActivatedAt = profileId == nil ? nil : Date()
+        reload()
+        WidgetCenter.shared.reloadAllTimelines()
+        if previous.profile != nil, let activatedAt,
+            let held = try? store.heldAlarms(by: previous, after: activatedAt)
+        {
+            notifications?.deliver(held.filter { focus.shows($0.task) })
+        }
+        if let profile = focus.profile, profile.notifyOnActivate,
+            profile.id != previous.profile?.id
+        {
+            notifications?.post(
+                title: profile.name,
+                body: Focus.summary(of: today, categories: fullOutline.map(\.category)))
+        }
+    }
+
+    func saveFocusProfile(
+        id: String?, name: String, hiddenCategoryIds: [String], notifyOnActivate: Bool
+    ) {
+        perform {
+            if let id {
+                try store.editFocusProfile(
+                    id: id, name: name, hiddenCategoryIds: hiddenCategoryIds,
+                    notifyOnActivate: notifyOnActivate)
+            } else {
+                try store.addFocusProfile(
+                    name: name, hiddenCategoryIds: hiddenCategoryIds,
+                    notifyOnActivate: notifyOnActivate)
+            }
+        }
+    }
+
+    func deleteFocusProfile(_ profileId: String) {
+        perform { try store.delete(.focusProfile, id: profileId) }
+    }
+
+    func focusProfileNameTaken(_ name: String, except id: String?) -> Bool {
+        (try? store.focusProfileNameTaken(name, except: id)) ?? false
+    }
+
     func search(_ query: String) -> [TaskItem] {
-        (try? store.search(query)) ?? []
+        (try? store.search(query, focus: focus)) ?? []
     }
 
     /// `tasks` with their open sub-tasks beneath them, as every list shows them.

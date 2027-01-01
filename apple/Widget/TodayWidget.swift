@@ -44,7 +44,10 @@ struct TodayProvider: TimelineProvider {
 
     static func load(at date: Date) -> TodaySnapshot {
         NSTimeZone.default = Preferences.shared.timeZone
-        let entries = (try? WidgetStore.open().today(now: date)) ?? []
+        let store = try? WidgetStore.open()
+        let focus =
+            (try? store?.focus(profileId: Preferences.shared.activeFocusProfileId)) ?? Focus.none
+        let entries = (try? store?.today(now: date, focus: focus)) ?? []
         return TodaySnapshot(
             date: date,
             tasks: entries.map {

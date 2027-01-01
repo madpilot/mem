@@ -79,23 +79,42 @@ public enum AlarmSchedule {
         timeZone: TimeZone,
         limit: Int = pendingLimit
     ) -> [ScheduledAlarm] {
+        Array(
+            firings(alarms: alarms, tasks: tasks, timeZone: timeZone)
+                .filter { $0.fireDate > now }
+                .prefix(limit))
+    }
+
+    /// The alarms on open tasks that came due after `start` and up to `end`, soonest first. Used
+    /// to deliver alarms held back while a focus profile hid their task.
+    public static func due(
+        alarms: [AlarmItem],
+        tasks: [TaskItem],
+        after start: Date,
+        through end: Date,
+        timeZone: TimeZone
+    ) -> [ScheduledAlarm] {
+        firings(alarms: alarms, tasks: tasks, timeZone: timeZone)
+            .filter { $0.fireDate > start && $0.fireDate <= end }
+    }
+
+    private static func firings(alarms: [AlarmItem], tasks: [TaskItem], timeZone: TimeZone)
+        -> [ScheduledAlarm]
+    {
         let open = Dictionary(
             uniqueKeysWithValues: tasks.filter { !$0.isCompleted }.map { ($0.id, $0) })
-        let scheduled = alarms.compactMap { alarm -> ScheduledAlarm? in
+        return alarms.compactMap { alarm -> ScheduledAlarm? in
             guard let task = open[alarm.taskId],
                 let due = dueDate(of: alarm, for: task, in: timeZone)
             else { return nil }
             // A snooze only ever delays an alarm; one left over from an earlier time is moot.
             let fireDate = max(due, alarm.snoozedUntil ?? due)
-            guard fireDate > now else { return nil }
             return ScheduledAlarm(
                 alarmId: alarm.id, task: task, fireDate: fireDate, isPriority: alarm.isPriority)
         }
-        return Array(
-            scheduled.sorted {
-                $0.fireDate == $1.fireDate ? $0.alarmId < $1.alarmId : $0.fireDate < $1.fireDate
-            }
-            .prefix(limit))
+        .sorted {
+            $0.fireDate == $1.fireDate ? $0.alarmId < $1.alarmId : $0.fireDate < $1.fireDate
+        }
     }
 
     /// Whether an alarm can go off. An alarm that can't is kept, not deleted, so it comes back

@@ -99,16 +99,17 @@ public enum QuickDate: CaseIterable, Sendable {
 }
 
 extension MemStore {
-    public func upcoming(now: Date = Date(), timeZone: TimeZone = .current) throws
-        -> [UpcomingDay]
+    public func upcoming(now: Date = Date(), timeZone: TimeZone = .current, focus: Focus = .none)
+        throws -> [UpcomingDay]
     {
         Upcoming.days(
-            tasks: try tasks(), categories: try categories(), now: now, timeZone: timeZone)
+            tasks: try tasks().filter(focus.shows), categories: try categories(), now: now,
+            timeZone: timeZone)
     }
 
     /// Open tasks whose title or notes contain `query`, ignoring case and accents, in priority
     /// order.
-    public func search(_ query: String) throws -> [TaskItem] {
+    public func search(_ query: String, focus: Focus = .none) throws -> [TaskItem] {
         let query = query.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return [] }
         let rank = Dictionary(
@@ -118,7 +119,7 @@ extension MemStore {
         )
         return try tasks()
             .filter { task in
-                !task.isCompleted
+                !task.isCompleted && focus.shows(task)
                     && (task.title.localizedStandardContains(query)
                         || (task.notes?.localizedStandardContains(query) ?? false))
             }

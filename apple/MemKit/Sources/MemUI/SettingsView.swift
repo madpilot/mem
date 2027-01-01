@@ -70,6 +70,19 @@ public struct SettingsView: View {
                 )
             }
 
+            Section {
+                NavigationLink {
+                    FocusProfilesView()
+                } label: {
+                    LabeledContent(
+                        "Focus Profiles", value: model.focus.profile?.name ?? "None Active")
+                }
+            } header: {
+                Text("Focus")
+            } footer: {
+                Text("Hide categories while a Focus is on.")
+            }
+
             Section("Locations") {
                 NavigationLink {
                     PlacesView()

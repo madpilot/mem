@@ -1,3 +1,4 @@
+import AppIntents
 import MemKit
 import MemUI
 import SwiftUI
@@ -5,9 +6,17 @@ import SwiftUI
 @main
 struct MemMacApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-    @State private var model = AppModel.live()
+    @State private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(Appearance.key) private var appearance = Appearance.system
+
+    init() {
+        let model = AppModel.live()
+        _model = State(initialValue: model)
+        // The Focus filter and Siri run in this process and act through the same model, so what
+        // they change shows straight away.
+        AppDependencyManager.shared.add(dependency: model)
+    }
 
     var body: some Scene {
         // One window: what's open and selected lives in the model, which a second window would
