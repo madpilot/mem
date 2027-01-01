@@ -243,12 +243,20 @@ struct DisclosureChevron: View {
     let label: String
     let action: () -> Void
 
+    #if os(macOS)
+        // A Mac sidebar scales text styles in its rows but not in its section headers, so a
+        // text style would draw the headers' chevrons larger than the rows'.
+        private static let compactFont = Font.system(size: 10, weight: .semibold)
+    #else
+        private static let compactFont = Font.caption.weight(.semibold)
+    #endif
+
     var body: some View {
         Button(label, systemImage: "chevron.down", action: action)
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
             .tint(.primary)
-            .font(isCompact ? .caption.weight(.semibold) : .body)
+            .font(isCompact ? Self.compactFont : .body)
             .rotationEffect(.degrees(isCollapsed ? -90 : 0))
     }
 }

@@ -355,7 +355,6 @@ private struct SidebarSectionHeader: View {
     let title: String
     @Binding var isExpanded: Bool
     var onAdd: (() -> Void)? = nil
-    @State private var isHovering = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -365,9 +364,6 @@ private struct SidebarSectionHeader: View {
                 Button("Add Category", systemImage: "plus", action: onAdd)
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
-                    #if os(macOS)
-                        .opacity(isHovering ? 1 : 0)
-                    #endif
             }
             DisclosureChevron(
                 isCollapsed: !isExpanded, label: isExpanded ? "Hide \(title)" : "Show \(title)"
@@ -378,10 +374,8 @@ private struct SidebarSectionHeader: View {
         #if os(macOS)
             // A Mac sidebar header runs past its rows' trailing inset, so without this the
             // buttons sit beyond the counts and chevrons below them.
-            .padding(.trailing, 12)
+            .padding(.trailing, 14)
         #endif
-        .contentShape(.rect)
-        .onHover { isHovering = $0 }
     }
 }
 
