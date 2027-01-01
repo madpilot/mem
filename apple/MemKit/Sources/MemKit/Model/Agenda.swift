@@ -107,11 +107,4 @@ extension MemStore {
     public func alarmedTaskIds() throws -> Set<String> {
         Set(try alarms().map(\.taskId))
     }
-
-    /// Sets or clears a task's do date.
-    public func schedule(taskId: String, doDate: TaskDate?) throws {
-        try write(
-            .task, id: taskId,
-            fields: ["doDate": try doDate.map(JSONValue.init(encoding:)) ?? .null])
-    }
 }

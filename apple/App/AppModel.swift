@@ -35,6 +35,17 @@ final class AppModel {
         var id: String
     }
 
+    /// The task open in the detail sheet.
+    var editing: EditingTask?
+
+    struct EditingTask: Identifiable {
+        var id: String
+    }
+
+    /// Bumped on every reload. Reads that go straight to the store depend on it, so views
+    /// showing them refresh when a sync lands.
+    private var revision = 0
+
     let store: MemStore
     let parser: TaskParser?
     private let preferences: Preferences
@@ -248,6 +259,7 @@ final class AppModel {
                 WidgetCenter.shared.reloadAllTimelines()
             }
             today = latest
+            revision += 1
             let categories = try store.categories()
             outline = Today.outline(categories)
             inbox =
@@ -332,8 +344,26 @@ final class AppModel {
         perform { try store.delete(.task, id: task.id) }
     }
 
-    func schedule(_ task: TaskItem, doDate: TaskDate?) {
-        perform { try store.schedule(taskId: task.id, doDate: doDate) }
+    func edit(_ taskId: String, _ edit: TaskEdit) {
+        perform { try store.edit(taskId: taskId, edit) }
+    }
+
+    func task(id: String) -> TaskItem? {
+        _ = revision
+        return try? store.task(id: id)
+    }
+
+    func alarms(forTask taskId: String) -> [AlarmItem] {
+        _ = revision
+        return (try? store.alarms(forTask: taskId)) ?? []
+    }
+
+    func addAlarm(to taskId: String, trigger: AlarmItem.Trigger, isPriority: Bool) {
+        perform { try store.addAlarm(taskId: taskId, trigger: trigger, isPriority: isPriority) }
+    }
+
+    func deleteAlarm(_ alarm: AlarmItem) {
+        perform { try store.delete(.alarm, id: alarm.id) }
     }
 
     func search(_ query: String) -> [TaskItem] {

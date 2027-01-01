@@ -145,7 +145,7 @@ struct AgendaTests {
         }
     }
 
-    @Suite("Counts and scheduling")
+    @Suite("Counts")
     struct WriteTests {
         let base = AgendaTests()
 
@@ -176,18 +176,6 @@ struct AgendaTests {
             ])
 
             #expect(try store.alarmedTaskIds() == ["alarmed"])
-        }
-
-        @Test("sets a do date, then clears it")
-        func schedule() throws {
-            let store = try base.store()
-            try base.task(store, "task")
-
-            try store.schedule(taskId: "task", doDate: .floatingDate(date: "2027-01-01"))
-            #expect(try store.tasks().first?.doDate == .floatingDate(date: "2027-01-01"))
-
-            try store.schedule(taskId: "task", doDate: nil)
-            #expect(try store.tasks().first?.doDate == nil)
         }
     }
 }

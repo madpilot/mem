@@ -1,0 +1,95 @@
+import Foundation
+import Testing
+
+@testable import MemKit
+
+@Suite("Editing")
+struct EditingTests {
+    @Suite("Task fields")
+    struct FieldTests {
+        let base = AgendaTests()
+
+        @Test(
+            "writes each edit to its own field",
+            arguments: [
+                (TaskEdit.title("Renamed"), "title", JSONValue.string("Renamed")),
+                (TaskEdit.notes("Bring the ladder"), "notes", JSONValue.string("Bring the ladder")),
+                (TaskEdit.notes(""), "notes", JSONValue.null),
+                (TaskEdit.category("work"), "categoryId", JSONValue.string("work")),
+                (TaskEdit.priority(1), "priority", JSONValue.number(1)),
+                (TaskEdit.doDate(nil), "doDate", JSONValue.null),
+                (TaskEdit.deadline(nil), "deadline", JSONValue.null),
+            ])
+        func fields(edit: TaskEdit, field: String, value: JSONValue) throws {
+            let store = try base.store()
+            try base.task(store, "task")
+
+            try store.edit(taskId: "task", edit)
+
+            let operation = try #require(try store.pendingOperations().first)
+            #expect(operation.fields == [field: value])
+        }
+
+        @Test("sets a do date, then clears it")
+        func doDate() throws {
+            let store = try base.store()
+            try base.task(store, "task")
+
+            try store.edit(taskId: "task", .doDate(.floatingDate(date: "2027-01-01")))
+            #expect(try store.task(id: "task")?.doDate == .floatingDate(date: "2027-01-01"))
+
+            try store.edit(taskId: "task", .doDate(nil))
+            #expect(try store.task(id: "task")?.doDate == nil)
+        }
+    }
+
+    @Suite("Alarms")
+    struct AlarmEditTests {
+        let base = AgendaTests()
+
+        @Test("sends only a relative alarm's own trigger fields")
+        func relative() throws {
+            let store = try base.store()
+            try base.task(store, "task")
+
+            let id = try store.addAlarm(
+                taskId: "task", trigger: .relative(anchor: .doDate, offsetMinutes: -30),
+                isPriority: true)
+
+            let operation = try #require(try store.pendingOperations().first)
+            #expect(
+                operation.fields == [
+                    "taskId": .string("task"), "isPriority": .bool(true),
+                    "kind": .string("relative"), "anchor": .string("do"),
+                    "offsetMinutes": .number(-30),
+                ])
+            let alarm = try #require(try store.alarms(forTask: "task").first)
+            #expect(alarm.id == id)
+            #expect(alarm.trigger == .relative(anchor: .doDate, offsetMinutes: -30))
+            #expect(alarm.isPriority)
+        }
+
+        @Test("adds an alarm at a set time")
+        func absolute() throws {
+            let store = try base.store()
+            try base.task(store, "task")
+            let at = TaskDate.floatingDateTime(date: "2027-01-02", time: "15:00")
+
+            try store.addAlarm(taskId: "task", trigger: .at(at))
+
+            #expect(try store.alarms(forTask: "task").map(\.trigger) == [.at(at)])
+        }
+
+        @Test("drops a deleted alarm from the task's list")
+        func delete() throws {
+            let store = try base.store()
+            try base.task(store, "task")
+            let id = try store.addAlarm(
+                taskId: "task", trigger: .relative(anchor: .deadline, offsetMinutes: 0))
+
+            try store.delete(.alarm, id: id)
+
+            #expect(try store.alarms(forTask: "task").isEmpty)
+        }
+    }
+}

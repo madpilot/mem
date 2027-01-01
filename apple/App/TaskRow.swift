@@ -30,6 +30,8 @@ struct TaskRow: View {
             }
         }
         .padding(.vertical, 4)
+        .contentShape(.rect)
+        .onTapGesture { model.editing = AppModel.EditingTask(id: task.id) }
         .swipeActions(edge: .leading) {
             Button(task.isCompleted ? "Not Done" : "Done", systemImage: "checkmark") {
                 model.toggle(task)
@@ -43,7 +45,7 @@ struct TaskRow: View {
         }
         .sheet(isPresented: $scheduling) {
             ScheduleSheet(title: "Do Date", date: task.doDate) { date in
-                model.schedule(task, doDate: date)
+                model.edit(task.id, .doDate(date))
             }
         }
     }

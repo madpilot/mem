@@ -69,6 +69,9 @@ private struct SignedInView: View {
         .sheet(isPresented: $adding) {
             AddTaskView()
         }
+        .sheet(item: Bindable(model).editing) { editing in
+            TaskDetailView(taskId: editing.id)
+        }
         .sheet(item: Bindable(model).customSnooze) { snooze in
             SnoozeView(alarmId: snooze.id)
         }
