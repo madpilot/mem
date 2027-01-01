@@ -96,12 +96,14 @@ struct BrowseView: View {
                                 delete(row.category)
                             } label: {
                                 Label("Delete", systemImage: "trash")
+                                    .labelStyle(.iconOnly)
                             }
                             .tint(.red)
                             Button {
                                 editing = CategoryDraft(editing: row.category)
                             } label: {
                                 Label("Edit", systemImage: "pencil")
+                                    .labelStyle(.iconOnly)
                             }
                             .tint(.gray)
                         }
