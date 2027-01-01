@@ -19,8 +19,10 @@ const webAppRoot = (): string | undefined => {
 };
 
 const config = loadServerConfig(process.env, (path) => readFileSync(path, 'utf8').trim());
-const db = createDatabase(config.database);
-// The app's logger doesn't exist until the app does, and the app needs the listener first.
+// The app's logger doesn't exist until the app does, and the app needs the pool and listener first.
+const db = createDatabase(config.database, (error) => {
+  app.log.warn({ err: error }, 'an idle database connection dropped');
+});
 const changes = new PostgresChangeListener(connectionConfig(config.database), (error, message) => {
   app.log.error({ err: error }, message);
 });
