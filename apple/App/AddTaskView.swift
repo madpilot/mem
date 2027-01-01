@@ -21,7 +21,6 @@ struct AddTaskView: View {
 
     private static let compact = PresentationDetent.height(150)
     private static let described = PresentationDetent.height(190)
-    private static let suggesting = PresentationDetent.height(460)
 
     /// A date from the chips replaces whatever the text says.
     enum DateChoice: Equatable {
@@ -46,10 +45,10 @@ struct AddTaskView: View {
     var body: some View {
         let plain = String(text.characters)
         let draft = model.preview(plain).map(adjusted)
-        let suggestions = categorySuggestions(plain)
+        let listed = suggestions(plain)
         VStack(alignment: .leading, spacing: 10) {
-            if !suggestions.isEmpty {
-                CategorySuggestions(rows: suggestions) { pick($0, in: plain) }
+            if !listed.isEmpty {
+                SuggestionList(suggestions: listed) { pick($0, in: plain) }
             }
             TextEditor(text: $text)
                 .focused($focused)
@@ -71,8 +70,8 @@ struct AddTaskView: View {
                     if latest.contains("\n") {
                         let line = latest.replacingOccurrences(of: "\n", with: "")
                         text = AttributedString(line)
-                        // While categories are listed, Return takes the top one.
-                        if let first = categorySuggestions(line).first {
+                        // While suggestions are listed, Return takes the top one.
+                        if let first = suggestions(line).first {
                             pick(first, in: line)
                         } else {
                             save()
@@ -112,13 +111,13 @@ struct AddTaskView: View {
         .padding(.top, 20)
         .tint(Theme.accent)
         .presentationDetents(
-            [Self.compact, Self.described, Self.suggesting], selection: $detent
+            [Self.compact, Self.described, Self.listing(listed.count)], selection: $detent
         )
-        .onChange(of: suggestions.isEmpty, initial: true) { _, isEmpty in
-            withAnimation { detent = resting(suggesting: !isEmpty) }
+        .onChange(of: listed.count, initial: true) { _, count in
+            withAnimation { detent = resting(listing: count) }
         }
         .onChange(of: showsNotes) {
-            withAnimation { detent = resting(suggesting: !suggestions.isEmpty) }
+            withAnimation { detent = resting(listing: listed.count) }
         }
         .sheet(isPresented: $addingReminder) {
             ReminderSheet(hasDoDate: draft?.doDate != nil, hasDeadline: draft?.deadline != nil) {
@@ -242,27 +241,51 @@ struct AddTaskView: View {
         return plain[plain.index(after: hash)...]
     }
 
-    private func categorySuggestions(_ plain: String) -> [OutlineRow] {
-        guard let query = categoryQuery(plain) else { return [] }
-        // A finished name followed by a space matches nothing, which closes the list.
-        return model.outline.filter {
-            query.isEmpty || $0.category.name.lowercased().hasPrefix(query.lowercased())
+    /// What the word being typed could become: a priority after `!!`, or a category after `#`.
+    private func suggestions(_ plain: String) -> [Suggestion] {
+        if plain.hasSuffix("!!") {
+            let start = plain.index(plain.endIndex, offsetBy: -2)
+            if start == plain.startIndex || plain[plain.index(before: start)].isWhitespace {
+                return (1...4).map { level in
+                    Suggestion(
+                        id: "p\(level)", title: "Priority \(level)",
+                        icon: level == 4 ? "flag" : "flag.fill", color: Priority.color(level),
+                        depth: 0, from: start, completion: "!!\(level) ")
+                }
+            }
         }
+        guard let query = categoryQuery(plain), let hash = plain.lastIndex(of: "#") else {
+            return []
+        }
+        // A finished name followed by a space matches nothing, which closes the list.
+        return model.outline
+            .filter { query.isEmpty || $0.category.name.lowercased().hasPrefix(query.lowercased()) }
+            .map { row in
+                Suggestion(
+                    id: row.id, title: row.category.name,
+                    icon: row.category.isInbox ? "tray" : "number", color: nil, depth: row.depth,
+                    from: hash, completion: "#\(row.category.name) ")
+            }
     }
 
-    /// Completes the `#` word with the category's name, for the parser to read.
-    private func pick(_ row: OutlineRow, in plain: String) {
-        guard let hash = plain.lastIndex(of: "#") else { return }
-        let completed = plain[..<hash] + "#\(row.category.name) "
-        // The text now names the category, so it wins over an earlier chip choice.
+    /// Completes the word being typed, for the parser to read.
+    private func pick(_ suggestion: Suggestion, in plain: String) {
+        let completed = String(plain[..<suggestion.from]) + suggestion.completion
+        // The text now says it, so it wins over an earlier chip choice.
         categoryId = nil
-        text = AttributedString(String(completed))
-        highlight(String(completed))
+        priority = nil
+        text = AttributedString(completed)
+        highlight(completed)
     }
 
-    private func resting(suggesting: Bool) -> PresentationDetent {
-        if suggesting {
-            return Self.suggesting
+    /// Tall enough for `count` suggestions above the text, up to where a long list scrolls.
+    private static func listing(_ count: Int) -> PresentationDetent {
+        .height(min(460, 170 + CGFloat(count) * 46))
+    }
+
+    private func resting(listing count: Int) -> PresentationDetent {
+        if count > 0 {
+            return Self.listing(count)
         }
         return showsNotes ? Self.described : Self.compact
     }
@@ -314,31 +337,45 @@ struct AddTaskView: View {
     }
 }
 
-/// The categories a `#` word could name, in outline order.
-private struct CategorySuggestions: View {
-    let rows: [OutlineRow]
-    let onPick: (OutlineRow) -> Void
+/// One way to complete the word being typed.
+private struct Suggestion: Identifiable {
+    var id: String
+    var title: String
+    var icon: String
+    var color: Color?
+    /// How far to indent it, for a category under another.
+    var depth: Int
+    /// Where the word being replaced starts.
+    var from: String.Index
+    var completion: String
+}
+
+/// What the word being typed could become, top choice first.
+private struct SuggestionList: View {
+    let suggestions: [Suggestion]
+    let onPick: (Suggestion) -> Void
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(rows) { row in
+                ForEach(suggestions) { suggestion in
                     Button {
-                        onPick(row)
+                        onPick(suggestion)
                     } label: {
                         HStack(spacing: 14) {
-                            Image(systemName: row.category.isInbox ? "tray" : "number")
-                                .foregroundStyle(.secondary)
+                            Image(systemName: suggestion.icon)
+                                .foregroundStyle(suggestion.color ?? .secondary)
                                 .frame(width: 24)
-                            Text(row.category.name)
+                            Text(suggestion.title)
                                 .multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
                         }
-                        .padding(.leading, CGFloat(row.depth) * 24)
+                        .padding(.leading, CGFloat(suggestion.depth) * 24)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 11)
                         .background(
-                            row.id == rows.first?.id ? Color(.tertiarySystemFill) : .clear,
+                            suggestion.id == suggestions.first?.id
+                                ? Color(.tertiarySystemFill) : .clear,
                             in: .capsule
                         )
                         .contentShape(.capsule)
