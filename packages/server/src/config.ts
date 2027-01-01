@@ -44,8 +44,8 @@ const TOTP_KEY_BYTES = 32;
  * - `MEM_JWKS_FILE`: a JSON Web Key Set of private signing keys
  * - `MEM_TOTP_KEY_FILE`: 32 random bytes, base64-encoded
  * - `MEM_APNS_KEY_FILE`, `MEM_APNS_KEY_ID` and `MEM_APNS_TEAM_ID` (optional, all or none): the
- *   APNs `.p8` key, its ID and the Apple team ID. `MEM_APNS_TOPIC` is the app's bundle ID
- *   (default `au.id.eftos.myles.mem`)
+ *   APNs `.p8` key, its ID and the Apple team ID. `MEM_APNS_TOPIC` is the iPhone app's bundle ID
+ *   (default `au.id.eftos.myles.mem`); the Watch app's is this with `.watchkitapp` appended
  * - The `DATABASE_*` settings read by `loadDatabaseConfig`
  */
 export const loadServerConfig = (env: Environment, readSecret: ReadSecret): ServerConfig => {
