@@ -81,7 +81,7 @@ struct BrowseView: View {
 
     private var header: some View {
         HStack(spacing: 20) {
-            Text("My Categories")
+            Text("Categories")
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(Color.primary)
             Spacer()
