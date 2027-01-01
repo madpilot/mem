@@ -101,7 +101,8 @@ struct BrowseView: View {
                         .listRowBackground(
                             DropLines(
                                 above: lineDepth(above: row, in: rows),
-                                below: lineDepth(below: row, in: rows))
+                                below: lineDepth(below: row, in: rows),
+                                background: Color(.secondarySystemGroupedBackground))
                         )
                         .onDrag {
                             drag = CategoryDrag(id: row.id, depth: row.depth)
@@ -258,7 +259,7 @@ private struct CategoryRow: View {
                     .rotationEffect(.degrees(isCollapsed ? -90 : 0))
                 }
             }
-            .padding(.leading, CGFloat(row.depth) * CategoryDrag.indent)
+            .padding(.leading, CGFloat(row.depth) * DropLine.indent)
             .padding(.vertical, 4)
         }
         .navigationLinkIndicatorVisibility(.hidden)
@@ -267,8 +268,6 @@ private struct CategoryRow: View {
 
 /// A category being dragged, and the gap and depth it would drop into.
 private struct CategoryDrag: Equatable {
-    static let indent: CGFloat = 28
-
     let id: String
     let depth: Int
     /// Where the finger was when the drag first reached a row. Moving right of it nests the
@@ -301,7 +300,7 @@ private struct RowDrop: DropDelegate {
             gap = rows.firstIndex { $0.id == current.id } ?? 0
         }
         let startX = current.startX ?? info.location.x
-        let levels = Int(((info.location.x - startX) / CategoryDrag.indent).rounded())
+        let levels = Int(((info.location.x - startX) / DropLine.indent).rounded())
         let depths = Today.dropDepths(at: gap, in: remaining)
         current.startX = startX
         current.gap = gap
@@ -322,42 +321,6 @@ private struct RowDrop: DropDelegate {
         commit(current.id, Today.drop(at: gap, depth: current.dropDepth, in: remaining))
         drag = nil
         return true
-    }
-}
-
-// Drawn in the row's background, which spans the whole cell, so the lines sit on its edges where
-// the separators are.
-private struct DropLines: View {
-    let above: Int?
-    let below: Int?
-
-    var body: some View {
-        ZStack {
-            Color(.secondarySystemGroupedBackground)
-            VStack(spacing: 0) {
-                DropLine(depth: above).opacity(above == nil ? 0 : 1)
-                Spacer()
-                DropLine(depth: below).opacity(below == nil ? 0 : 1)
-            }
-        }
-    }
-}
-
-private struct DropLine: View {
-    let depth: Int?
-
-    var body: some View {
-        HStack(spacing: 0) {
-            Circle()
-                .strokeBorder(Theme.accent, lineWidth: 2)
-                .frame(width: 8, height: 8)
-            Rectangle()
-                .fill(Theme.accent)
-                .frame(height: 2)
-        }
-        // Lines up with the row's icon at that depth, past the list's own 20 point inset.
-        .padding(.leading, 20 + CGFloat(depth ?? 0) * CategoryDrag.indent)
-        .padding(.trailing, 20)
     }
 }
 
@@ -485,9 +448,8 @@ struct CategoryTasksView: View {
         let tasks = model.openTasks(in: category)
         List {
             ForEach(tasks) { task in
-                TaskRow(task: task, showsNotes: true)
+                TaskRow(task: task, showsNotes: true, list: tasks)
             }
-            .onMove(perform: model.mover(for: tasks))
         }
         .listStyle(.plain)
         .overlay {

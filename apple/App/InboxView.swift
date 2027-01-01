@@ -7,9 +7,8 @@ struct InboxView: View {
     var body: some View {
         List {
             ForEach(model.inbox) { task in
-                TaskRow(task: task, showsNotes: true)
+                TaskRow(task: task, showsNotes: true, list: model.inbox)
             }
-            .onMove(perform: model.mover(for: model.inbox))
         }
         .listStyle(.plain)
         .overlay {

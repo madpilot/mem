@@ -28,9 +28,9 @@ struct UpcomingView: View {
                                 TaskRow(
                                     task: task,
                                     category: task.categoryId.flatMap { categories[$0] },
-                                    hidesDoDate: true)
+                                    hidesDoDate: true,
+                                    list: day.tasks)
                             }
-                            .onMove(perform: model.mover(for: day.tasks))
                         } header: {
                             UpcomingHeader(
                                 title: DayText.header(day.date), isEmpty: day.tasks.isEmpty

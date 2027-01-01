@@ -51,6 +51,17 @@ final class AppModel {
     var editing: EditingTask?
     /// The tasks picked for a bulk change, or `nil` when the lists aren't in selection mode.
     var selection: Set<String>?
+    /// The task being dragged to a new place, and where the drop line shows.
+    var taskDrag: TaskDrag?
+
+    struct TaskDrag: Equatable {
+        let id: String
+        var drop: TaskDrop?
+        /// The task whose top edge the drop line is on.
+        var lineAbove: String?
+        /// The task whose bottom edge it's on, when the gap is below the last task.
+        var lineBelow: String?
+    }
 
     struct EditingTask: Identifiable {
         var id: String
@@ -416,15 +427,8 @@ final class AppModel {
         perform { try store.edit(taskId: taskId, edit) }
     }
 
-    /// Reorders a list's tasks by drag and drop, or `nil` in selection mode, where a drag would
-    /// fight with tapping rows to pick them.
-    func mover(for tasks: [TaskItem]) -> ((IndexSet, Int) -> Void)? {
-        guard selection == nil else { return nil }
-        return { [weak self] from, offset in
-            guard let self, let index = from.first else { return }
-            let drop = Today.taskDrop(of: tasks[index].id, droppedAt: offset, in: tasks)
-            perform { try store.moveTask(id: tasks[index].id, to: drop) }
-        }
+    func moveTask(_ taskId: String, to drop: TaskDrop) {
+        perform { try store.moveTask(id: taskId, to: drop) }
     }
 
     func duplicate(_ task: TaskItem) {

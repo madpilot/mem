@@ -9,7 +9,11 @@ struct TaskRow: View {
     var showsNotes = false
     /// Leaves out the do date where a section header already names the day.
     var hidesDoDate = false
+    /// The tasks in this row's section, in the order shown. Rows in a list can be dragged to
+    /// reorder them; a row without one, such as a search result, can't.
+    var list: [TaskItem] = []
     @State private var scheduling = false
+    @State private var height: CGFloat = 52
     @State private var choosingDeadline = false
 
     var body: some View {
@@ -46,7 +50,23 @@ struct TaskRow: View {
                 model.editing = AppModel.EditingTask(id: task.id)
             }
         }
-        .listRowBackground(isSelected ? Color(.systemGray5) : nil)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            height = $0
+        }
+        .listRowBackground(
+            DropLines(
+                above: model.taskDrag?.lineAbove == task.id ? 0 : nil,
+                below: model.taskDrag?.lineBelow == task.id ? 0 : nil,
+                background: isSelected ? Color(.systemGray5) : Color(.systemBackground))
+        )
+        .modifier(
+            TaskDragSource(taskId: task.id, isEnabled: !selecting && !list.isEmpty, model: model)
+        )
+        .onDrop(
+            of: [.text], delegate: TaskRowDrop(task: task, list: list, height: height, model: model)
+        )
         .swipeActions(edge: .leading) {
             if !selecting {
                 Button(task.isCompleted ? "Not Done" : "Done", systemImage: "checkmark") {
@@ -156,6 +176,80 @@ struct CheckCircle: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isCompleted ? "Mark as not done" : "Mark as done")
+    }
+}
+
+private struct TaskDragSource: ViewModifier {
+    let taskId: String
+    let isEnabled: Bool
+    let model: AppModel
+
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content.onDrag {
+                model.taskDrag = AppModel.TaskDrag(id: taskId)
+                return NSItemProvider(object: taskId as NSString)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+private struct TaskRowDrop: DropDelegate {
+    let task: TaskItem
+    let list: [TaskItem]
+    let height: CGFloat
+    let model: AppModel
+
+    func validateDrop(info: DropInfo) -> Bool {
+        dragged != nil
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        guard var drag = model.taskDrag, let moved = dragged else {
+            return DropProposal(operation: .forbidden)
+        }
+        let remaining = list.filter { $0.id != moved.id }
+        var gap: Int?
+        if let index = remaining.firstIndex(where: { $0.id == task.id }) {
+            gap = info.location.y < height / 2 ? index : index + 1
+        }
+        // Over the dragged task itself, or in a gap outside its category and priority: no line,
+        // and the drop is refused, so the task stays where it was.
+        let drop = gap.flatMap { Today.taskDrop(of: moved, atGap: $0, in: remaining) }
+        drag.drop = drop
+        drag.lineAbove = nil
+        drag.lineBelow = nil
+        if let gap, drop != nil {
+            if gap < remaining.count {
+                drag.lineAbove = remaining[gap].id
+            } else {
+                drag.lineBelow = remaining.last?.id
+            }
+        }
+        if drag != model.taskDrag {
+            model.taskDrag = drag
+        }
+        return DropProposal(operation: drop == nil ? .forbidden : .move)
+    }
+
+    func dropExited(info: DropInfo) {
+        model.taskDrag?.drop = nil
+        model.taskDrag?.lineAbove = nil
+        model.taskDrag?.lineBelow = nil
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        defer { model.taskDrag = nil }
+        guard let drag = model.taskDrag, let drop = drag.drop else { return false }
+        model.moveTask(drag.id, to: drop)
+        return true
+    }
+
+    // Only a task from this section can drop here: a task's order doesn't carry across days.
+    private var dragged: TaskItem? {
+        model.taskDrag.flatMap { drag in list.first { $0.id == drag.id } }
     }
 }
 

@@ -103,13 +103,12 @@ extension MemStore {
     }
 }
 
-/// Where a dragged task lands among the tasks it can be ordered against: those sharing its
-/// category and priority. Tasks in other groups are passed over, because a task's order only
-/// counts within its category and priority.
+/// Where a dragged task lands, next to a task it can be ordered against: one sharing its
+/// category and priority. A task's order only counts within that group.
 public struct TaskDrop: Equatable, Sendable {
-    /// The nearest such task above the drop point.
+    /// The task straight above the gap, when it's in the group.
     public var afterId: String?
-    /// The nearest such task below it, used when none is above.
+    /// The task straight below the gap, when it's in the group.
     public var beforeId: String?
 
     public init(afterId: String?, beforeId: String?) {
@@ -119,20 +118,21 @@ public struct TaskDrop: Equatable, Sendable {
 }
 
 extension Today {
-    /// Where a task dropped at `offset` among `tasks`, as a list shows them, lands.
-    public static func taskDrop(of id: String, droppedAt offset: Int, in tasks: [TaskItem])
-        -> TaskDrop
+    /// Where `moved` lands in a gap of `tasks`, a list as shown without the moved task. Gap 0 is
+    /// above the first task. `nil` when neither neighbour is in its group, so the drop is refused
+    /// rather than moving the task somewhere other than where it was dropped.
+    public static func taskDrop(of moved: TaskItem, atGap gap: Int, in tasks: [TaskItem])
+        -> TaskDrop?
     {
-        guard let moved = tasks.first(where: { $0.id == id }) else {
-            return TaskDrop(afterId: nil, beforeId: nil)
-        }
         let isPeer: (TaskItem) -> Bool = {
-            $0.id != id && $0.categoryId == moved.categoryId && $0.priority == moved.priority
+            $0.categoryId == moved.categoryId && $0.priority == moved.priority
         }
-        let split = min(max(offset, 0), tasks.count)
-        return TaskDrop(
-            afterId: tasks[..<split].last(where: isPeer)?.id,
-            beforeId: tasks[split...].first(where: isPeer)?.id)
+        let above = gap > 0 && gap <= tasks.count ? tasks[gap - 1] : nil
+        let below = gap >= 0 && gap < tasks.count ? tasks[gap] : nil
+        let drop = TaskDrop(
+            afterId: above.flatMap { isPeer($0) ? $0.id : nil },
+            beforeId: below.flatMap { isPeer($0) ? $0.id : nil })
+        return drop.afterId == nil && drop.beforeId == nil ? nil : drop
     }
 }
 

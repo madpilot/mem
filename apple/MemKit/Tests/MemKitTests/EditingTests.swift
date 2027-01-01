@@ -117,20 +117,23 @@ struct EditingTests {
             #expect(try order(store) == ["urgent", "c", "a", "b"])
         }
 
-        @Test("passes over tasks of another priority when finding the drop's neighbours")
-        func neighbours() throws {
+        @Test("lands only next to a task of its own priority")
+        func gaps() throws {
             let tasks = try seeded().openTasks(inCategory: "inbox")
+            let c = try #require(tasks.last)
+            let shown = tasks.filter { $0.id != "c" }
 
-            // Dropping c above urgent leaves nothing of its priority above it.
+            // Shown: urgent, a, b. Above urgent and between urgent and a aren't in c's group.
+            #expect(Today.taskDrop(of: c, atGap: 0, in: shown) == nil)
             #expect(
-                Today.taskDrop(of: "c", droppedAt: 0, in: tasks)
+                Today.taskDrop(of: c, atGap: 1, in: shown)
                     == TaskDrop(afterId: nil, beforeId: "a"))
             #expect(
-                Today.taskDrop(of: "a", droppedAt: 3, in: tasks)
-                    == TaskDrop(afterId: "b", beforeId: "c"))
+                Today.taskDrop(of: c, atGap: 2, in: shown)
+                    == TaskDrop(afterId: "a", beforeId: "b"))
             #expect(
-                Today.taskDrop(of: "urgent", droppedAt: 4, in: tasks)
-                    == TaskDrop(afterId: nil, beforeId: nil))
+                Today.taskDrop(of: c, atGap: 3, in: shown)
+                    == TaskDrop(afterId: "b", beforeId: nil))
         }
     }
 
