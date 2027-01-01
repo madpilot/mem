@@ -1,0 +1,51 @@
+/* Colours match the Apple apps' Theme and the icon. */
+:root {
+  color-scheme: light dark;
+  --accent: #3f8a84;
+  --accent-strong: #2f6f6a;
+  --danger: #d1453b;
+  --priority-1: #d1453b;
+  --priority-2: #eb8909;
+  --priority-3: #246fe0;
+  --priority-4: #9a9a9a;
+  --text: #202020;
+  --secondary: #6f6f6f;
+  --separator: #ececec;
+  --background: #ffffff;
+  --sidebar: #fafafa;
+  --hover: #eeeeee;
+  --selected: #e3efee;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #7ccbc3;
+    --accent-strong: #a9d3ce;
+    --text: #e8e8e8;
+    --secondary: #9a9a9a;
+    --separator: #2e2e2e;
+    --background: #1e1e1e;
+    --sidebar: #191919;
+    --hover: #2a2a2a;
+    --selected: #10282a;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}

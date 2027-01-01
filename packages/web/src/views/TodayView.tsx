@@ -1,0 +1,42 @@
+import { Section } from '../components/Section.js';
+import { TaskList } from '../components/TaskList.js';
+import { dayHeader } from '../dates.js';
+import { useDependencies } from '../dependencies.js';
+import { todaySections } from '../lists.js';
+import { useToday } from '../queries.js';
+import { ListView } from './ListView.js';
+
+export const TodayView = () => {
+  const { timeZone } = useDependencies();
+  const { data, isLoading } = useToday();
+  const sections = data === undefined ? undefined : todaySections(data, timeZone);
+
+  return (
+    <ListView
+      title="Today"
+      empty="Nothing for today."
+      isLoading={isLoading}
+      isEmpty={data?.tasks.length === 0}
+    >
+      {data !== undefined && sections !== undefined && (
+        <>
+          {sections.deadlines.length > 0 && (
+            <Section title="Deadlines">
+              <TaskList tasks={sections.deadlines} showsCategory />
+            </Section>
+          )}
+          {sections.overdue.length > 0 && (
+            <Section title="Overdue">
+              <TaskList tasks={sections.overdue} showsCategory />
+            </Section>
+          )}
+          {sections.due.length > 0 && (
+            <Section title={dayHeader(data.date, data.date)}>
+              <TaskList tasks={sections.due} showsCategory hidesDoDate />
+            </Section>
+          )}
+        </>
+      )}
+    </ListView>
+  );
+};

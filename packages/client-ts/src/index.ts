@@ -43,3 +43,22 @@ export const createMemClient = (options: MemClientOptions): MemClient => {
 
   return client;
 };
+
+/** Options for {@link createSessionClient}. */
+export type SessionClientOptions = {
+  /** The server origin. The web app passes its own, since the server serves it. */
+  baseUrl: string;
+  /** Replaces the global `fetch`, for example in tests. */
+  fetch?: typeof fetch;
+};
+
+/**
+ * Creates a client for the web app, which signs in through the server's session rather than
+ * holding tokens. The browser sends the session cookie itself, and only to the same origin.
+ */
+export const createSessionClient = (options: SessionClientOptions): MemClient =>
+  createFetchClient<paths>({
+    baseUrl: options.baseUrl,
+    fetch: options.fetch ?? globalThis.fetch,
+    credentials: 'same-origin',
+  });

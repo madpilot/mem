@@ -20,9 +20,11 @@
   "dependencies": {
     "@fastify/formbody": "9.0.2",
     "@fastify/middie": "9.4.1",
+    "@fastify/static": "11.0.0",
     "@fastify/websocket": "11.3.8",
     "@mem/api-spec": "workspace:*",
     "@mem/parser": "workspace:*",
+    "@mem/web": "workspace:*",
     "@node-rs/argon2": "2.2.2",
     "@simplewebauthn/server": "14.2.1",
     "fastify": "5.12.10",

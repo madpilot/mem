@@ -170,6 +170,21 @@ WatchConnectivity, and the Watch reads the profile's hidden categories from its 
   [undoing a delete](sync.md#undoing-a-delete).
 - It's how Linux gets mem, as there's no Linux desktop app.
 
+It lives in `packages/web`, built with Vite. The server depends on it and serves its build: the
+hashed bundles under `/app/`, cached for a year, and its page for every other path the server
+doesn't own, revalidated on each load. `/assets` was already the sign-in pages', hence `/app`. A
+server whose web app hasn't been built serves only the API.
+
+- **CSS Modules for styling.** The CSP allows styles only from mem's own origin, which rules out
+  CSS-in-JS that injects `<style>` tags at runtime. Tailwind would also have worked; CSS Modules
+  keep the markup plain and need nothing beyond what Vite already does.
+- **React Router and TanStack Query for data.** The server's lists are the source of truth and the
+  web app keeps no store of its own, so a query cache that refetches when the change stream says
+  something changed is all it needs. A Redux-style store would have mirrored the server's state by
+  hand.
+- **`@mem/client-ts` for API calls.** `createSessionClient` sends the session cookie instead of a
+  bearer token, so the types still come from the OpenAPI document.
+
 ## CLI
 
 - Published as `@madpilot/mem`, because `mem` is taken on npm. The package declares two `bin`

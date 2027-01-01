@@ -1,0 +1,32 @@
+import { createSessionClient } from '@mem/client-ts';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { HttpMemApi } from './api.js';
+import { App } from './App.js';
+import './styles/global.css';
+
+const root = document.getElementById('root');
+if (root === null) {
+  throw new Error('index.html has no #root element.');
+}
+
+const origin = window.location.origin;
+const streamUrl = `${origin.replace(/^http/, 'ws')}/v1/changes/stream`;
+
+createRoot(root).render(
+  <StrictMode>
+    <App
+      dependencies={{
+        api: new HttpMemApi(createSessionClient({ baseUrl: origin })),
+        openSocket: (url) => new WebSocket(url),
+        streamUrl,
+        signIn: () => {
+          const here = `${window.location.pathname}${window.location.search}`;
+          window.location.assign(`/auth/web/login?returnTo=${encodeURIComponent(here)}`);
+        },
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        now: () => new Date(),
+      }}
+    />
+  </StrictMode>,
+);
