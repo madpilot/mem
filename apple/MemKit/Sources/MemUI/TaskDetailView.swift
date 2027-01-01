@@ -175,7 +175,7 @@ private struct TaskDetailPage: View {
             priorityRow(task)
             ForEach(alarms) { alarm in
                 RowDivider()
-                reminderRow(alarm)
+                reminderRow(alarm, state: AlarmSchedule.state(of: alarm, for: task))
             }
             chips(task, hasReminders: !alarms.isEmpty)
                 .padding(.vertical, 14)
@@ -369,10 +369,18 @@ private struct TaskDetailPage: View {
         .buttonStyle(.plain)
     }
 
-    private func reminderRow(_ alarm: AlarmItem) -> some View {
+    private func reminderRow(_ alarm: AlarmItem, state: AlarmSchedule.State) -> some View {
         DetailRow(icon: Self.icon(alarm)) {
             HStack {
-                Text(model.describe(alarm.trigger))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.describe(alarm.trigger))
+                        .foregroundStyle(state == .active ? Color.primary : Color.secondary)
+                    if let reason = Self.inactiveReason(state) {
+                        Text(reason)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 if alarm.isPriority {
                     Text("Priority")
                         .font(.caption)
@@ -386,6 +394,20 @@ private struct TaskDetailPage: View {
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    /// Why a reminder won't go off, or `nil` when it will.
+    private static func inactiveReason(_ state: AlarmSchedule.State) -> String? {
+        switch state {
+        case .active:
+            nil
+        case .taskCompleted:
+            "Off while the task is done"
+        case .anchorMissing(.doDate):
+            "Off until the task has a do date"
+        case .anchorMissing(.deadline):
+            "Off until the task has a deadline"
         }
     }
 

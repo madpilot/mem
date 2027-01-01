@@ -12,6 +12,16 @@ A task has zero or more alarms. Each alarm is one of:
 
 A relative alarm on a date-only anchor uses 09:00 local time as the anchor time.
 
+An alarm can be off without being deleted, and comes back on by itself:
+
+- **On a completed task.** Completing a task turns off its alarms on every device, because each
+  device leaves completed tasks out when it schedules. Reopening the task turns them back on.
+- **With no anchor.** A relative alarm whose do date or deadline is cleared stays stored but can't
+  fire. Setting the anchor again turns it back on.
+
+The task page shows an alarm that's off as dimmed, with the reason, such as "Off until the task has
+a deadline".
+
 Any alarm can be a **priority alarm**.
 
 ## Where alarms fire

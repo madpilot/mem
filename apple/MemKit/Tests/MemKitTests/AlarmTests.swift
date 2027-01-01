@@ -146,6 +146,70 @@ struct AlarmScheduleTests {
         #expect(operation.entity == .alarm)
         #expect(operation.fields.keys.sorted() == ["snoozedUntil"])
     }
+
+    @Test("turns a done task's alarms back on when it's reopened")
+    func reopened() throws {
+        try task("t1")
+        try alarm("a1", task: "t1", try at("2027-01-01", "09:00"))
+
+        try store.complete(taskId: "t1")
+        #expect(try upcoming().isEmpty)
+
+        try store.reopen(taskId: "t1")
+        #expect(try upcoming() == ["a1 2026-12-31T22:00:00Z"])
+    }
+
+    @Test("turns a relative alarm back on when its anchor is set again")
+    func anchorReturns() throws {
+        let deadline = TaskDate.floatingDateTime(date: "2027-01-02", time: "10:00")
+        try task("t1", deadline: deadline)
+        try alarm("a1", task: "t1", relative("deadline", -60))
+
+        try store.edit(taskId: "t1", .deadline(nil))
+        #expect(try upcoming().isEmpty)
+
+        try store.edit(taskId: "t1", .deadline(deadline))
+        #expect(try upcoming() == ["a1 2027-01-01T22:00:00Z"])
+    }
+
+    @Suite("State")
+    struct State {
+        let subject: AlarmScheduleTests
+
+        init() throws {
+            subject = try AlarmScheduleTests()
+        }
+
+        func state() throws -> AlarmSchedule.State {
+            let alarm = try #require(try subject.store.alarms().first)
+            let task = try #require(try subject.store.tasks().first)
+            return AlarmSchedule.state(of: alarm, for: task)
+        }
+
+        @Test("is active on an open task")
+        func active() throws {
+            try subject.task("t1")
+            try subject.alarm("a1", task: "t1", try subject.at("2027-01-01", "09:00"))
+
+            #expect(try state() == .active)
+        }
+
+        @Test("is off on a done task")
+        func done() throws {
+            try subject.task("t1", completed: true)
+            try subject.alarm("a1", task: "t1", try subject.at("2027-01-01", "09:00"))
+
+            #expect(try state() == .taskCompleted)
+        }
+
+        @Test("is off when its anchor isn't set, naming the anchor")
+        func anchorMissing() throws {
+            try subject.task("t1")
+            try subject.alarm("a1", task: "t1", subject.relative("do", 0))
+
+            #expect(try state() == .anchorMissing(.doDate))
+        }
+    }
 }
 
 @Suite("Snooze options")
