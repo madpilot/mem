@@ -96,13 +96,14 @@ struct SettingsView: View {
             Section {
                 Button("Sign Out", role: .destructive) { model.signOut() }
             } footer: {
-                Text(
-                    "Tasks stay on this iPhone. Changes made while signed out sync when you sign in again to the same server."
-                )
-            }
-
-            Section {
-                LabeledContent("Version", value: Self.version)
+                VStack(spacing: 24) {
+                    Text(
+                        "Tasks stay on this iPhone. Changes made while signed out sync when you sign in again to the same server."
+                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text("mem \(Self.version)")
+                        .font(.caption2)
+                }
             }
         }
         .navigationTitle("Settings")
