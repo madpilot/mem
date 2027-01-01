@@ -445,6 +445,32 @@ final class AppModel {
         perform { try store.setPlaceRadius(id: placeId, radiusM: radiusM) }
     }
 
+    func addCategory(name: String, parentId: String?) {
+        perform { try store.addCategory(name: name, parentId: parentId) }
+    }
+
+    func editCategory(_ id: String, name: String, parentId: String?) {
+        perform { try store.editCategory(id: id, name: name, parentId: parentId) }
+    }
+
+    /// Moves a category dropped at `offset` among the rows the list shows.
+    func moveCategory(_ id: String, droppedAt offset: Int, in rows: [OutlineRow]) {
+        let index = Today.siblingIndex(of: id, droppedAt: offset, in: rows)
+        perform { try store.moveCategory(id: id, toSiblingIndex: index) }
+    }
+
+    func canDeleteCategory(_ id: String) -> Bool {
+        (try? store.canDeleteCategory(id: id)) ?? false
+    }
+
+    func categoryNameTaken(_ name: String, except id: String?) -> Bool {
+        (try? store.categoryNameTaken(name, except: id)) ?? false
+    }
+
+    func deleteCategory(_ id: String) {
+        perform { try store.delete(.category, id: id) }
+    }
+
     /// How a reminder reads, naming its place for a location reminder.
     func describe(_ trigger: AlarmItem.Trigger) -> String {
         if case .location(let placeId, let onArrival) = trigger,
