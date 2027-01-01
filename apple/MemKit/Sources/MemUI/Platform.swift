@@ -13,7 +13,9 @@ extension Color {
     /// Behind grouped content, such as a sheet of cards.
     static var groupedBackground: Color {
         #if os(macOS)
-            Color(nsColor: .windowBackgroundColor)
+            // AppKit's window background is white in light mode, the same as a card, so the
+            // cards would vanish. UIKit's grouped colours, matched here, keep them apart.
+            Color(light: 0xF2F2F7, dark: 0x000000)
         #else
             Color(.systemGroupedBackground)
         #endif
@@ -22,7 +24,7 @@ extension Color {
     /// A card or row sitting on `groupedBackground`.
     static var cardBackground: Color {
         #if os(macOS)
-            Color(nsColor: .controlBackgroundColor)
+            Color(light: 0xFFFFFF, dark: 0x1C1C1E)
         #else
             Color(.secondarySystemGroupedBackground)
         #endif
@@ -64,6 +66,19 @@ extension Color {
     }
 }
 
+#if os(macOS)
+    extension Color {
+        /// A colour that follows the window's light or dark appearance.
+        fileprivate init(light: UInt32, dark: UInt32) {
+            self.init(
+                nsColor: NSColor(name: nil) { appearance in
+                    let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                    return NSColor(Color(hex: isDark ? dark : light))
+                })
+        }
+    }
+#endif
+
 extension SearchFieldPlacement {
     /// Always showing: under the title on the iPhone, and in the toolbar on the Mac.
     static var alwaysVisible: SearchFieldPlacement {
@@ -90,6 +105,36 @@ extension View {
     func tabBarHidden(_ isHidden: Bool) -> some View {
         #if os(iOS)
             toolbar(isHidden ? .hidden : .automatic, for: .tabBar)
+        #else
+            self
+        #endif
+    }
+
+    /// Gives a sheet room on the Mac, where a sheet is only as big as its content says and a
+    /// list or form says nothing, so it opens empty. The iPhone and iPad size sheets themselves.
+    func macSheetSize(width: CGFloat = 460, height: CGFloat) -> some View {
+        #if os(macOS)
+            frame(minWidth: width, idealWidth: width, minHeight: height, idealHeight: height)
+        #else
+            self
+        #endif
+    }
+
+    /// A sheet's Cancel, Save or Close button: the icon on the iPhone and iPad, whose glass bar
+    /// buttons show one, and the title on the Mac, whose sheet buttons are words.
+    func barButtonLabel() -> some View {
+        #if os(macOS)
+            labelStyle(.titleOnly)
+        #else
+            self
+        #endif
+    }
+
+    /// Buttons and menus that fill a form's rows. A Mac form draws each as a push button inside
+    /// the row; the iPhone and iPad already draw them as the row, with a highlight on tap.
+    func formRowButtons() -> some View {
+        #if os(macOS)
+            buttonStyle(.plain).menuIndicator(.hidden)
         #else
             self
         #endif

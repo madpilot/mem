@@ -226,11 +226,13 @@ private struct MonthPicker: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
+                        .barButtonLabel()
                 }
             }
         }
         .tint(Theme.accent)
         .presentationDetents([.medium])
+        .macSheetSize(width: 360, height: 400)
         .onAppear { date = DayText.date(selected) ?? Date() }
         .onChange(of: date) { _, picked in
             selected = Today.localDate(of: picked, in: .current)

@@ -80,7 +80,9 @@ struct DayHeader: View {
     var body: some View {
         Text(text)
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.primary)
+            // A colour, not a hierarchical style: an iPad list header turns .primary grey, but
+            // a Mac one leaves it black.
+            .foregroundStyle(Color.secondary)
     }
 }
 

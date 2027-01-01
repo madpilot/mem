@@ -17,7 +17,7 @@ struct ReminderSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            Form {
                 Section("Suggestions") {
                     ForEach(Suggestion.all(now: Date()), id: \.title) { suggestion in
                         Button {
@@ -61,6 +61,8 @@ struct ReminderSheet: View {
                     Text("Priority reminders are time sensitive, so they come through a Focus.")
                 }
             }
+            .formStyle(.grouped)
+            .formRowButtons()
             // Rows read as choices, not links, so they take the text colour.
             .tint(.primary)
             .navigationTitle("Reminders")
@@ -68,10 +70,12 @@ struct ReminderSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
+                        .barButtonLabel()
                 }
             }
         }
         .tint(Theme.accent)
+        .macSheetSize(height: 620)
     }
 
     private func relative(_ anchor: AlarmItem.Anchor, _ header: String, enabled: Bool)
@@ -120,6 +124,8 @@ private struct DetailLine: View {
                 Text(detail).foregroundStyle(.secondary)
             }
         }
+        // The whole row takes the click, not just its text, where the button is plain.
+        .contentShape(.rect)
     }
 }
 

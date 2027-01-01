@@ -37,7 +37,8 @@ struct SplitLayout: View {
                 detail
                     .environment(\.isInSplitLayout, true)
             }
-            .focusable()
+            // Not while an editor is open in the list, or the list keeps the cursor from it.
+            .focusable(!model.addingInList)
             .focusEffectDisabled()
             .focused($isListFocused)
             // As in Mail, the keys start with the list, so the arrows work at once.
@@ -69,6 +70,7 @@ struct SplitLayout: View {
         // A click on a row, or an arrow key, leaves the keys with the list, not a text field.
         .onChange(of: model.editing?.id) { isListFocused = true }
         .onChange(of: model.selection) { isListFocused = true }
+        .onChange(of: model.addingInList) { _, adding in isListFocused = !adding }
         .confirmationDialog(
             deleteTitle, isPresented: Bindable(model).confirmingDelete, titleVisibility: .visible
         ) {
@@ -120,6 +122,11 @@ struct SplitLayout: View {
                     }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
+                    #if os(macOS)
+                        // A Mac sidebar header runs past its rows' trailing inset, so without
+                        // this the button sits beyond the counts and chevrons below it.
+                        .padding(.trailing, 12)
+                    #endif
                 }
             }
             if !model.archivedCategories.isEmpty {
@@ -169,6 +176,9 @@ struct SplitLayout: View {
     /// The list's keys. A text field that has the cursor handles these first, so typing in the
     /// inline add row or the search field isn't taken over.
     private func keyPress(_ key: KeyEquivalent) -> KeyPress.Result {
+        // Its Return, Escape and Delete belong to the editor's text while one is open. A Mac
+        // delivers them here first, and the focus state can't tell the editor has the cursor.
+        guard !model.addingInList else { return .ignored }
         switch key {
         case .upArrow:
             model.step(-1)

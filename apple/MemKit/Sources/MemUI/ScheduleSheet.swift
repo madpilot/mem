@@ -27,11 +27,15 @@ struct ScheduleSheet: View {
     var body: some View {
         let parsed = typedDate
         NavigationStack {
-            List {
+            Form {
                 Section {
-                    TextField("Type a \(title.lowercased())", text: $typed)
-                        .submitLabel(.done)
-                        .onSubmit { if let parsed { pick(parsed) } }
+                    TextField(
+                        "Type a \(title.lowercased())", text: $typed,
+                        prompt: Text("Type a \(title.lowercased())")
+                    )
+                    .labelsHidden()
+                    .submitLabel(.done)
+                    .onSubmit { if let parsed { pick(parsed) } }
                     if let parsed {
                         Button {
                             pick(parsed)
@@ -62,6 +66,8 @@ struct ScheduleSheet: View {
                 Section {
                     DatePicker("Date", selection: $day, displayedComponents: .date)
                         .datePickerStyle(.graphical)
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity)
                     Toggle(isOn: $hasTime.animation()) {
                         Label("Time", systemImage: "clock")
                     }
@@ -70,18 +76,23 @@ struct ScheduleSheet: View {
                     }
                 }
             }
+            .formStyle(.grouped)
+            .formRowButtons()
             .navigationTitle(title)
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark", role: .cancel) { dismiss() }
+                        .barButtonLabel()
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", systemImage: "checkmark", role: .confirm) { pick(chosen) }
+                        .barButtonLabel()
                 }
             }
         }
         .tint(Theme.accent)
+        .macSheetSize(height: 700)
     }
 
     private func quick(_ quick: QuickDate, _ name: String, icon: String, color: Color)
@@ -142,5 +153,7 @@ private struct QuickRow: View {
                 Text(detail).foregroundStyle(.secondary)
             }
         }
+        // The whole row takes the click, not just its text, where the button is plain.
+        .contentShape(.rect)
     }
 }

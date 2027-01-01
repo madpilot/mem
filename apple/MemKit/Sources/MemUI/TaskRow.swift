@@ -2,6 +2,9 @@ import MemKit
 import SwiftUI
 
 struct TaskRow: View {
+    /// Where a row's title starts: past the 22-point checkbox and the 12-point gap after it.
+    static let titleInset: CGFloat = 34
+
     @Environment(AppModel.self) private var model
     @Environment(\.isInSplitLayout) private var isInSplitLayout
     let task: TaskItem

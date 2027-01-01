@@ -152,6 +152,7 @@ private struct TaskDetailPage: View {
                 }
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 8 }
                 TextField("Task name", text: $title, axis: .vertical)
+                    .textFieldStyle(.plain)
                     .font(.title2.weight(.semibold))
                     .onSubmit(saveText)
             }
@@ -159,6 +160,7 @@ private struct TaskDetailPage: View {
             .padding(.bottom, 12)
             DetailRow(icon: "text.alignleft") {
                 TextField("Description", text: $notes, axis: .vertical)
+                    .textFieldStyle(.plain)
                     .lineLimit(1...8)
             }
             RowDivider()
@@ -234,6 +236,7 @@ private struct TaskDetailPage: View {
                     addingSubTask = true
                 }
                 .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
                 .font(.body.weight(.semibold))
             }
             .padding(.horizontal, 4)

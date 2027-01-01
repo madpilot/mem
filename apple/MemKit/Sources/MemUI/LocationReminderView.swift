@@ -85,6 +85,7 @@ struct LocationReminderView: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField("Search or Enter Address", text: $search.query)
+                .textFieldStyle(.plain)
                 .focused($searching)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
@@ -320,10 +321,12 @@ struct LocationSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
+                        .barButtonLabel()
                 }
             }
         }
         .tint(Theme.accent)
+        .macSheetSize(height: 620)
     }
 }
 
