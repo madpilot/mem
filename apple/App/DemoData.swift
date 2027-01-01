@@ -58,6 +58,22 @@
         }
     }
 
+    extension AppModel {
+        /// Signs in with a refresh token from the launch arguments, for checking the app against a
+        /// local server without typing into the simulator:
+        /// `-debugServer http://localhost:3001 -debugRefreshToken <token>`.
+        static func debugSignIn(tokens: any TokenStore, preferences: Preferences) {
+            let defaults = UserDefaults.standard
+            // url(forKey:) would read a plain string argument as a file path.
+            guard let server = defaults.string(forKey: "debugServer").flatMap(ServerAddress.parse),
+                let refreshToken = defaults.string(forKey: "debugRefreshToken")
+            else { return }
+            try? tokens.save(
+                Tokens(accessToken: "", refreshToken: refreshToken, expiresAt: .distantPast))
+            preferences.server = server
+        }
+    }
+
     /// Always signed in, never refreshes.
     private struct DemoTokens: TokenStore {
         func load() throws -> Tokens? {

@@ -30,9 +30,12 @@ private struct SignedInView: View {
                 NavigationStack { SettingsView() }
             }
         }
-        .safeAreaInset(edge: .bottom) {
+        // An overlay, not a safe-area inset: the floating tab bar isn't part of the TabView's
+        // safe area, so an inset lands on top of it.
+        .overlay(alignment: .bottom) {
             if let notice = model.notice {
                 NoticeBanner(text: notice)
+                    .padding(.bottom, 140)
             }
         }
         .overlay(alignment: .bottomTrailing) {

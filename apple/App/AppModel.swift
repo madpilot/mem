@@ -52,6 +52,7 @@ final class AppModel {
             if ProcessInfo.processInfo.arguments.contains("-demo") {
                 return demo()
             }
+            debugSignIn(tokens: KeychainTokenStore(), preferences: .shared)
         #endif
         let preferences = Preferences.shared
         let clock = HybridClock(nodeId: preferences.nodeId)
@@ -92,6 +93,9 @@ final class AppModel {
             reload()
             await sync()
             startLiveUpdates()
+            if let pushToken {
+                await registerForPushes(token: pushToken)
+            }
         } catch ASWebAuthenticationSessionError.canceledLogin {
             return
         } catch {
@@ -101,6 +105,7 @@ final class AppModel {
 
     func signOut() {
         stopLiveUpdates()
+        unregisterForPushes()
         try? tokens.clear()
         session = nil
         engine = nil
@@ -113,6 +118,44 @@ final class AppModel {
         self.server = server
         self.session = session
         engine = SyncEngine(store: store, transport: transport)
+    }
+
+    // MARK: Silent pushes
+
+    private var pushToken: Data?
+
+    /// Registers this install for silent pushes. Run on every launch: iOS can change the token,
+    /// and registering again keeps the device tied to the current grant.
+    func registerForPushes(token: Data) async {
+        pushToken = token
+        guard let registrar = registrar() else { return }
+        #if DEBUG
+            let environment = APNsEnvironment.sandbox
+        #else
+            let environment = APNsEnvironment.production
+        #endif
+        // Without a registration the app still syncs on launch and from background refresh, so
+        // a failure here isn't worth interrupting the user for.
+        if let id = try? await registrar.register(token: token, environment: environment) {
+            preferences.deviceId = id
+        }
+    }
+
+    /// Stops pushes to this install before its tokens go. Best effort: once the grant is gone the
+    /// server forgets the device anyway.
+    private func unregisterForPushes() {
+        guard let server, let id = preferences.deviceId,
+            let accessToken = try? tokens.load()?.accessToken
+        else { return }
+        preferences.deviceId = nil
+        // The tokens are cleared as soon as this returns, so the request takes its own copy.
+        let registrar = DeviceRegistrar(server: server) { accessToken }
+        Task { try? await registrar.unregister(deviceId: id) }
+    }
+
+    private func registrar() -> DeviceRegistrar? {
+        guard let server, let session else { return nil }
+        return DeviceRegistrar(server: server) { try await session.accessToken() }
     }
 
     // MARK: Live updates
@@ -142,13 +185,17 @@ final class AppModel {
 
     // MARK: Syncing
 
-    func sync() async {
-        guard let engine, !isSyncing else { return }
+    /// Returns whether the sync reached the server.
+    @discardableResult
+    func sync() async -> Bool {
+        guard let engine, !isSyncing else { return false }
         isSyncing = true
         defer { isSyncing = false }
+        var succeeded = false
         do {
             try await syncRetryingUnauthorized(engine)
             notice = nil
+            succeeded = true
         } catch SyncError.unauthorized {
             signOut()
             notice = "Your session ended. Sign in again."
@@ -156,6 +203,7 @@ final class AppModel {
             notice = Self.describe(error)
         }
         reload()
+        return succeeded
     }
 
     /// A 401 usually means the access token expired early or was revoked. One refresh tells
