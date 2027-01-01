@@ -29,15 +29,17 @@
 
 ### Widgets
 
-There is one Today widget, in two sizes. Both sort Today in priority order first, then category
-tree order, then manual position.
+There is one Today widget, in three sizes. All sort Today in priority order first, then category
+tree order, then manual position, and all have a button that opens quick add in the app through
+the `com.madpilot.mem://add` URL.
 
 | Size | Shows | Where |
 | --- | --- | --- |
-| `systemMedium` (wide) | As many Today tasks as fit, each with a completion checkbox | iPhone home screen |
-| `systemSmall` | The count of open Today tasks and the top two or three titles | iPhone home screen, StandBy, CarPlay |
+| `systemLarge` | Today's date and up to nine tasks, each with a completion checkbox | iPhone home screen |
+| `systemMedium` (wide) | Today's date and the top three tasks, each with a completion checkbox | iPhone home screen |
+| `systemSmall` | The count of open Today tasks and the top three, with checkboxes | iPhone home screen, StandBy, CarPlay |
 
-- Both read from the App Group store and don't make network calls.
+- All read from the App Group store and don't make network calls.
 - Timelines reload after every local write or sync, on Focus changes, and at local midnight.
 - Checkboxes complete the task through an App Intent, which writes to the App Group store with
   its own HLC node ID. The write syncs the next time the app runs, in the foreground, from a

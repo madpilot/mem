@@ -5,18 +5,26 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        switch model.phase {
-        case .signedOut:
-            SignInView()
-        case .signedIn:
-            SignedInView()
+        Group {
+            switch model.phase {
+            case .signedOut:
+                SignInView()
+            case .signedIn:
+                SignedInView()
+            }
+        }
+        .onOpenURL { url in
+            // The widget's add button. Sign-in callbacks share the scheme but come back through
+            // the web authentication session, never here.
+            if url.host() == "add", model.phase == .signedIn {
+                model.adding = true
+            }
         }
     }
 }
 
 private struct SignedInView: View {
     @Environment(AppModel.self) private var model
-    @State private var adding = false
     @State private var tab = RootTab.today
 
     /// The calendar icon with today's date on it, as on the Calendar app's icon.
@@ -53,7 +61,7 @@ private struct SignedInView: View {
         }
         .overlay(alignment: .bottomTrailing) {
             Button {
-                adding = true
+                model.adding = true
             } label: {
                 Image(systemName: "plus")
                     .font(.title2.weight(.semibold))
@@ -66,7 +74,7 @@ private struct SignedInView: View {
             .padding(.bottom, 72)
             .accessibilityLabel("Add task")
         }
-        .sheet(isPresented: $adding) {
+        .sheet(isPresented: Bindable(model).adding) {
             AddTaskView()
         }
         .sheet(item: Bindable(model).editing) { editing in

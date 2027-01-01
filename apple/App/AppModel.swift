@@ -35,6 +35,8 @@ final class AppModel {
         var id: String
     }
 
+    /// Quick add is open.
+    var adding = false
     /// The task open in the detail sheet.
     var editing: EditingTask?
 
