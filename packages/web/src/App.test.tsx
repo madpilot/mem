@@ -63,6 +63,7 @@ class FakeMemApi implements MemApi {
   auditPages = new Map<string, AuditEventPage>();
   placeList: Array<Place> = [];
   createdAlarms: Array<NewAlarm> = [];
+  alarmsFail = false;
   deletedAlarms: Array<string> = [];
   createdPlaces: Array<NewPlace> = [];
   placePatches: Array<PlacePatch> = [];
@@ -194,6 +195,9 @@ class FakeMemApi implements MemApi {
   }
 
   createAlarm(taskId: string, alarm: NewAlarm): Promise<Alarm> {
+    if (this.alarmsFail) {
+      return Promise.reject(new ApiError('The server is down.'));
+    }
     this.createdAlarms.push(alarm);
     const created: Alarm = { ...alarmBase({ taskId }), ...alarm };
     this.tasks = this.tasks.map((task) =>
@@ -597,6 +601,25 @@ describe('App', () => {
 
         expect(await screen.findByRole('button', { name: /^Remove “.*7:45 am”$/ })).toBeDefined();
         expect(api.created).toEqual([]);
+      });
+
+      it('says so when a reminder fails after the task is added', async () => {
+        api.alarmsFail = true;
+        subject('/inbox');
+        const input = await openQuickAdd();
+        await userEvent.type(input, 'Buy milk');
+        await userEvent.click(
+          within(await addReminder()).getByRole('button', { name: /^Tomorrow/ }),
+        );
+
+        await userEvent.click(
+          within(screen.getByRole('main')).getByRole('button', { name: 'Add task' }),
+        );
+
+        expect(
+          await screen.findByText('The task was added, but not all of its reminders.'),
+        ).toBeDefined();
+        expect(api.created).toHaveLength(1);
       });
 
       it('drops one whose chip is removed', async () => {

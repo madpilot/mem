@@ -156,7 +156,11 @@ export const QuickAdd = ({ preset, close }: QuickAddProps) => {
           setChoices({});
           setShowsNotes(false);
           setReminders([]);
-          await Promise.all(reminders.map((alarm) => api.createAlarm(created.id, alarm)));
+          try {
+            await Promise.all(reminders.map((alarm) => api.createAlarm(created.id, alarm)));
+          } catch (error: unknown) {
+            failed(error, 'The task was added, but not all of its reminders.');
+          }
           await queryClient.invalidateQueries();
         },
         (error: unknown) => {
