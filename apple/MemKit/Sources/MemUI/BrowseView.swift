@@ -111,7 +111,7 @@ struct SearchResults: View {
 
     var body: some View {
         let rows = model.nested(model.search(query))
-        List {
+        TaskList {
             NestedTaskRows(rows: rows, showsCategory: true, showsNotes: true, reorders: false)
         }
         .taskListStyle()
@@ -131,7 +131,7 @@ struct CategoryTasksView: View {
     var body: some View {
         let tasks = model.openTasks(in: category)
         let subtitle = TaskCount.describe(tasks.count)
-        List {
+        TaskList {
             PageTitle(title: category.name, subtitle: subtitle)
             NestedTaskRows(rows: tasks, showsNotes: true)
             AddTaskRow(preset: AddPreset(categoryId: category.id))

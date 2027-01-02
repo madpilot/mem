@@ -15,6 +15,8 @@ extension EnvironmentValues {
     @Entry var isInSplitLayout = false
     /// The task page is beside the list rather than over it.
     @Entry var isInInspector = false
+    /// The focus that gives the split layout's list its keys. A Mac's list holds it itself.
+    @Entry var listFocus: FocusState<Bool>.Binding? = nil
 }
 
 /// A sidebar beside the list, for a wide window: the Mac, and an iPad with room.
@@ -41,11 +43,9 @@ struct SplitLayout: View {
             NavigationStack {
                 detail
                     .environment(\.isInSplitLayout, true)
+                    .environment(\.listFocus, $isListFocused)
             }
-            // Not while an editor is open in the list, or the list keeps the cursor from it.
-            .focusable(!model.addingInList)
-            .focusEffectDisabled()
-            .focused($isListFocused)
+            .listKeyFocus(isEnabled: !model.addingInList, $isListFocused)
             // As in Mail, the keys start with the list, so the arrows work at once.
             .defaultFocus($isListFocused, true)
             .onKeyPress(phases: [.down, .repeat]) { press in
@@ -431,5 +431,21 @@ private struct ChooserSheet: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+}
+
+extension View {
+    /// Where the split layout's list takes the keys. A Mac's TaskList is focusable itself, and a
+    /// focusable view around it would take the mouse-down its rows' drags start from. An iPad's
+    /// list isn't, so the column around it is made focusable instead.
+    fileprivate func listKeyFocus(isEnabled: Bool, _ focus: FocusState<Bool>.Binding) -> some View {
+        #if os(macOS)
+            self
+        #else
+            // Not while an editor is open in the list, or the list keeps the cursor from it.
+            focusable(isEnabled)
+                .focusEffectDisabled()
+                .focused(focus)
+        #endif
     }
 }

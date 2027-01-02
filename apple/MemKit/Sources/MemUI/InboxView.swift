@@ -6,7 +6,7 @@ struct InboxView: View {
 
     var body: some View {
         let subtitle = TaskCount.describe(model.inbox.count)
-        List {
+        TaskList {
             PageTitle(title: "Inbox", subtitle: subtitle)
             NestedTaskRows(rows: model.inbox, showsNotes: true)
             AddTaskRow(preset: AddPreset())

@@ -72,7 +72,7 @@ struct TaskRow: View {
         .padding(.leading, isNested ? 34 : 0)
         .contentShape(.rect)
         .modifier(
-            RowTap(readsKeys: isInSplitLayout) { click in
+            RowTap(readsKeys: isInSplitLayout, tapsToSelect: tapsToSelect) { click in
                 if tapsToSelect {
                     model.toggleSelected(task.id)
                 } else if isInSplitLayout {
@@ -135,6 +135,8 @@ struct TaskRow: View {
                 model.edit(task.id, .deadline(date))
             }
         }
+        // Last, so a Mac's list picks the row by it; a wrapping modifier after it hides it.
+        .tag(task.id)
     }
 
     private var lineDepth: Int { isNested ? 1 : 0 }
@@ -209,12 +211,19 @@ struct TaskRow: View {
 /// A tap on a row. Where it `readsKeys`, Command and Shift make it a Command- or Shift-click.
 private struct RowTap: ViewModifier {
     let readsKeys: Bool
+    /// After Select Task, where a tap adds the task to those picked or takes it out.
+    let tapsToSelect: Bool
     let action: (ListSelection.Click) -> Void
 
     func body(content: Content) -> some View {
         #if os(macOS)
-            content.onTapGesture {
-                action(readsKeys ? ListSelection.Click(NSEvent.modifierFlags) : .plain)
+            // A Mac's TaskList picks its rows itself: a tap would take the mouse-down the row's
+            // drag starts from. After Select Task the rows can't be dragged, and the list doesn't
+            // report a click on a row already among several picked, so the row takes its taps.
+            if tapsToSelect {
+                content.onTapGesture { action(.plain) }
+            } else {
+                content
             }
         #else
             // The UIKit recognizer is kept to the split layout: the iPhone keeps SwiftUI's tap,
@@ -264,7 +273,7 @@ private struct TaskDragSource: ViewModifier {
 
     func body(content: Content) -> some View {
         if isEnabled {
-            content.onDrag {
+            content.listRowDrag {
                 model.taskDrag = AppModel.TaskDrag(id: taskId)
                 return NSItemProvider(object: taskId as NSString)
             }

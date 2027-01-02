@@ -723,6 +723,20 @@ public final class AppModel {
         show(picked)
     }
 
+    /// The tasks picked, or the one open, for a list that picks its rows itself, as a Mac's does.
+    var pickedIds: Set<String> {
+        picked.ids
+    }
+
+    /// Takes the tasks a Mac's list picked, by click, Command-click, Shift-click or an arrow key.
+    func pick(_ ids: Set<String>) {
+        // After Select Task, each row takes its own clicks, to add or remove its task.
+        guard !selectsByTapping else { return }
+        var picked = picked
+        picked.replace(with: ids, in: visibleOrder)
+        show(picked)
+    }
+
     /// Moves to the next or previous task in the split layout's list, for the arrow keys.
     func step(_ offset: Int) {
         var picked = picked

@@ -16,7 +16,7 @@ struct TodayView: View {
             model.today.filter { !$0.overdue && !$0.deadlineDue }.map(\.task), parents: parents)
         let today = Today.localDate(of: Date(), in: .current)
         let subtitle = subtitle(count: deadlines.count + overdue.count + due.count)
-        List {
+        TaskList {
             PageTitle(title: "Today", subtitle: subtitle)
             if !deadlines.isEmpty {
                 Section {

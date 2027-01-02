@@ -161,6 +161,17 @@ extension View {
         #endif
     }
 
+    /// Lets a list's row be dragged, with `provider` called as the drag starts. A Mac hands
+    /// the drag to the list's table: with SwiftUI's onDrag, the window loses the next click
+    /// after every drag, dropped or not.
+    func listRowDrag(_ provider: @escaping () -> NSItemProvider) -> some View {
+        #if os(macOS)
+            itemProvider(provider)
+        #else
+            onDrag(provider)
+        #endif
+    }
+
     /// A field for a web address: no capitals, and the URL keyboard where there is one.
     func urlEntry() -> some View {
         #if os(iOS)
@@ -171,19 +182,8 @@ extension View {
     }
 }
 
-extension ListSelection.Click {
-    #if os(macOS)
-        /// The click that the keys held make of a plain one.
-        init(_ flags: NSEvent.ModifierFlags) {
-            if flags.contains(.command) {
-                self = .toggle
-            } else if flags.contains(.shift) {
-                self = .extend
-            } else {
-                self = .plain
-            }
-        }
-    #else
+#if os(iOS)
+    extension ListSelection.Click {
         /// The tap that the keys held on a hardware keyboard make of a plain one.
         init(_ flags: UIKeyModifierFlags) {
             if flags.contains(.command) {
@@ -194,8 +194,8 @@ extension ListSelection.Click {
                 self = .plain
             }
         }
-    #endif
-}
+    }
+#endif
 
 #if os(iOS)
     /// A tap that reports the keys held, which SwiftUI's own tap can't on iOS.

@@ -208,4 +208,58 @@ struct ListSelectionTests {
             #expect(fresh.ids == ["a"])
         }
     }
+
+    @Suite("Picked by a list itself, as a Mac's is")
+    struct Replaced {
+        let order = ListSelectionTests().order
+        var selection = ListSelection(ids: ["b"], anchor: "b")
+
+        @Test("anchors on a task picked on its own")
+        mutating func single() {
+            selection.replace(with: ["d"], in: order)
+
+            #expect(selection.ids == ["d"])
+            #expect(selection.anchor == "d")
+        }
+
+        @Test("anchors on a task added with Command-click")
+        mutating func added() {
+            selection.replace(with: ["b", "d"], in: order)
+
+            #expect(selection.anchor == "d")
+        }
+
+        @Test("keeps the anchor when a Shift-click grows the range from it")
+        mutating func range() {
+            selection.replace(with: ["b", "c", "d"], in: order)
+
+            #expect(selection.anchor == "b")
+        }
+
+        @Test("moves the anchor to the first task still picked when it's taken out")
+        mutating func anchorRemoved() {
+            selection = ListSelection(ids: ["b", "d", "e"], anchor: "b")
+
+            selection.replace(with: ["d", "e"], in: order)
+
+            #expect(selection.anchor == "d")
+        }
+
+        @Test("clears the anchor when nothing is picked")
+        mutating func empty() {
+            selection.replace(with: [], in: order)
+
+            #expect(selection.ids.isEmpty)
+            #expect(selection.anchor == nil)
+        }
+
+        @Test("ends a range grown from the keyboard")
+        mutating func end() {
+            selection.extend(2, in: order)
+
+            selection.replace(with: ["a"], in: order)
+
+            #expect(selection.end == nil)
+        }
+    }
 }

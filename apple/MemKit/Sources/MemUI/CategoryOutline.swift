@@ -43,7 +43,7 @@ struct CategoryRows<VALUE: Hashable>: View {
                     background: background(of: row),
                     indent: indent)
             )
-            .onDrag {
+            .listRowDrag {
                 // A cancelled drag is never cleared, so each kind clears the other as it starts.
                 model.taskDrag = nil
                 drag = CategoryDrag(id: row.id, depth: row.depth)
