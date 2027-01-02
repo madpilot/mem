@@ -73,3 +73,16 @@ The Mac app is sandboxed and uses the same App Group and keychain group, which a
 can't carry. To run it unsigned, pass an entitlements file with only
 `com.apple.security.app-sandbox` and `com.apple.security.network.client` as
 `CODE_SIGN_ENTITLEMENTS`; it then runs in demo mode but can't sign in.
+
+## Release to TestFlight
+
+```sh
+scripts/testflight.sh            # both apps, from origin/main
+scripts/testflight.sh macos      # or ios
+scripts/testflight.sh all <ref>  # another commit or branch
+```
+
+It archives a clean copy of the commit, signs with your `Signing.xcconfig` team, and uploads with
+the Apple ID signed in to Xcode under Settings > Accounts. Each build gets a UTC timestamp as its
+build number, so the project's `CURRENT_PROJECT_VERSION` stays at 1. Bump `MARKETING_VERSION` in
+the project for a new version.
