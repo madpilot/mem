@@ -5,5 +5,9 @@ import WidgetKit
 struct MemWidgetBundle: WidgetBundle {
     var body: some Widget {
         TodayWidget()
+        #if os(iOS)
+            TodayLockScreenWidget()
+            QuickAddLockScreenWidget()
+        #endif
     }
 }
