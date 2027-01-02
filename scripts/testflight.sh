@@ -67,7 +67,7 @@ for scheme in "${schemes[@]}"; do
     destination='generic/platform=macOS'
   fi
 
-  echo "Archiving $scheme…"
+  echo "Archiving ${scheme}…"
   if ! xcodebuild archive -project "$work/src/apple/mem.xcodeproj" -scheme "$scheme" \
     -configuration Release -destination "$destination" \
     -archivePath "$work/$scheme.xcarchive" -derivedDataPath "$work/DerivedData-$scheme" \
@@ -77,7 +77,7 @@ for scheme in "${schemes[@]}"; do
     exit 1
   fi
 
-  echo "Uploading $scheme…"
+  echo "Uploading ${scheme}…"
   if ! xcodebuild -exportArchive -archivePath "$work/$scheme.xcarchive" \
     -exportOptionsPlist "$work/ExportOptions.plist" -exportPath "$work/export-$scheme" \
     -allowProvisioningUpdates > "$work/upload-$scheme.log" 2>&1; then
