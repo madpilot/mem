@@ -171,7 +171,7 @@ Leave out `--network mem`, since there's no Postgres container to reach. With ng
 
 ## 6. Check it works
 
-Run the migrations, create the owner if this is a new database, and start the server as in the base
+Run the migrations, create your account if this is a new database, and start the server as in the base
 guide. Then check `mem_app` can see the tables but can't change the schema:
 
 ```sh

@@ -176,7 +176,7 @@ Then set each password. `\password` prompts for it: enter `YOUR_MIGRATOR_PASSWOR
 \q
 ```
 
-## 5. Create the schema and the owner
+## 5. Create the schema
 
 Run the migrations as `mem_migrator`. This starts a one-off container from the `server` service,
 with the migration role in place of the server's:
@@ -189,7 +189,10 @@ docker compose run --rm \
 
 Each migration prints a `Success:` line.
 
-Then create your account:
+## 6. Create your account
+
+mem has a single user, the owner. Create it with `bootstrap-owner`, which runs once, before the
+server starts:
 
 ```sh
 docker compose run --rm server node dist/bin/bootstrap-owner.js
@@ -199,13 +202,13 @@ It asks for your name and password, prints an `otpauth://` link and the secret f
 authenticator app, checks a code from it, and prints recovery codes. Store the recovery codes
 somewhere other than your phone.
 
-## 6. Start the server
+## 7. Start the server
 
 ```sh
 docker compose up -d
 ```
 
-## 7. Check it works
+## 8. Check it works
 
 Check the server is healthy. Its status shows `(healthy)` about 10 seconds after it starts:
 

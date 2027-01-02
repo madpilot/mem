@@ -92,7 +92,7 @@ Then set each password. `\password` prompts for it: enter `YOUR_MIGRATOR_PASSWOR
 \q
 ```
 
-## 4. Create the schema and the owner
+## 4. Create the schema
 
 Run the migrations as `mem_migrator`:
 
@@ -107,7 +107,10 @@ docker run --rm --network mem \
 
 Each migration prints a `Success:` line.
 
-Then create your account. This command takes the same settings as the server:
+## 5. Create your account
+
+mem has a single user, the owner. Create it with `bootstrap-owner`, which runs once, before the
+server starts. This command takes the same settings as the server:
 
 ```sh
 docker run --rm -it --network mem \
@@ -126,7 +129,7 @@ It asks for your name and password, prints an `otpauth://` link and the secret f
 authenticator app, checks a code from it, and prints recovery codes. Store the recovery codes
 somewhere other than your phone.
 
-## 5. Start the server
+## 6. Start the server
 
 Follow the section for your proxy.
 
@@ -182,7 +185,7 @@ mem.example.com {
 
 Caddy gets the certificate and sets `X-Forwarded-For` itself.
 
-## 6. Check it works
+## 7. Check it works
 
 Check the server is healthy. Its status shows `(healthy)` about 10 seconds after it starts:
 
@@ -225,7 +228,7 @@ mem today
    docker pull ghcr.io/madpilot/mem:sha-def5678
    ```
 
-2. Run the migration command from [step 4](#4-create-the-schema-and-the-owner) with the new tag.
+2. Run the migration command from [step 4](#4-create-the-schema) with the new tag.
    Migrations only add to the schema, so the old server keeps working while they run.
 3. Replace the server:
 
@@ -233,7 +236,7 @@ mem today
    docker stop mem && docker rm mem
    ```
 
-   Then run the command from [step 5](#5-start-the-server) with the new tag.
+   Then run the command from [step 6](#6-start-the-server) with the new tag.
 
 ## Next
 
