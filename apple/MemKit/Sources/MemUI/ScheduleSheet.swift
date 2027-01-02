@@ -64,10 +64,15 @@ struct ScheduleSheet: View {
                 // Quick picks read as choices, not links, so they take the text colour.
                 .tint(.primary)
                 Section {
-                    DatePicker("Date", selection: $day, displayedComponents: .date)
-                        .datePickerStyle(.graphical)
-                        .labelsHidden()
-                        .frame(maxWidth: .infinity)
+                    #if os(macOS)
+                        MonthCalendar(selection: $day)
+                            .padding(.vertical, 4)
+                    #else
+                        DatePicker("Date", selection: $day, displayedComponents: .date)
+                            .datePickerStyle(.graphical)
+                            .labelsHidden()
+                            .frame(maxWidth: .infinity)
+                    #endif
                     Toggle(isOn: $hasTime.animation()) {
                         Label("Time", systemImage: "clock")
                     }
