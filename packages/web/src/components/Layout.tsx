@@ -297,6 +297,7 @@ const Shell = () => {
           </li>
         </ul>
         <Categories counts={counts} />
+        <div className={styles.settingsGap} />
         <NavLink
           to="/settings"
           className={({ isActive }) =>

@@ -211,11 +211,16 @@
   height: 44px;
   /* The sidebar is a flex column that scrolls, so a long category list would squash it. */
   flex-shrink: 0;
-  margin-top: auto;
   border-radius: 50%;
   background: var(--card);
   color: var(--accent);
   box-shadow: 0 1px 4px rgb(0 0 0 / 10%);
+}
+
+/* Keeps the settings button at the foot of a short sidebar, and a row's height below the last
+   category when the list fills it. */
+.settingsGap {
+  flex: 1 0 40px;
 }
 
 .settingsActive {
