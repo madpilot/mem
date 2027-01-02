@@ -66,6 +66,8 @@ public final class AppModel {
 
     /// Quick add is open.
     var adding = false
+    /// What the quick add sheet fills in for the list it was opened from.
+    var addingPreset = AddPreset()
     /// Quick add is open in place of a list's "Add task" row, where the list's own keys must
     /// leave its text alone.
     var addingInList = false
