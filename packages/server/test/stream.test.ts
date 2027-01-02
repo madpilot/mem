@@ -14,6 +14,7 @@ import type { TestServer } from './support/server.js';
 
 type StreamMessage = components['schemas']['StreamMessage'];
 type ChangeBatch = components['schemas']['ChangeBatch'];
+type Task = components['schemas']['Task'];
 
 const PING_INTERVAL_MS = 200;
 const MAX_SOCKETS = 2;
@@ -197,6 +198,48 @@ describe('a connected client', () => {
     const latest = await latestSeq();
 
     expect(await client.seenAtLeast(latest)).toBe(latest);
+  });
+
+  describe('when a task is edited', () => {
+    let task: Task;
+    let before: bigint;
+
+    beforeEach(async () => {
+      task = (await createTask()).json<Task>();
+      before = await latestSeq();
+    });
+
+    it('gets the seq of the edit', async () => {
+      await api.call('updateTask', {
+        method: 'PATCH',
+        url: `/v1/tasks/${task.id}`,
+        body: { title: faker.lorem.words(3) },
+      });
+      const latest = await latestSeq();
+
+      expect(latest).toBeGreaterThan(before);
+      expect(await client.seenAtLeast(latest)).toBe(latest);
+    });
+  });
+
+  describe('when a task is deleted', () => {
+    let task: Task;
+    let before: bigint;
+
+    beforeEach(async () => {
+      task = (await createTask()).json<Task>();
+      before = await latestSeq();
+    });
+
+    // A delete only sets deleted_at, so it's an update the trigger announces. A real DELETE
+    // wouldn't be.
+    it('gets the seq of the delete', async () => {
+      await api.call('deleteTask', { method: 'DELETE', url: `/v1/tasks/${task.id}` });
+      const latest = await latestSeq();
+
+      expect(latest).toBeGreaterThan(before);
+      expect(await client.seenAtLeast(latest)).toBe(latest);
+    });
   });
 
   it('is closed on the next ping once its grant is revoked', async () => {
