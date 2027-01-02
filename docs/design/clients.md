@@ -43,17 +43,23 @@
 
 ### Widgets
 
-There is one Today widget, in three sizes. All sort Today in priority order first, then category
-tree order, then manual position, and all have a button that opens quick add in the app through
-the `au.id.eftos.myles.mem://add` URL.
+There is a Today widget for the home screen, in three sizes, and two lock screen widgets. The Today
+widgets sort Today in priority order first, then category tree order, then manual position. The
+home screen sizes and the lock screen's Add Task widget open quick add in the app through the
+`au.id.eftos.myles.mem://add` URL.
 
 | Size | Shows | Where |
 | --- | --- | --- |
 | `systemLarge` | Today's date and up to nine tasks, each with a completion checkbox | iPhone home screen |
 | `systemMedium` (wide) | Today's date and the top three tasks, each with a completion checkbox | iPhone home screen |
 | `systemSmall` | The count of open Today tasks and the top three in large text, with checkboxes | iPhone home screen, StandBy, CarPlay |
+| `accessoryRectangular` | The count of open Today tasks and the top two titles | iPhone lock screen |
+| `accessoryCircular` | The count of open Today tasks, or, as Add Task, a button that opens quick add | iPhone lock screen |
+| `accessoryInline` | The count of open Today tasks, above the clock | iPhone lock screen |
 
 - All read from the App Group store and don't make network calls.
+- The lock screen widgets have no checkboxes. Their rows are too small to tap reliably, and
+  completing a task by accident from a pocket would be easy to miss.
 - Timelines reload after every local write or sync, on Focus changes, and at local midnight.
 - Checkboxes complete the task through an App Intent, which writes to the App Group store with
   its own HLC node ID. The write syncs the next time the app runs, in the foreground, from a
