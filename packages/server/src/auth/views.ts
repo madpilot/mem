@@ -3,20 +3,38 @@ import type { Scope } from './scopes.js';
 
 /** Served at `/assets/auth.css`. The CSP blocks inline styles, so the pages link to it. */
 export const AUTH_CSS = `
-body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: #f5f5f4; color: #1c1917; }
-main { max-width: 22rem; margin: 4rem auto; padding: 2rem; background: #fff; border-radius: 0.75rem;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.1); }
+:root { color-scheme: light dark; --accent: #3f8a84; --card: #fff; --field: #f0f0f0;
+  --muted: #6b6b6b; }
+body { font: 16px/1.5 system-ui, sans-serif; margin: 0; min-height: 100vh; color: #1c1c1e;
+  background: linear-gradient(#4a968f, #3f8a84, #2f6f6a) fixed; }
+.brand { margin: 3rem 0 0; text-align: center; color: #fff;
+  font: 700 2.75rem/1 ui-rounded, system-ui, sans-serif; }
+main { max-width: 22rem; margin: 2rem auto 3rem; padding: 1.5rem; background: var(--card);
+  border-radius: 1.5rem; box-shadow: 0 0.75rem 1.5rem rgb(0 0 0 / 0.18); }
 h1 { font-size: 1.5rem; margin: 0 0 1rem; }
-label { display: block; margin: 1rem 0 0.25rem; font-weight: 600; }
-input[type=text], input[type=password] { width: 100%; box-sizing: border-box; padding: 0.6rem;
-  font-size: 1rem; border: 1px solid #d6d3d1; border-radius: 0.375rem; }
-button { margin-top: 1.25rem; width: 100%; padding: 0.7rem; font-size: 1rem; border: 0;
-  border-radius: 0.375rem; background: #b45309; color: #fff; cursor: pointer; }
-button.secondary { background: none; color: #57534e; }
-.error { color: #b91c1c; }
-.warning { padding: 0.75rem; border-radius: 0.375rem; background: #fef3c7; color: #78350f; }
-.divider { margin: 1.5rem 0 0; text-align: center; color: #78716c; }
+label { display: block; margin: 1rem 0 0.4rem; font-size: 0.875rem; font-weight: 600;
+  color: var(--muted); }
+input[type=text], input[type=password] { width: 100%; box-sizing: border-box;
+  padding: 0.75rem 0.875rem; font-size: 1rem; color: inherit; background: var(--field);
+  border: 2px solid transparent; border-radius: 0.75rem; }
+input[type=text]:focus, input[type=password]:focus { outline: none; border-color: var(--accent); }
+button { margin-top: 1.25rem; width: 100%; padding: 0.75rem; font-size: 1rem; font-weight: 600;
+  border: 0; border-radius: 0.75rem; background: var(--accent); color: #fff; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.secondary { background: none; color: var(--muted); }
+a { color: var(--accent); }
+.error { color: #d70015; }
+.warning { padding: 0.75rem; border-radius: 0.75rem; background: #fef3c7; color: #78350f; }
+.divider { margin: 1.5rem 0 0; text-align: center; color: var(--muted); }
 code { font-size: 1.5rem; letter-spacing: 0.1em; }
+/* The apps' sign-in screen uses the icon's dark background in dark mode, as pure black would
+   look like a hole in the teal. */
+@media (prefers-color-scheme: dark) {
+  :root { --card: #1c1c1e; --field: #2c2c2e; --muted: #98989f; }
+  body { color: #f2f2f7; background: linear-gradient(#1a3b3c, #10282a) fixed; }
+  .error { color: #ff6961; }
+  .warning { background: #3d2e0f; color: #fde68a; }
+}
 `;
 
 /** Escapes text for HTML element content and double-quoted attributes. */
@@ -37,6 +55,7 @@ const page = (title: string, body: string): string => `<!DOCTYPE html>
 <link rel="stylesheet" href="/assets/auth.css">
 </head>
 <body>
+<p class="brand" aria-hidden="true">mem</p>
 <main>
 ${body}
 </main>
