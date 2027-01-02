@@ -866,6 +866,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/WatchInfo.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = mem;
 				INFOPLIST_KEY_WKApplication = YES;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = au.id.eftos.myles.mem;
@@ -894,6 +895,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/WatchInfo.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = mem;
 				INFOPLIST_KEY_WKApplication = YES;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = au.id.eftos.myles.mem;
