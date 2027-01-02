@@ -19,6 +19,9 @@ struct TaskList<CONTENT: View>: View {
             }
             // Not while an editor is open in it, or it keeps the cursor from the editor.
             .focusable(!model.addingInList)
+            // As in Mail, the selected rows turning from grey to the accent show where the keys
+            // are, so the ring around the whole list is only noise.
+            .focusEffectDisabled()
             // The split layout's keys reach the list through the focus it holds.
             if let listFocus {
                 list.focused(listFocus)
