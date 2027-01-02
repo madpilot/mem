@@ -228,8 +228,11 @@
 }
 
 .main {
+  /* Read by sticky headers inside, which pin below this padding unless they're offset by it. */
+  --main-padding-top: 28px;
+
   min-width: 0;
-  padding: 28px 32px 80px;
+  padding: var(--main-padding-top) 32px 80px;
   overflow-y: auto;
 }
 
