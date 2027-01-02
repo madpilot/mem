@@ -26,11 +26,48 @@ describe('loadDatabaseConfig', () => {
       DATABASE_HOST: 'db.internal',
       DATABASE_USER: 'mem_app',
       DATABASE_PASSWORD_FILE: '/run/secrets/db_password',
+      DATABASE_TLS: 'verify-full',
       DATABASE_CA_FILE: '/run/secrets/db_ca',
     };
   });
 
-  describe('with only the required settings', () => {
+  describe('without a TLS mode', () => {
+    beforeEach(() => {
+      delete env.DATABASE_TLS;
+      delete env.DATABASE_CA_FILE;
+    });
+
+    it('connects without TLS', () => {
+      expect(subject().tls).toEqual({ mode: TlsMode.Disable });
+    });
+
+    describe('but with a CA file', () => {
+      beforeEach(() => {
+        env.DATABASE_CA_FILE = '/run/secrets/db_ca';
+      });
+
+      it('refuses to drop to plain text, since verify-full was once the default', () => {
+        expect(subject).toThrow(
+          new DatabaseConfigError(
+            "DATABASE_CA_FILE is set but DATABASE_TLS isn't, and TLS is off by default: set DATABASE_TLS=verify-full",
+          ),
+        );
+      });
+    });
+
+    describe('but with a client certificate', () => {
+      beforeEach(() => {
+        env.DATABASE_CLIENT_CERT_FILE = '/run/secrets/db_client_cert';
+        env.DATABASE_CLIENT_KEY_FILE = '/run/secrets/db_client_key';
+      });
+
+      it('refuses to drop to plain text', () => {
+        expect(subject).toThrow(/DATABASE_CLIENT_CERT_FILE is set but DATABASE_TLS isn't/);
+      });
+    });
+  });
+
+  describe('with verify-full', () => {
     it('requires TLS with the pinned CA', () => {
       expect(subject().tls).toEqual({
         mode: TlsMode.VerifyFull,

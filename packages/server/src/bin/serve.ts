@@ -48,7 +48,7 @@ if (apns !== undefined) {
     void pusher.notify(userId);
   });
 } else {
-  app.log.info('MEM_APNS_KEY_FILE is not set, so no silent pushes will be sent');
+  app.log.info('MEM_APNS_KEY is not set, so no silent pushes will be sent');
 }
 await changes.start();
 const stopPurge = schedulePurge(db, () => new Date(), {
