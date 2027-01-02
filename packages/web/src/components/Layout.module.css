@@ -209,6 +209,8 @@
   align-self: center;
   width: 44px;
   height: 44px;
+  /* The sidebar is a flex column that scrolls, so a long category list would squash it. */
+  flex-shrink: 0;
   margin-top: auto;
   border-radius: 50%;
   background: var(--card);
