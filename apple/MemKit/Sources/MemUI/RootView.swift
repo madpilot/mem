@@ -42,13 +42,14 @@ private struct SignedInView: View {
             .sheet(
                 isPresented: Bindable(model).adding,
                 onDismiss: {
+                    model.addingPreset = AddPreset()
                     if let id = model.openAfterAdding {
                         model.openAfterAdding = nil
                         model.editing = .init(id: id)
                     }
                 }
             ) {
-                AddTaskView()
+                AddTaskView(preset: model.addingPreset)
             }
             .onAppear {
                 #if os(iOS)
@@ -96,10 +97,25 @@ private struct SignedInView: View {
 private struct TabLayout: View {
     @Environment(AppModel.self) private var model
     @State private var tab = RootTab.today
+    /// The categories pushed in Browse, the one showing last.
+    @State private var browsePath: [String] = []
 
     /// The calendar icon with today's date on it, as on the Calendar app's icon.
     private var todayIcon: String {
         "\(Calendar.current.component(.day, from: Date())).calendar"
+    }
+
+    /// Fills in what the split layout's "Add task" row would for the list showing, as the tabs
+    /// have the floating button instead of the row.
+    private var addPreset: AddPreset {
+        switch tab {
+        case .today:
+            AddPreset(day: Today.localDate(of: Date(), in: .current))
+        case .browse:
+            AddPreset(categoryId: browsePath.last)
+        case .inbox, .upcoming:
+            AddPreset()
+        }
     }
 
     var body: some View {
@@ -115,7 +131,7 @@ private struct TabLayout: View {
                 NavigationStack { UpcomingView() }
             }
             Tab("Browse", systemImage: "square.stack", value: RootTab.browse) {
-                NavigationStack { BrowseView() }
+                NavigationStack(path: $browsePath) { BrowseView() }
             }
         }
         .tint(Theme.accent)
@@ -133,6 +149,7 @@ private struct TabLayout: View {
         .overlay(alignment: .bottomTrailing) {
             if model.selection == nil {
                 Button {
+                    model.addingPreset = addPreset
                     model.adding = true
                 } label: {
                     Image(systemName: "plus")
