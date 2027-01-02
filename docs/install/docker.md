@@ -1,174 +1,212 @@
 # Installing with Docker
 
-This guide runs mem with `docker run`, behind a reverse proxy you already have on the app host.
-Finish [Installing mem](README.md) first: you need `/srv/mem/secrets`, and a database the app host
-can reach as both roles.
+This guide runs mem and Postgres with `docker run`, on a Docker network of their own, behind a
+reverse proxy that terminates HTTPS: either
+[nginx-proxy](https://github.com/nginx-proxy/nginx-proxy) or [Caddy](https://caddyserver.com).
 
-Run every command from `/srv/mem`.
+Replace these examples with your own:
 
-## 1. Write the settings file
+- `mem.example.com`: the public host name of mem.
+- `sha-abc1234`: the image tag. CI publishes `ghcr.io/madpilot/mem` from `main`, tagged `latest`
+  and `sha-<commit>`. Pin a `sha-` tag, so a restart never changes the version you run.
 
-Both containers, the migration and the server, share the database settings. Put them in
-`/srv/mem/mem.env`:
+## 1. Generate the values
+
+Run each command, and keep its output for the next steps:
 
 ```sh
-cat > mem.env <<'ENV'
-DATABASE_HOST=db.example.com
-DATABASE_PORT=5432
-DATABASE_NAME=mem
-DATABASE_TLS=verify-full
-DATABASE_CA_FILE=/run/secrets/database_ca
-ENV
+openssl rand -hex 24      # YOUR_POSTGRES_PASSWORD
+openssl rand -hex 24      # YOUR_MIGRATOR_PASSWORD
+openssl rand -hex 24      # YOUR_APP_PASSWORD
+openssl rand -hex 32      # YOUR_COOKIE_KEY
+openssl rand -base64 32   # YOUR_TOTP_KEY
 ```
 
-Plain `docker run` has no Docker secrets, so each secret is bind-mounted read-only into
-`/run/secrets`. Mount the files one at a time: if you mount the whole `secrets` directory, its
-mode, `0700`, keeps the container's user out.
+The ID token signing key is a JSON Web Key Set. Generate it with the image's Node:
 
-## 2. Create the schema
+```sh
+docker run --rm --entrypoint node ghcr.io/madpilot/mem:sha-abc1234 --input-type=module -e "
+  import { generateKeyPairSync, randomUUID } from 'node:crypto';
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const key = { ...privateKey.export({ format: 'jwk' }), kid: randomUUID(), use: 'sig', alg: 'RS256' };
+  console.log(JSON.stringify({ keys: [key] }));
+"
+```
+
+It prints one line of JSON: `YOUR_JWKS`.
+
+Keep the values somewhere safe. Losing `YOUR_TOTP_KEY` makes the stored authenticator secret
+unreadable, and changing `YOUR_JWKS` or `YOUR_COOKIE_KEY` signs out every client.
+
+## 2. Start Postgres
+
+Create a network for mem and its database, then start Postgres on it:
+
+```sh
+docker network create mem
+docker run -d --name mem-postgres --network mem --restart unless-stopped \
+  -e POSTGRES_DB=mem \
+  -e POSTGRES_PASSWORD=YOUR_POSTGRES_PASSWORD \
+  -v mem-postgres:/var/lib/postgresql \
+  postgres:18-alpine
+```
+
+## 3. Create the database roles
+
+mem uses two roles. `mem_migrator` owns the schema and runs migrations. `mem_app` is the role the
+server runs as: it reads and writes rows, but can't change the schema.
+
+Open `psql` in the Postgres container:
+
+```sh
+docker exec -it mem-postgres psql -U postgres -d mem
+```
+
+Run:
+
+```sql
+CREATE ROLE mem_migrator LOGIN;
+CREATE ROLE mem_app LOGIN;
+
+GRANT CONNECT ON DATABASE mem TO mem_migrator, mem_app;
+
+CREATE SCHEMA mem AUTHORIZATION mem_migrator;
+CREATE SCHEMA mem_meta AUTHORIZATION mem_migrator;
+
+GRANT USAGE ON SCHEMA mem TO mem_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE mem_migrator IN SCHEMA mem
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO mem_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE mem_migrator IN SCHEMA mem
+  GRANT USAGE, SELECT ON SEQUENCES TO mem_app;
+
+ALTER ROLE mem_migrator SET search_path = mem;
+ALTER ROLE mem_app SET search_path = mem;
+```
+
+Then set each password. `\password` prompts for it: enter `YOUR_MIGRATOR_PASSWORD`, then
+`YOUR_APP_PASSWORD`:
+
+```sql
+\password mem_migrator
+\password mem_app
+\q
+```
+
+## 4. Create the schema and the owner
 
 Run the migrations as `mem_migrator`:
 
 ```sh
-docker run --rm \
+docker run --rm --network mem \
   --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
-  --env-file mem.env \
+  -e DATABASE_HOST=mem-postgres \
   -e DATABASE_USER=mem_migrator \
-  -e DATABASE_PASSWORD_FILE=/run/secrets/migrator_password \
-  -v "$PWD/secrets/database_ca.crt:/run/secrets/database_ca:ro" \
-  -v "$PWD/secrets/migrator_password:/run/secrets/migrator_password:ro" \
+  -e DATABASE_PASSWORD=YOUR_MIGRATOR_PASSWORD \
   ghcr.io/madpilot/mem:sha-abc1234 node dist/bin/migrate.js
 ```
 
-Check `mem_app` can see the tables, but can't change the schema:
+Each migration prints a `Success:` line.
+
+Then create your account. This command takes the same settings as the server:
 
 ```sh
-psql_app() {
-  PGPASSWORD="$(cat secrets/app_password)" docker run --rm --user 65534:65534 \
-    -e PGPASSWORD -v "$PWD/secrets/database_ca.crt:/certs/ca.crt:ro" \
-    postgres:18-alpine psql \
-    "host=db.example.com dbname=mem user=mem_app sslmode=verify-full sslrootcert=/certs/ca.crt" \
-    "$@"
-}
-psql_app -c '\dt'
-psql_app -c 'CREATE TABLE should_fail (id int);'
-```
-
-The first command lists the tables in the `mem` schema, owned by `mem_migrator`. The second fails
-with `permission denied for schema mem`.
-
-## 3. Create the owner
-
-This container gets the same settings and secrets as the server in step 4. It needs `-it` to ask
-for your details:
-
-```sh
-docker run --rm -it \
+docker run --rm -it --network mem \
   --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
-  --env-file mem.env \
+  -e DATABASE_HOST=mem-postgres \
   -e DATABASE_USER=mem_app \
-  -e DATABASE_PASSWORD_FILE=/run/secrets/app_password \
+  -e DATABASE_PASSWORD=YOUR_APP_PASSWORD \
   -e MEM_PUBLIC_URL=https://mem.example.com \
-  -e MEM_COOKIE_KEYS_FILE=/run/secrets/cookie_keys \
-  -e MEM_JWKS_FILE=/run/secrets/jwks \
-  -e MEM_TOTP_KEY_FILE=/run/secrets/totp_key \
-  -v "$PWD/secrets/database_ca.crt:/run/secrets/database_ca:ro" \
-  -v "$PWD/secrets/app_password:/run/secrets/app_password:ro" \
-  -v "$PWD/secrets/cookie_keys:/run/secrets/cookie_keys:ro" \
-  -v "$PWD/secrets/jwks.json:/run/secrets/jwks:ro" \
-  -v "$PWD/secrets/totp_key:/run/secrets/totp_key:ro" \
+  -e MEM_COOKIE_KEYS=YOUR_COOKIE_KEY \
+  -e MEM_TOTP_KEY='YOUR_TOTP_KEY' \
+  -e MEM_JWKS='YOUR_JWKS' \
   ghcr.io/madpilot/mem:sha-abc1234 node dist/bin/bootstrap-owner.js
 ```
 
-`bootstrap-owner` asks for your name and password, prints an `otpauth://` link and the secret for
-your authenticator app, checks a code from it, and prints recovery codes. Store the recovery codes
+It asks for your name and password, prints an `otpauth://` link and the secret for your
+authenticator app, checks a code from it, and prints recovery codes. Store the recovery codes
 somewhere other than your phone.
 
-## 4. Start the server
+## 5. Start the server
+
+Follow the section for your proxy.
+
+### nginx-proxy
+
+This assumes nginx-proxy and acme-companion already run on a Docker network called `proxy`. Start
+the server on the `mem` network, then connect it to `proxy` too:
 
 ```sh
-docker run -d --name mem --restart unless-stopped \
+docker run -d --name mem --network mem --restart unless-stopped \
   --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
-  -p 127.0.0.1:3000:3000 \
-  --env-file mem.env \
+  -e DATABASE_HOST=mem-postgres \
   -e DATABASE_USER=mem_app \
-  -e DATABASE_PASSWORD_FILE=/run/secrets/app_password \
+  -e DATABASE_PASSWORD=YOUR_APP_PASSWORD \
   -e MEM_PUBLIC_URL=https://mem.example.com \
   -e MEM_TRUST_PROXY=1 \
-  -e MEM_COOKIE_KEYS_FILE=/run/secrets/cookie_keys \
-  -e MEM_JWKS_FILE=/run/secrets/jwks \
-  -e MEM_TOTP_KEY_FILE=/run/secrets/totp_key \
-  -v "$PWD/secrets/database_ca.crt:/run/secrets/database_ca:ro" \
-  -v "$PWD/secrets/app_password:/run/secrets/app_password:ro" \
-  -v "$PWD/secrets/cookie_keys:/run/secrets/cookie_keys:ro" \
-  -v "$PWD/secrets/jwks.json:/run/secrets/jwks:ro" \
-  -v "$PWD/secrets/totp_key:/run/secrets/totp_key:ro" \
+  -e MEM_COOKIE_KEYS=YOUR_COOKIE_KEY \
+  -e MEM_TOTP_KEY='YOUR_TOTP_KEY' \
+  -e MEM_JWKS='YOUR_JWKS' \
+  -e VIRTUAL_HOST=mem.example.com \
+  -e VIRTUAL_PORT=3000 \
+  -e LETSENCRYPT_HOST=mem.example.com \
+  ghcr.io/madpilot/mem:sha-abc1234
+docker network connect proxy mem
+```
+
+### Caddy
+
+This assumes Caddy is installed on the host. Start the server, published to the host only:
+
+```sh
+docker run -d --name mem --network mem --restart unless-stopped \
+  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+  -p 127.0.0.1:3000:3000 \
+  -e DATABASE_HOST=mem-postgres \
+  -e DATABASE_USER=mem_app \
+  -e DATABASE_PASSWORD=YOUR_APP_PASSWORD \
+  -e MEM_PUBLIC_URL=https://mem.example.com \
+  -e MEM_TRUST_PROXY=1 \
+  -e MEM_COOKIE_KEYS=YOUR_COOKIE_KEY \
+  -e MEM_TOTP_KEY='YOUR_TOTP_KEY' \
+  -e MEM_JWKS='YOUR_JWKS' \
   ghcr.io/madpilot/mem:sha-abc1234
 ```
 
-The server listens on `127.0.0.1:3000`, so only the app host can reach it. If your proxy runs in a
-container, drop `-p` and put both containers on the same Docker network with `--network`.
+Add to your `Caddyfile`, then reload Caddy:
 
-## 5. Put it behind your proxy
-
-Point your reverse proxy at `127.0.0.1:3000`, and have it terminate TLS for `mem.example.com` and
-set `X-Forwarded-For`. It must also pass WebSocket upgrades, which the apps use for live sync. For
-nginx:
-
-```nginx
-server {
-    listen 443 ssl;
-    server_name mem.example.com;
-    # ssl_certificate and ssl_certificate_key for mem.example.com
-
-    location / {
-        proxy_pass http://127.0.0.1:3000;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection $connection_upgrade;
-    }
-}
-
-# In the http block:
-map $http_upgrade $connection_upgrade {
-    default upgrade;
-    ''      close;
+```
+mem.example.com {
+    reverse_proxy 127.0.0.1:3000
 }
 ```
 
-`MEM_TRUST_PROXY=1` assumes exactly one proxy in front of the server. See
-[How the container is locked down](README.md#how-the-container-is-locked-down).
+Caddy gets the certificate and sets `X-Forwarded-For` itself.
 
 ## 6. Check it works
 
-Check the container is healthy. The status shows `(healthy)` about 10 seconds after it starts:
+Check the server is healthy. Its status shows `(healthy)` about 10 seconds after it starts:
 
 ```sh
-docker ps --filter name=mem --format '{{.Names}}: {{.Status}}'
+docker ps --filter 'name=^mem$' --format '{{.Names}}: {{.Status}}'
 ```
 
-```
-mem: Up 2 minutes (healthy)
-```
-
-If it shows `(unhealthy)` or keeps restarting, read the logs. The server names the setting it
-can't use, or the database error:
+If it shows `(unhealthy)` or keeps restarting, the logs name the setting it can't use or the
+database error:
 
 ```sh
 docker logs mem
 ```
 
-Check the server answers directly, then through your proxy:
+Check the server answers, then check it answers through the proxy:
 
 ```sh
-curl -fsS http://127.0.0.1:3000/healthz
+docker exec mem node -e \
+  "fetch('http://127.0.0.1:3000/healthz').then(async (r) => console.log(await r.text()))"
 curl -fsS https://mem.example.com/healthz
 ```
 
-Both print `{"status":"ok"}`. If only the second fails, the problem is in the proxy.
+Both print `{"status":"ok"}`. If only the second fails, the problem is in the proxy. With
+nginx-proxy, the certificate can take a minute to arrive the first time.
 
 Finally, sign in from the CLI, and add and list a task:
 
@@ -179,60 +217,6 @@ mem add "Check mem works today"
 mem today
 ```
 
-## Mutual TLS
-
-After you [issue the client certificates](README.md#mutual-tls-optional), add their settings and
-mounts to each `docker run`.
-
-For the migration:
-
-```sh
-  -e DATABASE_CLIENT_CERT_FILE=/run/secrets/client_cert \
-  -e DATABASE_CLIENT_KEY_FILE=/run/secrets/client_key \
-  -v "$PWD/secrets/migrator_client.crt:/run/secrets/client_cert:ro" \
-  -v "$PWD/secrets/migrator_client.key:/run/secrets/client_key:ro" \
-```
-
-For `bootstrap-owner` and the server:
-
-```sh
-  -e DATABASE_CLIENT_CERT_FILE=/run/secrets/client_cert \
-  -e DATABASE_CLIENT_KEY_FILE=/run/secrets/client_key \
-  -v "$PWD/secrets/app_client.crt:/run/secrets/client_cert:ro" \
-  -v "$PWD/secrets/app_client.key:/run/secrets/client_key:ro" \
-```
-
-If `pg_hba.conf` uses `cert`, also drop `DATABASE_PASSWORD_FILE` and the password mount.
-
-## Other database settings
-
-- **TLS mode.** Set `DATABASE_TLS` in `mem.env` to `require` or `disable`, and drop
-  `DATABASE_CA_FILE` from `mem.env` and the CA mount from each command. See
-  [TLS modes](README.md#tls-modes).
-- **Password in the environment.** Replace `DATABASE_PASSWORD_FILE` and its mount with
-  `-e DATABASE_PASSWORD`. With no value, Docker takes it from your shell, so it stays out of the
-  command line:
-
-  ```sh
-  export DATABASE_PASSWORD="$(cat secrets/app_password)"
-  ```
-
-  See [Passwords in the environment](README.md#passwords-in-the-environment).
-
-## Silent pushes
-
-After you [create the APNs key](README.md#silent-pushes-optional), add these to the server's
-`docker run`, with your key ID and team ID:
-
-```sh
-  -e MEM_APNS_KEY_FILE=/run/secrets/apns_key \
-  -e MEM_APNS_KEY_ID=ABC123DEFG \
-  -e MEM_APNS_TEAM_ID=TEAM123456 \
-  -v "$PWD/secrets/apns_key.p8:/run/secrets/apns_key:ro" \
-```
-
-Check `docker logs mem` no longer says `MEM_APNS_KEY_FILE is not set`.
-
 ## Upgrading
 
 1. Pull the new tag:
@@ -241,12 +225,19 @@ Check `docker logs mem` no longer says `MEM_APNS_KEY_FILE is not set`.
    docker pull ghcr.io/madpilot/mem:sha-def5678
    ```
 
-2. Run the migration from [step 2](#2-create-the-schema) with the new tag.
+2. Run the migration command from [step 4](#4-create-the-schema-and-the-owner) with the new tag.
+   Migrations only add to the schema, so the old server keeps working while they run.
 3. Replace the server:
 
    ```sh
    docker stop mem && docker rm mem
    ```
 
-   Then run the command from [step 4](#4-start-the-server) with the new tag, and
-   [check it works](#6-check-it-works).
+   Then run the command from [step 5](#5-start-the-server) with the new tag.
+
+## Next
+
+- [A database on another host](remote-postgres.md)
+- [Secrets as files](docker-secrets.md)
+- [Silent pushes](silent-pushes.md)
+- [Reference](reference.md)

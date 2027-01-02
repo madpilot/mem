@@ -7,6 +7,8 @@ const APNS_KEY = generateKeyPairSync('ec', { namedCurve: 'P-256' })
   .privateKey.export({ format: 'pem', type: 'pkcs8' })
   .toString();
 
+const TOTP_KEY = randomBytes(32).toString('base64');
+
 const PRIVATE_JWKS = JSON.stringify({ keys: [{ kty: 'RSA', n: 'n', e: 'AQAB', d: 'd' }] });
 
 describe('loadServerConfig', () => {
@@ -31,12 +33,13 @@ describe('loadServerConfig', () => {
       DATABASE_HOST: 'db.internal',
       DATABASE_USER: 'mem_app',
       DATABASE_PASSWORD_FILE: '/run/secrets/db_password',
+      DATABASE_TLS: 'verify-full',
       DATABASE_CA_FILE: '/run/secrets/db_ca',
     };
     secrets = {
       '/run/secrets/cookie_keys': `${'a'.repeat(64)}\n${'b'.repeat(64)}\n`,
       '/run/secrets/jwks': PRIVATE_JWKS,
-      '/run/secrets/totp_key': randomBytes(32).toString('base64'),
+      '/run/secrets/totp_key': TOTP_KEY,
       '/run/secrets/db_password': 'hunter2',
       '/run/secrets/db_ca': 'ca',
     };
@@ -53,6 +56,49 @@ describe('loadServerConfig', () => {
 
     it("doesn't trust proxy headers unless told to", () => {
       expect(subject().trustProxy).toBe(0);
+    });
+  });
+
+  describe('with secrets in the environment', () => {
+    beforeEach(() => {
+      delete env.MEM_COOKIE_KEYS_FILE;
+      delete env.MEM_JWKS_FILE;
+      delete env.MEM_TOTP_KEY_FILE;
+      env.MEM_COOKIE_KEYS = `${'c'.repeat(64)},${'d'.repeat(64)}`;
+      env.MEM_JWKS = PRIVATE_JWKS;
+      env.MEM_TOTP_KEY = TOTP_KEY;
+    });
+
+    it('reads comma-separated cookie keys, newest first', () => {
+      expect(subject().cookieKeys).toEqual(['c'.repeat(64), 'd'.repeat(64)]);
+    });
+
+    it('reads the key set', () => {
+      expect(subject().jwks.keys).toHaveLength(1);
+    });
+
+    it('reads the TOTP key', () => {
+      expect(subject().totpKey).toEqual(Buffer.from(TOTP_KEY, 'base64'));
+    });
+
+    describe('and in files too', () => {
+      beforeEach(() => {
+        env.MEM_COOKIE_KEYS_FILE = '/run/secrets/cookie_keys';
+      });
+
+      it('prefers the environment', () => {
+        expect(subject().cookieKeys).toEqual(['c'.repeat(64), 'd'.repeat(64)]);
+      });
+    });
+  });
+
+  describe('without a secret in either place', () => {
+    beforeEach(() => {
+      delete env.MEM_JWKS_FILE;
+    });
+
+    it('names both settings', () => {
+      expect(subject).toThrow(new ServerConfigError('MEM_JWKS or MEM_JWKS_FILE must be set'));
     });
   });
 
@@ -155,6 +201,17 @@ describe('loadServerConfig', () => {
         keyId: 'KEY1234567',
         teamId: 'TEAM123456',
         topic: 'au.id.eftos.myles.mem',
+      });
+    });
+
+    describe('with the key in the environment instead', () => {
+      beforeEach(() => {
+        delete env.MEM_APNS_KEY_FILE;
+        env.MEM_APNS_KEY = APNS_KEY;
+      });
+
+      it('reads it', () => {
+        expect(subject().apns?.key.asymmetricKeyType).toBe('ec');
       });
     });
 

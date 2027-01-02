@@ -35,17 +35,19 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const TOTP_KEY_BYTES = 32;
 
 /**
- * Reads the server settings from the environment, with secrets read from files.
+ * Reads the server settings from the environment. Each secret comes from its own variable, or from
+ * a file its `_FILE` variable names, such as a Docker secret. The variable wins when both are set.
  *
  * - `MEM_PUBLIC_URL` (required; https unless the host is loopback)
  * - `MEM_HOST` (default `0.0.0.0`) and `MEM_PORT` (default 3000)
  * - `MEM_TRUST_PROXY`: the number of proxies in front of the server (default 0; 1 behind nginx-proxy)
- * - `MEM_COOKIE_KEYS_FILE`: one key per line
- * - `MEM_JWKS_FILE`: a JSON Web Key Set of private signing keys
- * - `MEM_TOTP_KEY_FILE`: 32 random bytes, base64-encoded
- * - `MEM_APNS_KEY_FILE`, `MEM_APNS_KEY_ID` and `MEM_APNS_TEAM_ID` (optional, all or none): the
- *   APNs `.p8` key, its ID and the Apple team ID. `MEM_APNS_TOPIC` is the iPhone app's bundle ID
- *   (default `au.id.eftos.myles.mem`); the Watch app's is this with `.watchkitapp` appended
+ * - `MEM_COOKIE_KEYS` or `MEM_COOKIE_KEYS_FILE`: keys separated by commas or new lines
+ * - `MEM_JWKS` or `MEM_JWKS_FILE`: a JSON Web Key Set of private signing keys
+ * - `MEM_TOTP_KEY` or `MEM_TOTP_KEY_FILE`: 32 random bytes, base64-encoded
+ * - `MEM_APNS_KEY` or `MEM_APNS_KEY_FILE`, `MEM_APNS_KEY_ID` and `MEM_APNS_TEAM_ID` (optional, all
+ *   or none): the APNs `.p8` key, its ID and the Apple team ID. `MEM_APNS_TOPIC` is the iPhone
+ *   app's bundle ID (default `au.id.eftos.myles.mem`); the Watch app's is this with `.watchkitapp`
+ *   appended
  * - The `DATABASE_*` settings read by `loadDatabaseConfig`
  */
 export const loadServerConfig = (env: Environment, readSecret: ReadSecret): ServerConfig => {
@@ -54,33 +56,47 @@ export const loadServerConfig = (env: Environment, readSecret: ReadSecret): Serv
     host: env.MEM_HOST ?? '0.0.0.0',
     port: Number(env.MEM_PORT ?? '3000'),
     trustProxy: proxyHops(env.MEM_TRUST_PROXY ?? '0'),
-    cookieKeys: cookieKeys(readSecret(required(env, 'MEM_COOKIE_KEYS_FILE'))),
-    jwks: jwks(readSecret(required(env, 'MEM_JWKS_FILE'))),
-    totpKey: totpKey(readSecret(required(env, 'MEM_TOTP_KEY_FILE'))),
+    cookieKeys: cookieKeys(secret(env, 'MEM_COOKIE_KEYS', readSecret)),
+    jwks: jwks(secret(env, 'MEM_JWKS', readSecret)),
+    totpKey: totpKey(secret(env, 'MEM_TOTP_KEY', readSecret)),
     database: loadDatabaseConfig(env, readSecret),
     apns: apnsCredentials(env, readSecret),
   };
 };
 
-const APNS_SETTINGS = ['MEM_APNS_KEY_FILE', 'MEM_APNS_KEY_ID', 'MEM_APNS_TEAM_ID'];
+const isSet = (env: Environment, name: string): boolean => (env[name] ?? '') !== '';
+
+const secret = (env: Environment, name: string, readSecret: ReadSecret): string => {
+  const value = env[name];
+  if (value !== undefined && value !== '') {
+    return value.trim();
+  }
+  if (isSet(env, `${name}_FILE`)) {
+    return readSecret(required(env, `${name}_FILE`));
+  }
+  throw new ServerConfigError(`${name} or ${name}_FILE must be set`);
+};
 
 const apnsCredentials = (env: Environment, readSecret: ReadSecret): ApnsCredentials | undefined => {
-  const given = APNS_SETTINGS.filter((name) => (env[name] ?? '') !== '');
-  if (given.length === 0) {
+  const hasKey = isSet(env, 'MEM_APNS_KEY') || isSet(env, 'MEM_APNS_KEY_FILE');
+  const given = [hasKey, isSet(env, 'MEM_APNS_KEY_ID'), isSet(env, 'MEM_APNS_TEAM_ID')];
+  if (given.every((isGiven) => !isGiven)) {
     return undefined;
   }
   // Half a configuration would start a server that silently never pushes.
-  if (given.length !== APNS_SETTINGS.length) {
-    throw new ServerConfigError(`${APNS_SETTINGS.join(', ')} must be set together`);
+  if (given.some((isGiven) => !isGiven)) {
+    throw new ServerConfigError(
+      'MEM_APNS_KEY (or MEM_APNS_KEY_FILE), MEM_APNS_KEY_ID and MEM_APNS_TEAM_ID must be set together',
+    );
   }
   let key;
   try {
-    key = createPrivateKey(readSecret(required(env, 'MEM_APNS_KEY_FILE')));
+    key = createPrivateKey(secret(env, 'MEM_APNS_KEY', readSecret));
   } catch {
-    throw new ServerConfigError('MEM_APNS_KEY_FILE must hold the .p8 key from Apple');
+    throw new ServerConfigError('MEM_APNS_KEY must hold the .p8 key from Apple');
   }
   if (key.asymmetricKeyType !== 'ec') {
-    throw new ServerConfigError('MEM_APNS_KEY_FILE must hold an EC key, as Apple issues');
+    throw new ServerConfigError('MEM_APNS_KEY must hold an EC key, as Apple issues');
   }
   return {
     key,
@@ -122,11 +138,11 @@ const publicUrl = (value: string): URL => {
 
 const cookieKeys = (contents: string): Array<string> => {
   const keys = contents
-    .split('\n')
+    .split(/[,\n]/)
     .map((key) => key.trim())
     .filter((key) => key !== '');
   if (keys.length === 0 || keys.some((key) => key.length < 32)) {
-    throw new ServerConfigError('MEM_COOKIE_KEYS_FILE must hold keys of at least 32 characters');
+    throw new ServerConfigError('MEM_COOKIE_KEYS must hold keys of at least 32 characters');
   }
   return keys;
 };
@@ -137,11 +153,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const jwks = (contents: string): JWKS => {
   const parsed: unknown = JSON.parse(contents);
   if (!isRecord(parsed) || !Array.isArray(parsed.keys) || parsed.keys.length === 0) {
-    throw new ServerConfigError('MEM_JWKS_FILE must hold a JSON Web Key Set with at least one key');
+    throw new ServerConfigError('MEM_JWKS must hold a JSON Web Key Set with at least one key');
   }
   const keys = parsed.keys.filter(isRecord);
   if (keys.length !== parsed.keys.length || keys.some((key) => typeof key.d !== 'string')) {
-    throw new ServerConfigError('MEM_JWKS_FILE must hold private keys');
+    throw new ServerConfigError('MEM_JWKS must hold private keys');
   }
   return { keys };
 };
@@ -149,7 +165,7 @@ const jwks = (contents: string): JWKS => {
 const totpKey = (contents: string): Buffer => {
   const key = Buffer.from(contents, 'base64');
   if (key.length !== TOTP_KEY_BYTES) {
-    throw new ServerConfigError('MEM_TOTP_KEY_FILE must hold 32 bytes, base64-encoded');
+    throw new ServerConfigError('MEM_TOTP_KEY must hold 32 bytes, base64-encoded');
   }
   return key;
 };

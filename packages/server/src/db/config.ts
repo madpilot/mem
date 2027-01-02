@@ -75,7 +75,7 @@ const DEFAULT_DATABASE = 'mem';
  * - `DATABASE_USER` (required)
  * - `DATABASE_PASSWORD`, or `DATABASE_PASSWORD_FILE` (one is required, unless a client
  *   certificate is set). `DATABASE_PASSWORD` wins when both are set.
- * - `DATABASE_TLS` (`verify-full`, the default, `require` or `disable`)
+ * - `DATABASE_TLS` (`disable`, the default, `require` or `verify-full`)
  * - `DATABASE_CA_FILE` (required with `verify-full`)
  * - `DATABASE_CLIENT_CERT_FILE` and `DATABASE_CLIENT_KEY_FILE` (optional, both or neither, and
  *   not with `disable`): the client certificate and key for mutual TLS
@@ -155,8 +155,23 @@ const clientCertificate = (
   };
 };
 
+// verify-full used to be the default. A deployment that relied on it, with a CA or client
+// certificate set, would otherwise drop to plain text on upgrade without anyone noticing.
+const refuseSilentDowngrade = (env: Environment): void => {
+  const tlsSettings = ['DATABASE_CA_FILE', ...CLIENT_CERTIFICATE_SETTINGS];
+  const given = tlsSettings.find((name) => isSet(env, name));
+  if (given !== undefined) {
+    throw new DatabaseConfigError(
+      `${given} is set but DATABASE_TLS isn't, and TLS is off by default: set DATABASE_TLS=verify-full`,
+    );
+  }
+};
+
 const tls = (env: Environment, readSecret: ReadSecret): TlsConfig => {
-  const value = env.DATABASE_TLS ?? TlsMode.VerifyFull;
+  if (!isSet(env, 'DATABASE_TLS')) {
+    refuseSilentDowngrade(env);
+  }
+  const value = isSet(env, 'DATABASE_TLS') ? required(env, 'DATABASE_TLS') : TlsMode.Disable;
   const mode = TLS_MODES[value];
 
   if (mode === TlsMode.VerifyFull) {

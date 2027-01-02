@@ -13,7 +13,7 @@ personal information, and it accepts writes from AI assistants through MCP.
 | CSRF | `SameSite=Strict` cookies, plus an origin check on state-changing requests |
 | Cross-site WebSocket hijacking | `Origin` check on cookie-authenticated upgrades |
 | Prompt injection through task text, via MCP | Read-only MCP by default, no delete tool, explicit write consent |
-| Database traffic intercepted between hosts | TLS with `verify-full` and a pinned CA |
+| Database traffic intercepted between hosts | TLS with `verify-full` and a pinned CA, when the database is on another host |
 | Container compromise | Non-root, read-only filesystem, runtime database role without DDL |
 | Malicious or compromised dependency | Pinned lockfile, Renovate, `npm audit` in CI |
 
@@ -193,32 +193,35 @@ anyone can register a client, and the rules below limit what one can do:
 
 ## Database
 
-Postgres runs on a separate host, so the connection crosses a network.
+Postgres runs in a container next to the server, or on a separate host.
 
 - The host is configurable.
-- The connection uses TLS with `sslmode=verify-full` and a pinned CA certificate by default. An
-  operator can choose `require`, or `disable` for a network they trust, local or remote. A client
-  certificate adds mutual TLS.
-- The password comes from a Docker secret by default. `DATABASE_PASSWORD` is accepted for setups
-  that can't mount files, at the cost of showing in `docker inspect`.
+- TLS is off by default, for a database on a private Docker network. For a database on another
+  host, the operator sets `verify-full`, which checks the certificate against a pinned CA, or
+  `require`. A client certificate adds mutual TLS.
+- `verify-full` used to be the default. The server refuses to start with a CA or client
+  certificate set but no TLS mode, so a deployment that relied on the old default can't drop to
+  plain text on upgrade unnoticed.
+- The password comes from `DATABASE_PASSWORD` or, as a Docker secret, `DATABASE_PASSWORD_FILE`.
 - There are two roles:
   - **Migration role**: owns the schema and can run DDL. Used only by the one-shot `migrate`
-    container.
+    one-off migration run.
   - **Runtime role**: DML on the application schema only, with no DDL and no superuser. It can't
     read the migration history, and can only append to the audit log.
 - `packages/server/db/roles.sql` creates both roles and their schemas. Run it once, as a superuser,
   when setting up a new database.
-- `pg_hba.conf` on the database host accepts only the app host's IP.
+- On a separate database host, `pg_hba.conf` accepts only the app host's IP.
 - Backups are nightly, encrypted `pg_dump`s, run from the database host, not the app container.
 
 ## Deployment
 
-- Docker image behind `nginx-proxy`, which terminates TLS.
+- Docker image behind a reverse proxy, such as nginx-proxy or Caddy, which terminates TLS.
 - The server trusts as many `X-Forwarded-For` hops as `MEM_TRUST_PROXY` says, and no more.
 - The container runs as a non-root user with a read-only root filesystem. Writable scratch space is
   a `tmpfs`.
-- Secrets come from Docker secrets: the database credentials, the cookie and token signing keys,
-  the TOTP encryption key and the APNs key.
+- Each secret, such as the database password, the cookie and token signing keys, the TOTP
+  encryption key and the APNs key, comes from an environment variable or from a Docker secret. The
+  secrets are safer, because environment variables show in `docker inspect`.
 - The image is built from a base pinned by digest, with a runtime stage that has no npm. Every
   Linux capability is dropped and `no-new-privileges` is set. [Installing mem](../install/README.md)
   walks through it.
