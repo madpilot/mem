@@ -89,13 +89,7 @@ struct SplitLayout: View {
         // A click on a row, or an arrow key, leaves the keys with the list, not a text field.
         .onChange(of: model.editing?.id) { isListFocused = true }
         .onChange(of: model.selection) { isListFocused = true }
-        // A click in the sidebar leaves the keys there, where the list's shortcuts don't reach,
-        // and its type-to-select would take G then I as a jump to Inbox. The focus state still
-        // reads true, so it's cleared first, or setting it would change nothing.
-        .onChange(of: model.sidebarItem) {
-            isListFocused = false
-            Task { isListFocused = true }
-        }
+        .onChange(of: model.sidebarItem) { focusList() }
         .onChange(of: model.addingInList) { _, adding in isListFocused = !adding }
         .confirmationDialog(
             deleteTitle, isPresented: Bindable(model).confirmingDelete, titleVisibility: .visible
@@ -122,6 +116,14 @@ struct SplitLayout: View {
         }
     }
 
+    /// Gives the keys back to the list from the sidebar, where its shortcuts don't reach and its
+    /// type-to-select would take G as a jump to a category starting with G. The focus state
+    /// still reads true, so it's cleared first, or setting it would change nothing.
+    private func focusList() {
+        isListFocused = false
+        Task { isListFocused = true }
+    }
+
     private var sidebar: some View {
         List(
             selection: Binding(
@@ -140,17 +142,21 @@ struct SplitLayout: View {
                 Label("Inbox", systemImage: "tray")
                     .badge(model.inbox.count)
                     .tag(SidebarItem.inbox)
+                    .focusesListOnClick(focusList)
                 Label("Today", systemImage: todayIcon)
                     .badge(model.today.count)
                     .tag(SidebarItem.today)
+                    .focusesListOnClick(focusList)
                 Label("Upcoming", systemImage: "calendar")
                     .tag(SidebarItem.upcoming)
+                    .focusesListOnClick(focusList)
             }
             // Shown and hidden by hand, not with Section(isExpanded:), whose chevron is smaller,
             // greyer and further right than the categories' own.
             Section {
                 if showsCategories {
                     CategoryRows(isCompact: true) { SidebarItem.category($0) }
+                        .focusesListOnClick(focusList)
                 }
             } header: {
                 SidebarSectionHeader(title: "Categories", isExpanded: $showsCategories) {
@@ -161,6 +167,7 @@ struct SplitLayout: View {
                 Section {
                     if showsArchived {
                         ArchivedCategoryRows(isCompact: true) { SidebarItem.category($0) }
+                            .focusesListOnClick(focusList)
                     }
                 } header: {
                     SidebarSectionHeader(title: "Archived", isExpanded: $showsArchived)
@@ -435,6 +442,21 @@ private struct ChooserSheet: View {
 }
 
 extension View {
+    /// A click on the Mac sidebar's row for the page already showing doesn't change the selection,
+    /// so nothing else would take the keys back from the sidebar. Alongside the row's own click,
+    /// so selecting and dragging still work, and run on mouse-up, after the sidebar has taken the
+    /// keys on mouse-down. Neither making the sidebar unfocusable nor refocusing from the
+    /// selection binding helped: the binding isn't set again for the same row.
+    fileprivate func focusesListOnClick(_ focusList: @escaping () -> Void) -> some View {
+        #if os(macOS)
+            frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+                .simultaneousGesture(TapGesture().onEnded(focusList))
+        #else
+            self
+        #endif
+    }
+
     /// Where the split layout's list takes the keys. A Mac's TaskList is focusable itself, and a
     /// focusable view around it would take the mouse-down its rows' drags start from. An iPad's
     /// list isn't, so the column around it is made focusable instead.

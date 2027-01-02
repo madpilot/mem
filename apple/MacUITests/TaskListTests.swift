@@ -201,10 +201,9 @@ final class TaskListTests: XCTestCase {
 
     func testGThenIGoesToTheInbox() {
         launch()
-        // The app opens on the page it last showed. A click on the sidebar's row for that page
-        // leaves the sidebar the keys, as the selection doesn't change, and its type-to-select
-        // takes G as a jump to Garden. This was so before the Mac lists picked rows natively.
-        XCTExpectFailure("#138: a click on the page already open leaves the sidebar the keys.")
+        // The app opens on the page it last showed, so this clicks the row already selected,
+        // which doesn't change the selection. The sidebar mustn't keep the keys, or its
+        // type-to-select takes G as a jump to Garden.
         go(to: "Today")
         XCTAssertTrue(task("Review pull requests").waitForExistence(timeout: 3))
 
